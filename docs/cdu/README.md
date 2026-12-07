@@ -6,18 +6,18 @@ Este documento centraliza el índice y la especificación de Casos de Uso (CDU) 
 
 ## Índice Maestro y Trazabilidad
 
-| Código | Caso de Uso | Módulo | Actores | Issues Asociados | Diagrama |
-|---|---|---|---|---|---|
-| **General** | Diagrama de Alto Nivel (Contexto del Sistema) | Global | Médico Investigador, Administrador | `#2`, `#3`, `#12` | [CDUAltoNivel.jpeg](diagramas/CDUAltoNivel.jpeg) |
-| **Descomposición** | Descomposición General por Subsistemas (`CDU001`–`CDU006`) | Global | Médico Investigador, Administrador | `#3`, `#4`, `#12`–`#29`, `#39`–`#49` | [CDUDescomposicion.jpeg](diagramas/CDUDescomposicion.jpeg) |
-| [**CDU001**](#cdu001-gestionar-casos-y-sesiones) | Gestionar Casos y Sesiones | Inicio y Navegación | Médico Investigador, Administrador | `#12`, `#13`, `#39`, `#41`, `#42`, `#49` | [CDU001.jpeg](diagramas/CDU001.jpeg) |
-| [**CDU002**](#cdu002-investigar-caso-clínico) | Investigar Caso Clínico | Investigación (Consulta) | Médico Investigador | `#13`, `#14`, `#18`, `#25`, `#40`, `#43`, `#44` | [CDU002.jpeg](diagramas/CDU002.jpeg) |
-| [**CDU003**](#cdu003-evaluar-inferencias-y-diagnósticos) | Evaluar Inferencias y Diagnósticos | Investigación y Motor Prolog | Médico Investigador | `#10`, `#14`, `#17`, `#18`, `#20`, `#21`, `#22`, `#24`, `#29`, `#45` | [CDU003.jpeg](diagramas/CDU003.jpeg) |
-| [**CDU004**](#cdu004-consultar-informes-finales) | Consultar Informes Finales | Investigación e Historial | Médico Investigador | `#29`, `#46`, `#47`, `#49` | [CDU004.jpeg](diagramas/CDU004.jpeg) |
-| [**CDU005**](#cdu005-administrar-casos-clínicos-y-pacientes) | Administrar Casos Clínicos y Pacientes | Administración | Administrador | `#11`, `#26`, `#28`, `#48` | [CDU005.jpeg](diagramas/CDU005.jpeg) |
-| [**CDU006**](#cdu006-administrar-catálogo-farmacéutico) | Administrar Catálogo Farmacéutico | Administración y Base de Conocimiento | Administrador | `#11`, `#19`, `#21`, `#27`, `#28` | [CDU006.jpeg](diagramas/CDU006.jpeg) |
+| Código | Caso de Uso | Módulo | Actores | Issues Asociados | Diagrama | Flujos |
+|---|---|---|---|---|---|---|
+| **General** | Diagrama de Alto Nivel (Contexto del Sistema) | Global | Médico Investigador, Administrador | `#2`, `#3`, `#12` | [CDUAltoNivel.jpeg](diagramas/CDUAltoNivel.jpeg) | [Flujo general (#2)](../diagramas/01-flujo-general-sistema.png) |
+| **Descomposición** | Descomposición General por Subsistemas (`CDU001`–`CDU006`) | Global | Médico Investigador, Administrador | `#3`, `#4`, `#12`–`#29`, `#39`–`#49` | [CDUDescomposicion.jpeg](diagramas/CDUDescomposicion.jpeg) | [Flujo general (#2)](../diagramas/01-flujo-general-sistema.png) |
+| [**CDU001**](#cdu001-gestionar-casos-y-sesiones) | Gestionar Casos y Sesiones | Inicio y Navegación | Médico Investigador, Administrador | `#12`, `#13`, `#39`, `#41`, `#42`, `#49` | [CDU001.jpeg](diagramas/CDU001.jpeg) | [Médico](flujos/CDU001Medico.png) · [Admin](flujos/CDU001Admin.png) |
+| [**CDU002**](#cdu002-investigar-caso-clínico) | Investigar Caso Clínico | Investigación (Consulta) | Médico Investigador | `#13`, `#14`, `#18`, `#25`, `#40`, `#43`, `#44` | [CDU002.jpeg](diagramas/CDU002.jpeg) | [Médico](flujos/CDU002Medico.png) |
+| [**CDU003**](#cdu003-evaluar-inferencias-y-diagnósticos) | Evaluar Inferencias y Diagnósticos | Investigación y Motor Prolog | Médico Investigador | `#10`, `#14`, `#17`, `#18`, `#20`, `#21`, `#22`, `#24`, `#29`, `#45` | [CDU003.jpeg](diagramas/CDU003.jpeg) | [Médico](flujos/CDU003Medico.png) |
+| [**CDU004**](#cdu004-consultar-informes-finales) | Consultar Informes Finales | Investigación e Historial | Médico Investigador | `#29`, `#46`, `#47`, `#49` | [CDU004.jpeg](diagramas/CDU004.jpeg) | [Médico](flujos/CDU004Medico.png) |
+| [**CDU005**](#cdu005-administrar-casos-clínicos-y-pacientes) | Administrar Casos Clínicos y Pacientes | Administración | Administrador | `#11`, `#26`, `#28`, `#48` | [CDU005.jpeg](diagramas/CDU005.jpeg) | [Admin](flujos/CDU005Admin.png) |
+| [**CDU006**](#cdu006-administrar-catálogo-farmacéutico) | Administrar Catálogo Farmacéutico | Administración y Base de Conocimiento | Administrador | `#11`, `#19`, `#21`, `#27`, `#28` | [CDU006.jpeg](diagramas/CDU006.jpeg) | [Admin](flujos/CDU006Admin.png) |
 
-> **Referencia al flujo macro del sistema (`#2`):** El recorrido general de entrada entre Administración e Investigación y el bucle de consulta con evidencia revelada están cubiertos en [01-flujo-general-sistema.png](../diagramas/01-flujo-general-sistema.png). Los diagramas de flujo detallados por cada CDU (`docs/cdu/flujos/`) se agregan en el siguiente paso de este issue.
+> **Referencia al flujo macro del sistema (`#2`):** El recorrido general de entrada entre Administración e Investigación y el ciclo base de consulta se enlazan desde [01-flujo-general-sistema.png](../diagramas/01-flujo-general-sistema.png), mientras que cada CDU detallado cuenta con su flujo específico por actor en [`flujos/`](flujos/).
 
 ---
 
@@ -70,6 +70,18 @@ El sistema **Logic Detective** se descompone en **6 subsistemas funcionales prin
 | **Reglas de Negocio** | RN1: Cada sesión recibe un identificador único; sus evidencias reveladas jamás se mezclan con las de otra sesión.<br>RN2: La hora de inicio del temporizador proviene del servidor backend para mantener consistencia al recargar.<br>RN3: El nivel de dificultad queda fijo al crear la sesión y regula el límite máximo de pistas permitidas.<br>RN4: La selección aleatoria solo elige casos activos disponibles dentro del filtro seleccionado. |
 | **Reglas de Calidad** | RC1: La pantalla de inicio maneja explícitamente estados de carga, catálogo vacío y error con reintento.<br>RC2: La creación de sesión debe responder en menos de 500 ms en operación normal. |
 
+### Diagramas de Flujo — CDU001
+
+**Descripción Narrativa del Flujo — Actor Médico Investigador (`CDU001`):**
+El flujo inicia al abrir la pantalla principal de la aplicación, donde el sistema consulta los casos clínicos disponibles y su estado. Si existen casos disponibles, el Médico Investigador visualiza la lista con su estado actual, elige el nivel de dificultad y el modo (un caso o varios seguidos en ronda multicaso) y decide entre selección al azar o manual. A continuación el sistema solicita el inicio del caso, crea una sesión independiente, guarda la dificultad, fija el límite de pistas, inicia el cronómetro y abre la pantalla de investigación del caso como resultado final (flujo macro complementario en [01-flujo-general-sistema.png](../diagramas/01-flujo-general-sistema.png)). Como camino alterno, si no hay casos disponibles, se muestra el aviso correspondiente con opción para reintentar la carga y finaliza el flujo.
+
+![Diagrama de Flujo CDU001 - Actor Médico Investigador](flujos/CDU001Medico.png)
+
+**Descripción Narrativa del Flujo — Actor Administrador (`CDU001`):**
+El flujo inicia al ingresar a la pantalla principal de la aplicación, donde el sistema verifica el estado general y carga el resumen de casos registrados. Si la plataforma está disponible, el Administrador visualiza el resumen, selecciona el acceso al Módulo Administrativo y como resultado se abre el panel de gestión de casos y medicamentos. Como camino alterno ante indisponibilidad del servicio, la pantalla muestra un mensaje de error con opción para reintentar y termina el flujo.
+
+![Diagrama de Flujo CDU001 - Actor Administrador](flujos/CDU001Admin.png)
+
 ---
 
 ## CDU002: Investigar Caso Clínico
@@ -89,6 +101,13 @@ El sistema **Logic Detective** se descompone en **6 subsistemas funcionales prin
 | **Flujos Alternos** | **FA1: Acción Repetida / Reintento Idempotente (`CDU002.4` — #14, O02/#40)**<br>1. El usuario o el navegador reintenta una acción ya revelada en la misma sesión.<br>2. FastAPI reconoce la acción previa en bitácora, devuelve el estado consistente y evita duplicar el registro o penalizar dos veces el puntaje.<br><br>**FA2: Solicitar Pista Progresiva (`CDU002.5` — #18, O05/#43)**<br>1. El usuario solicita una pista y se registra la solicitud en bitácora (`CDU002.4`).<br>2. Si queda presupuesto según la dificultad, Prolog sugiere una acción basada únicamente en evidencia revelada; si el presupuesto se agotó, devuelve aviso explícito.<br><br>**FA3: Visualizar Gráfica de Relaciones (`CDU002.6` — O06/#44)**<br>1. El usuario abre la vista gráfica de relaciones.<br>2. El sistema construye nodos y aristas únicamente sobre el subconjunto revelado en la sesión; si aún no hay relaciones visibles, muestra un estado vacío informativo.<br><br>**FA4: Acción sobre Sesión Cerrada**<br>1. Si la sesión ya fue cerrada en `CDU003.5`, FastAPI bloquea nuevas acciones de revelado o pista y redirige al informe final (`CDU004`). |
 | **Reglas de Negocio** | RN1: Ninguna evidencia oculta puede filtrarse en respuestas JSON, pistas, línea temporal ni nodos de la gráfica.<br>RN2: El avance en una sesión jamás afecta otras sesiones paralelas del mismo caso.<br>RN3: El consumo de pistas no puede exceder el presupuesto fijado por la dificultad.<br>RN4: Toda acción registrada conserva orden secuencial, tipo de acción y marca de tiempo del servidor. |
 | **Reglas de Calidad** | RC1: Aislamiento del 100 % entre sesiones verificado mediante pruebas automatizadas en Prolog y API.<br>RC2: El temporizador y la bitácora conservan su estado al recargar la página. |
+
+### Diagramas de Flujo — CDU002
+
+**Descripción Narrativa del Flujo — Actor Médico Investigador (`CDU002`):**
+El flujo inicia mostrando el motivo de consulta, los datos del paciente y las enfermedades candidatas, tras lo cual el usuario elige una acción (preguntar, revisar síntomas, pedir prueba, pista o gráfica). El sistema verifica que la sesión siga abierta y distingue si solicitó una pista o una acción de investigación: en el flujo principal registra la acción en la bitácora sin duplicados, actualiza el puntaje y el motor actualiza hallazgos, línea de tiempo y gráfica de relaciones, mostrando el resultado en pantalla en ciclo iterativo hasta que el usuario decide pasar a evaluar el diagnóstico final (ver también el bucle general en [01-flujo-general-sistema.png](../diagramas/01-flujo-general-sistema.png)). Como caminos alternos: si la sesión ya fue cerrada se muestra un aviso y termina; si solicitó pista y aún tiene cupo disponible, se registra la solicitud y el motor genera la pista sin revelar pruebas ocultas; y si se agotaron las pistas de la dificultad elegida, se informa explícitamente al usuario.
+
+![Diagrama de Flujo CDU002 - Actor Médico Investigador](flujos/CDU002Medico.png)
 
 ---
 
@@ -110,6 +129,13 @@ El sistema **Logic Detective** se descompone en **6 subsistemas funcionales prin
 | **Reglas de Negocio** | RN1: Toda inferencia (diagnóstico, contradicción, alarma, descarte farmacéutico y dosis) debe ejecutarse en SWI-Prolog, nunca reemplazarse por condicionales en Python.<br>RN2: Las reglas en Prolog deben emplear hechos, reglas, consultas, variables, predicados, listas, recursividad, unificación, negación y cortes.<br>RN3: Toda alternativa farmacéutica debe usar un principio activo distinto al descartado y superar los mismos filtros de seguridad.<br>RN4: Los resultados tienen propósito exclusivamente académico y no sustituyen el criterio de un profesional de la salud. |
 | **Reglas de Calidad** | RC1: Cobertura mínima de ≥10 casos de prueba automatizados con ≥80 % de consultas resueltas correctamente.<br>RC2: Toda conclusión devuelve identificadores estables de reglas, evidencias y fuentes para trazabilidad completa. |
 
+### Diagramas de Flujo — CDU003
+
+**Descripción Narrativa del Flujo — Actor Médico Investigador (`CDU003`):**
+El flujo inicia al consultar el análisis del caso o seleccionar el diagnóstico final. El sistema reúne los datos del paciente, el catálogo de medicamentos y exclusivamente las evidencias ya descubiertas en esa sesión; el motor de diagnóstico evalúa enfermedades compatibles, descartes, contradicciones, señales de alarma, complicaciones y nivel de probabilidad. Cuando el usuario envió su diagnóstico final, el motor confirma el diagnóstico más probable y revisa medicamentos seguros: si no hay alarma ni bloqueo total, recomienda un medicamento seguro o alternativa de otro principio activo y calcula la dosis por peso y edad, tras lo cual el sistema detiene el cronómetro, cierra la sesión, guarda el informe final y lo muestra en pantalla. Como caminos alternos: si aún no se emitió diagnóstico final, el motor prepara la explicación con las reglas activadas o indica qué datos faltan y los muestra en pantalla; y si existe una señal de alarma o ningún medicamento resulta seguro, se indica la referencia prioritaria a un médico y se explican los medicamentos descartados antes de cerrar y guardar el informe.
+
+![Diagrama de Flujo CDU003 - Actor Médico Investigador](flujos/CDU003Medico.png)
+
 ---
 
 ## CDU004: Consultar Informes Finales
@@ -129,6 +155,13 @@ El sistema **Logic Detective** se descompone en **6 subsistemas funcionales prin
 | **Flujos Alternos** | **FA1: Exportar PDF en Sesión Aún Abierta (`CDU004.1` — O08/#46)**<br>1. El usuario intenta descargar el PDF de una sesión que no ha cerrado.<br>2. FastAPI rechaza la descarga indicando que primero debe emitir el diagnóstico final y generar el informe (`CDU004.3`).<br><br>**FA2: Historial de Casos Vacío (`CDU004.2` — O09/#47)**<br>1. No existen sesiones cerradas en la base de datos.<br>2. La interfaz muestra estado vacío y excluye sesiones todavía abiertas.<br><br>**FA3: Ronda Multicaso con Sesiones Abiertas y Cerradas (`CDU004.4` — O11/#49)**<br>1. Una ronda tiene sesiones completadas y una sesión en curso.<br>2. Las estadísticas agregadas computan únicamente las sesiones cerradas y marcan la restante como pendiente. |
 | **Reglas de Negocio** | RN1: Los informes finales son inmutables tras el cierre de sesión; ediciones administrativas posteriores no alteran informes históricos ya emitidos.<br>RN2: El historial (`CDU004.2`) y las métricas multicaso (`CDU004.4`) excluyen estrictamente sesiones abiertas.<br>RN3: El archivo PDF debe reflejar fielmente el contenido del informe mostrado en pantalla. |
 | **Reglas de Calidad** | RC1: El PDF exportado soporta textos largos con paginación limpia y codificación UTF-8 completa (tildes y eñes).<br>RC2: La consulta de historial y descarga de PDF debe completarse en menos de 2 segundos. |
+
+### Diagramas de Flujo — CDU004
+
+**Descripción Narrativa del Flujo — Actor Médico Investigador (`CDU004`):**
+El flujo inicia al entrar a Informes, Historial o Estadísticas de varios casos, bifurcando según la consulta elegida. En **Historial**, el sistema busca casos finalizados anteriormente, muestra el listado y permite elegir uno para abrir su informe; en **Estadísticas**, calcula totales de casos cerrados, tiempo y puntaje de la ronda y permite abrir un informe cerrado; en **Informe directo**, busca el informe guardado de la sesión y, si ya cerró, muestra diagnóstico, explicación, tratamiento, descartes y puntaje, dando la opción de generar y descargar el archivo PDF en el dispositivo como resultado. Como caminos alternos: si no existen casos resueltos en el historial se muestra un mensaje informativo; si el caso consultado de forma directa aún no tiene informe cerrado se avisa que primero debe finalizar el caso; y si el usuario no desea descargar el PDF ni abrir un informe desde estadísticas, el flujo concluye sin descargas adicionales.
+
+![Diagrama de Flujo CDU004 - Actor Médico Investigador](flujos/CDU004Medico.png)
 
 ---
 
@@ -150,6 +183,13 @@ El sistema **Logic Detective** se descompone en **6 subsistemas funcionales prin
 | **Reglas de Negocio** | RN1: Toda edición debe conservar los identificadores estables existentes para mantener trazabilidad en reglas y evidencias.<br>RN2: Un archivo JSON/CSV inválido jamás puede dejar registros parciales en PostgreSQL.<br>RN3: Los cambios persistidos sobreviven reinicios de contenedores y se reflejan en consultas nuevas sin alterar informes cerrados previos. |
 | **Reglas de Calidad** | RC1: Atomicidad transaccional del 100 % ante fallos de importación o edición.<br>RC2: Mensajes de error precisos indicando campo o fila afectada en archivos JSON/CSV. |
 
+### Diagramas de Flujo — CDU005
+
+**Descripción Narrativa del Flujo — Actor Administrador (`CDU005`):**
+El flujo inicia al ingresar a la sección de Administración de Casos, donde el Administrador elige entre llenar el formulario manual (crear o editar paciente, enfermedades, síntomas y declaraciones) o subir un archivo externo de casos en formato JSON o CSV. Al enviar los datos al sistema, se verifica que todos los campos y relaciones estén completos y válidos; si la validación es exitosa, se guarda el caso completo en la base de datos, se actualizan los datos para futuras consultas del motor y como resultado se muestra la confirmación y la lista de casos actualizada. Como camino alterno, si la información es inválida o incompleta, el sistema cancela el guardado, detalla los errores por campo o fila y los muestra en pantalla sin borrar lo ingresado.
+
+![Diagrama de Flujo CDU005 - Actor Administrador](flujos/CDU005Admin.png)
+
 ---
 
 ## CDU006: Administrar Catálogo Farmacéutico
@@ -169,3 +209,10 @@ El sistema **Logic Detective** se descompone en **6 subsistemas funcionales prin
 | **Flujos Alternos** | **FA1: Error de Validación en Medicamento (`CDU006.1` — #27)**<br>1. El formulario contiene un identificador duplicado, principio activo vacío o unidad de dosis inconsistente.<br>2. FastAPI rechaza el guardado y devuelve los errores por campo sin afectar el catálogo vigente.<br><br>**FA2: Consulta Directa de Bases de Conocimiento (`CDU006.3` — #19)**<br>1. El Administrador accede directamente a visualizar las bases de conocimiento activas sin editar previamente un fármaco.<br>2. FastAPI expone los hechos activos cargados por categoría sin permitir acceso a esa vista desde el flujo normal de investigación (`CDU002`). |
 | **Reglas de Negocio** | RN1: La vista de bases de conocimiento (`CDU006.3`) es exclusiva del Módulo Administrativo y nunca debe ser accesible desde el módulo de investigación.<br>RN2: El catálogo base debe mantener al menos 15 medicamentos distintos con trazabilidad documental.<br>RN3: Todo cambio guardado en PostgreSQL debe reflejarse inmediatamente en la siguiente consulta ejecutada en SWI-Prolog (`#28`). |
 | **Reglas de Calidad** | RC1: Consistencia del 100 % entre los registros guardados en PostgreSQL, los hechos mostrados en la vista administrativa y la inferencia ejecutada por SWI-Prolog. |
+
+### Diagramas de Flujo — CDU006
+
+**Descripción Narrativa del Flujo — Actor Administrador (`CDU006`):**
+El flujo inicia al ingresar a Farmacia o Base de Conocimiento dentro de Administración y elegir la operación deseada. Si opta por **Gestionar medicamentos**, agrega o edita medicamento, usos, restricciones y dosis, envía los cambios para validar completitud y ausencia de duplicados y, si es válido, guarda el medicamento, actualiza la información del motor y muestra confirmación, dando opción de pasar a revisar la base de conocimiento activa. Si selecciona **Ver base de conocimiento** (directamente o tras guardar), el sistema solicita la vista de información cargada en el motor, obtiene la lista actual de casos, evidencias y medicamentos activos y la muestra actualizada en pantalla como resultado. Como camino alterno, si el medicamento no es válido, se indican los campos por corregir en el formulario y finaliza sin alterar el catálogo; y si tras guardar decide no inspeccionar la base de conocimiento, el flujo concluye inmediatamente.
+
+![Diagrama de Flujo CDU006 - Actor Administrador](flujos/CDU006Admin.png)
