@@ -1,0 +1,28 @@
+# Dependencias y compilados locales
+node_modules/
+.next/
+out/
+coverage/
+*.tsbuildinfo
+next-env.d.ts
+
+# Reportes de Playwright
+playwright-report/
+test-results/
+blob-report/
+
+# Variables locales
+.env
+.env.*
+!.env.example
+
+# Logs
+npm-debug.log*
+
+# Git, editores y Docker
+.git/
+.gitignore
+.vscode/
+.idea/
+Dockerfile
+.dockerignore

@@ -1,0 +1,85 @@
+# Logic Detective: frontend, backend, db y migrate (Alembic, una ejecución).
+# Arranque: db healthy -> migrate OK -> backend healthy -> frontend.
+
+name: logic-detective
+
+x-backend-build: &backend-build
+  context: ./backend
+  target: runtime
+
+x-backend-image: &backend-image ${IMAGE_REGISTRY:-logic-detective}/backend:${IMAGE_TAG:-local}
+
+x-database-url: &database-url postgresql+psycopg://${POSTGRES_USER:?definir POSTGRES_USER en .env}:${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD en .env}@db:5432/${POSTGRES_DB:?definir POSTGRES_DB en .env}
+
+services:
+  db:
+    image: postgres:17.12-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?definir POSTGRES_DB en .env}
+      POSTGRES_USER: ${POSTGRES_USER:?definir POSTGRES_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?definir POSTGRES_PASSWORD en .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    networks:
+      - data
+
+  migrate:
+    image: *backend-image
+    build: *backend-build
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+    networks:
+      - data
+
+  backend:
+    image: *backend-image
+    build: *backend-build
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: *database-url
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000" # solo local, para depurar
+    networks:
+      - data
+      - web
+
+  frontend:
+    image: ${IMAGE_REGISTRY:-logic-detective}/frontend:${IMAGE_TAG:-local}
+    build:
+      context: ./frontend
+    restart: unless-stopped
+    environment:
+      API_URL: http://backend:8000 # usado desde el servidor de Next.js
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    networks:
+      - web
+
+volumes:
+  pgdata:
+    name: logic-detective-pgdata
+
+networks:
+  data:
+    internal: true # db, migrate y backend; sin acceso desde frontend
+  web:
