@@ -1,1 +1,177 @@
-# -IA1-Proyecto1_GRUPO1_VACDIC2026-
+# Logic Detective: Diagnóstico y Farmacia — Grupo 1
+
+Sistema experto académico (Laboratorio de IA 1, vacaciones de diciembre 2026) que resuelve casos clínicos ficticios mediante inferencia en **SWI-Prolog**, con API en **FastAPI** (PySwip), interfaz en **Next.js** y persistencia en **PostgreSQL**. No sustituye el criterio de un profesional de la salud.
+
+- Alcance, EDT y arquitectura: [docs/alcance.md](docs/alcance.md)
+- Matriz de aceptación: [docs/matriz-aceptacion.md](docs/matriz-aceptacion.md)
+- Planificación, Kanban y flujo de ramas: [docs/planificacion.md](docs/planificacion.md)
+
+---
+
+## Arranque con Docker Compose
+
+Compose levanta tres servicios y ejecuta las migraciones antes de habilitar la API:
+
+| Servicio | Imagen | Función | Puerto en el host |
+|---|---|---|---|
+| `db` | `postgres:17.12-alpine` | PostgreSQL con el volumen `logic-detective-pgdata` | No se publica (solo red interna) |
+| `migrate` | misma imagen que `backend` | `alembic upgrade head` y termina | — |
+| `backend` | `backend/Dockerfile` (etapa `runtime`) | FastAPI + Uvicorn + PySwip + SWI-Prolog 9 | `127.0.0.1:8000` |
+| `frontend` | `frontend/Dockerfile` (etapa `runner`) | Next.js standalone | `3000` |
+
+Orden de arranque: `db` saludable → `migrate` termina con código 0 → `backend` saludable → `frontend`.
+
+Redes: `data` (interna, sin salida a Internet) une `db`, `migrate` y `backend`; `web` une `backend` y `frontend`. El frontend no puede alcanzar PostgreSQL y el navegador solo habla con Next.js, que consulta la API por la red interna en `http://backend:8000` (variable `API_URL`).
+
+### Requisitos
+
+- Docker Engine 24+ con Docker Compose v2 (`docker compose version`). En Windows y macOS, Docker Desktop iniciado.
+- Git. No hace falta instalar Python, Node ni SWI-Prolog en el equipo: todo se ejecuta en contenedores.
+
+### 1. Preparar las variables
+
+```bash
+cp .env.example .env
+```
+
+Edita `.env` y cambia al menos `POSTGRES_PASSWORD` (solo letras, números, `-` o `_`, porque forma parte de `DATABASE_URL`). `.env` no se versiona. Compose falla con un mensaje claro si falta `POSTGRES_DB`, `POSTGRES_USER` o `POSTGRES_PASSWORD`.
+
+Comprueba que la configuración es válida:
+
+```bash
+docker compose config --quiet && echo "Compose OK"
+```
+
+### 2. Construir y levantar
+
+```bash
+docker compose up -d --build --wait
+```
+
+`--wait` regresa cuando `db`, `backend` y `frontend` están saludables. Durante la construcción del backend se ejecuta una verificación que debe mostrar `PySwip OK -> [{'X': 2}]`: confirma que la imagen final carga PySwip y resuelve una consulta en SWI-Prolog.
+
+### 3. Migraciones
+
+Las migraciones Alembic se aplican solas en el servicio `migrate` cada vez que se levanta el entorno. Para revisarlas o aplicarlas manualmente:
+
+```bash
+docker compose logs migrate                 # salida de la última ejecución
+docker compose run --rm migrate             # vuelve a ejecutar alembic upgrade head
+docker compose run --rm migrate alembic current
+```
+
+Si `migrate` falla, `backend` no arranca: revisa `docker compose logs migrate`.
+
+### 4. Verificar estado y logs
+
+```bash
+docker compose ps -a
+```
+
+Resultado esperado:
+
+| Servicio | Estado |
+|---|---|
+| `db` | `Up ... (healthy)` |
+| `migrate` | `Exited (0)` |
+| `backend` | `Up ... (healthy)` |
+| `frontend` | `Up ... (healthy)` |
+
+```bash
+docker compose logs -f backend frontend     # seguir logs (Ctrl+C para salir)
+curl http://127.0.0.1:8000/health           # {"status":"ok"}
+```
+
+La documentación interactiva de la API queda en <http://127.0.0.1:8000/docs>.
+
+### 5. Reproducir la consulta de prueba Next.js → FastAPI → Prolog
+
+1. Abre <http://localhost:3000> (o el puerto definido en `FRONTEND_PORT`).
+2. Entra a la pantalla de consulta de prueba de M1 ([#5](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/5)). Next.js llama a FastAPI, FastAPI ejecuta el predicado acordado en [#3](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/3) con PySwip y la página muestra la respuesta de SWI-Prolog.
+3. Para comprobar la misma consulta sin la interfaz, búscala en <http://127.0.0.1:8000/docs> y ejecútala con **Try it out**, o desde la terminal con `curl` a la misma ruta.
+4. Si la página no muestra el resultado, revisa `docker compose logs backend frontend`.
+
+### Operación diaria
+
+```bash
+docker compose stop                         # detener sin borrar contenedores
+docker compose start                        # reanudar
+docker compose restart backend              # reiniciar un servicio
+docker compose down                         # borrar contenedores; los datos quedan en el volumen
+docker compose up -d --build --wait         # reconstruir tras cambios de código
+```
+
+Comprobar que los datos persisten tras reiniciar:
+
+```bash
+docker compose down && docker compose up -d --wait
+docker compose exec db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "\dt"'
+```
+
+Reiniciar desde una base vacía (**borra todos los datos**):
+
+```bash
+docker compose down -v
+docker compose up -d --build --wait
+```
+
+### Pruebas dentro de la imagen del backend
+
+La etapa `test` del backend incluye `pytest` y SWI-Prolog (con `plunit`):
+
+```bash
+docker build --target test -t logic-detective/backend:test ./backend
+docker run --rm logic-detective/backend:test
+```
+
+### Estructura que esperan las imágenes
+
+Los Dockerfiles copian rutas concretas. Si alguna cambia, hay que actualizar el Dockerfile en el mismo PR.
+
+```text
+backend/
+├── Dockerfile, .dockerignore
+├── requirements.txt          # dependencias de ejecución (fastapi, uvicorn, pyswip, sqlalchemy, alembic, psycopg)
+├── requirements-dev.txt      # `-r requirements.txt` + pytest, httpx...
+├── app/main.py               # expone `app` (FastAPI) y GET /health
+├── prolog/                   # reglas y hechos .pl (y pruebas plunit)
+├── alembic.ini
+├── alembic/                  # env.py y versions/
+└── tests/                    # pytest
+frontend/
+├── Dockerfile, .dockerignore
+├── package.json, package-lock.json   # npm ci instala desde el lockfile
+├── next.config.ts                    # output: "standalone"
+├── public/
+└── app/                              # App Router; lee la API desde el servidor con process.env.API_URL
+```
+
+- `DATABASE_URL` llega al backend como `postgresql+psycopg://usuario:clave@db:5432/base` (SQLAlchemy con psycopg 3).
+- PySwip comparte un único motor Prolog por proceso, por eso Uvicorn corre con un solo worker.
+
+### Imágenes publicadas (VM de Compute Engine)
+
+En la VM no se construye: Compose descarga las imágenes del SHA aprobado de `main`. En el `.env` de la VM:
+
+```bash
+IMAGE_REGISTRY=ghcr.io/carbonell-castillo/logic-detective
+IMAGE_TAG=<sha de main>
+```
+
+```bash
+docker compose pull
+docker compose up -d --no-build --wait
+```
+
+El procedimiento completo de despliegue y recuperación se documenta en [#32](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/32).
+
+### Solución de problemas
+
+| Síntoma | Causa probable y solución |
+|---|---|
+| `required variable POSTGRES_... is missing` | Falta `.env`. Ejecuta `cp .env.example .env`. |
+| `migrate` termina con código distinto de 0 | Error de Alembic o de conexión. Revisa `docker compose logs migrate`. |
+| `password authentication failed` tras cambiar la clave | El volumen conserva la clave con que se creó la base. Restaura la anterior o recrea la base con `docker compose down -v` (borra los datos). |
+| `port is already allocated` en 3000 u 8000 | Cambia `FRONTEND_PORT` o `BACKEND_PORT` en `.env`. |
+| `failed to connect to the docker API` | Docker Desktop no está iniciado. |
+| La verificación `PySwip OK` falla al construir | La imagen no encuentra `libswipl`. No cambies la imagen base ni el paquete `swi-prolog-nox` sin volver a probar. |
