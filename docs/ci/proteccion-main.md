@@ -47,5 +47,13 @@ gh api repos/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/rulesets/<id>
 gh pr checks <número>
 ```
 
+Evidencia registrada:
+
+- Ruleset activo (id `28899234`), con `verify` agregado el 2026-12-06 22:59: [ruleset-proteger-main.json](../evidencias/ruleset-proteger-main.json).
+- Primer `verify` en verde: [ejecución 47752959396](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/actions/runs/47752959396) del PR [#54](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/pull/54).
+- Con `verify` en verde pero sin aprobación, GitHub marcó el PR #54 como `BLOCKED` y `REVIEW_REQUIRED`.
+
+Comportamiento esperado:
+
 - Un push directo a `main` se rechaza con `GH013: Repository rule violations`.
 - En un PR sin aprobación o con `verify` en rojo, GitHub deshabilita el botón de merge y lista la regla pendiente.
