@@ -1,0 +1,201 @@
+# CI: plunit, pytest con PostgreSQL migrado y compilación de Next.js.
+# Check obligatorio en main: `verify`.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: detect
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      compose: ${{ steps.components.outputs.compose }}
+      backend: ${{ steps.components.outputs.backend }}
+      prolog: ${{ steps.components.outputs.prolog }}
+      frontend: ${{ steps.components.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Los jobs se activan cuando existe el componente correspondiente.
+      - id: components
+        run: |
+          compose=false; backend=false; prolog=false; frontend=false
+          [ -f docker-compose.yml ] && compose=true
+          [ -f backend/requirements.txt ] && backend=true
+          compgen -G "backend/prolog/tests/*.pl" > /dev/null && prolog=true
+          compgen -G "backend/prolog/tests/*.plt" > /dev/null && prolog=true
+          [ -f frontend/package-lock.json ] && frontend=true
+          {
+            echo "compose=$compose"
+            echo "backend=$backend"
+            echo "prolog=$prolog"
+            echo "frontend=$frontend"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "| Componente | Se verifica |"
+            echo "|---|---|"
+            echo "| compose (config) | $compose |"
+            echo "| backend (pytest) | $backend |"
+            echo "| prolog (plunit) | $prolog |"
+            echo "| frontend (next build) | $frontend |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  compose:
+    name: compose
+    needs: detect
+    if: needs.detect.outputs.compose == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validar docker-compose.yml
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+  prolog:
+    name: prolog (plunit)
+    needs: detect
+    if: needs.detect.outputs.prolog == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Construir imagen de pruebas
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          target: test
+          load: true
+          tags: logic-detective/backend:test
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+      - name: Ejecutar plunit
+        run: |
+          docker run --rm logic-detective/backend:test sh -c '
+            set -e
+            for f in prolog/tests/*.pl prolog/tests/*.plt; do
+              [ -e "$f" ] || continue
+              echo "== $f"
+              swipl -g run_tests -t halt "$f"
+            done'
+
+  backend:
+    name: backend (pytest)
+    needs: detect
+    if: needs.detect.outputs.backend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17.12-alpine
+        env:
+          POSTGRES_DB: logic_detective_test
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d logic_detective_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql+psycopg://ci:ci@127.0.0.1:5432/logic_detective_test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Construir imagen de pruebas
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          target: test
+          load: true
+          tags: logic-detective/backend:test
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+      # Incluye la verificación de PySwip de la imagen final.
+      - name: Construir imagen de ejecución
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          target: runtime
+          cache-from: type=gha,scope=backend
+      - name: Aplicar migraciones Alembic
+        run: docker run --rm --network host -e DATABASE_URL logic-detective/backend:test alembic upgrade head
+      - name: Ejecutar pytest
+        run: |
+          mkdir -p reports
+          set +e
+          docker run --rm --network host -e DATABASE_URL -v "$PWD/reports:/reports" \
+            logic-detective/backend:test pytest -q --junitxml=/reports/pytest.xml
+          code=$?
+          if [ "$code" -eq 5 ]; then
+            echo "::warning::pytest no encontró pruebas"
+            exit 0
+          fi
+          exit "$code"
+      - name: Guardar reporte
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pytest-report
+          path: reports/
+          if-no-files-found: ignore
+
+  frontend:
+    name: frontend (next build)
+    needs: detect
+    if: needs.detect.outputs.frontend == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # npm ci + next build dentro del Dockerfile.
+      - name: Compilar Next.js
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: frontend
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,scope=frontend,mode=max
+
+  # Check obligatorio: falla si algún job falla o se cancela.
+  verify:
+    name: verify
+    if: always()
+    needs: [detect, compose, prolog, backend, frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Revisar resultados
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$NEEDS" | jq -e '
+            .detect.result == "success" and
+            ([.[] | .result] | all(. == "success" or . == "skipped"))' > /dev/null
