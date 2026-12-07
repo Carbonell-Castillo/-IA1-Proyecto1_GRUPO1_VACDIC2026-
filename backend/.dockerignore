@@ -1,0 +1,25 @@
+# Entornos y cachés de Python
+.venv/
+venv/
+env/
+**/__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Variables locales
+.env
+.env.*
+!.env.example
+
+# Git, editores y Docker
+.git/
+.gitignore
+.vscode/
+.idea/
+Dockerfile
+.dockerignore
