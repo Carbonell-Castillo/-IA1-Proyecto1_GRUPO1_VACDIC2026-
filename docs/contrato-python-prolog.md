@@ -1,0 +1,300 @@
+# Contrato de Datos, Sesiones e Inferencia Python–Prolog — Logic Detective
+
+Este documento define el contrato común entre **PostgreSQL / FastAPI (PySwip)** y **SWI-Prolog 9** para el proyecto **Logic Detective: Diagnóstico y Farmacia** (Grupo 1, issue `#3`). Sirve como interfaz compartida para la persistencia y API (`#4`, `#5`, `#11`, `#25`–`#29`), el caso de fiebre y las reglas comunes (`#9`, `#10`, `#20`–`#22`, `#45`), el caso respiratorio y módulo de contradicciones/explicación/pistas (`#16`–`#18`), y el caso digestivo, alarmas y suite automatizada (`#23`, `#24`, `#31`).
+
+Documentos relacionados:
+- Alcance y casos clínicos: [alcance.md](alcance.md)
+- Matriz de aceptación: [matriz-aceptacion.md](matriz-aceptacion.md)
+- Casos de uso y flujos: [cdu/README.md](cdu/README.md)
+- JSON de ejemplo mínimo validable: [ejemplos/caso_contrato_ejemplo.json](ejemplos/caso_contrato_ejemplo.json)
+
+---
+
+## 1. Convenciones Globales, Identificadores y Unidades
+
+### 1.1 Identificadores estables (`id`)
+
+Todos los identificadores que cruzan entre JSON, PostgreSQL, PySwip y Prolog deben cumplir el formato de átomo seguro en Prolog:
+
+- **Patrón obligatorio:** `^[a-z][a-z0-9_]*$` (minúsculas ASCII, dígitos y guion bajo; sin espacios, tildes, mayúsculas ni guiones medios).
+- **Inmutabilidad:** Al editar un caso o medicamento desde el Módulo Administrativo, los `id` existentes deben conservarse para no romper referencias entre evidencias, reglas y fuentes.
+- **Prefijos recomendados por entidad:**
+
+| Entidad | Prefijo sugerido | Ejemplos |
+|---|---|---|
+| Caso clínico | `caso_` | `caso_demo`, `caso_fiebre_01`, `caso_digestivo_01` |
+| Paciente | `pac_` | `pac_demo_01`, `pac_fiebre_01` |
+| Candidata | `enf_` o slug clínico | `enf_demo_a`, `dengue`, `influenza`, `covid_19` |
+| Evidencia | `ev_` | `ev_fiebre`, `ev_dolor_retroocular`, `ev_prueba_descarte` |
+| Antecedente | `ant_` | `ant_viaje_zona_endemica`, `ant_vacunacion_reciente` |
+| Declaración | `dec_` | `dec_niega_viaje`, `dec_familiar_viaje` |
+| Medicamento | `med_` | `med_acetaminofen_500_tab`, `med_ibuprofeno_400_tab` |
+| Sesión | `sesion_` | `sesion_1`, `sesion_a1b2c3d4` |
+| Regla | `r_` | `r_demo_comp_a`, `r_comp_dengue_01`, `r_excl_dengue_01` |
+
+### 1.2 Representación explícita de datos clínicos e incompletos
+
+En inferencia clínica no deben colapsarse respuestas negativas, datos desconocidos y campos no aplicables en `null` ni depender únicamente de la ausencia de un hecho en Prolog (*negación por fallo*):
+
+| Contexto | Valores permitidos | Significado operativo |
+|---|---|---|
+| **Atributos del paciente y antecedentes** (`embarazo`, alergias, condiciones crónicas, `risk_factors[].valor`) | `positivo` | Confirmado presente en el paciente ficticio. |
+| | `negativo` | Confirmado ausente o negado con certeza. |
+| | `desconocido` | No indagado o sin información disponible todavía; conserva estado pendiente de evaluación (`#20`, `#22`, `#45`). |
+| | `no_aplica` | No procede para el perfil del paciente (ej. `embarazo: "no_aplica"` en paciente masculino o fuera de edad fértil). |
+| **Evidencias del caso** (`evidences[].resultado`) | `positivo` | Hallazgo o prueba positiva. |
+| | `negativo` | Hallazgo ausente o prueba negativa (puede disparar reglas de exclusión). |
+| | `inconcluso` | Resultado límite o no concluyente; no confirma ni descarta por sí solo. |
+| | `desconocido` / `no_aplica` | Dato aún no disponible o no aplicable al caso. |
+| **Visibilidad en sesión** (estado operativo en PostgreSQL) | `oculta` | No consultada en esa sesión; **nunca se envía a Prolog ni a la UI de investigación**. |
+| | `revelada` | Descubierta por una acción explícita del usuario en esa sesión; única fuente válida para inferencia. |
+| **Dosis y ficha farmacéutica** (`estado_verificacion`, `seguro_embarazo`) | `disponible` / `si` / `no` / `precaucion` / `desconocido` / `no_aplica` | Distingue dato verificado en ficha DailyMed frente a campo pendiente o no aplicable. |
+
+### 1.3 Unidades estandarizadas
+
+Los valores numéricos deben viajar acompañados de su unidad normalizada; cuando no aplica medición numérica (ej. presencia cualitativa de síntoma), se usa `"valor_medido": null` y `"unidad": "no_aplica"`:
+
+| Magnitud | Unidad estándar | Tipo en JSON / Python | Ejemplo |
+|---|---|---|---|
+| Edad principal | `anios` | `int` (`>= 0`) | `24` (`anios`) |
+| Edad pediátrica fina (opcional) | `meses` | `int` (`>= 0`) o `null` | `18` (`meses`) |
+| Peso corporal | `kg` | `float` (`> 0`) | `68.0` (`kg`) |
+| Temperatura corporal | `C` | `float` | `39.1` (`C`) |
+| Evolución temporal | `dias` o `horas` (`dia_inicio` / `orden_temporal`) | `int` (`>= 0`) | `dia_inicio: 1` |
+| Dosis y concentración | `mg`, `mg/kg`, `mg/kg/dia`, `mg/5ml`, `mg/dia` | `float` | `400` (`mg`), `1200` (`mg/dia`) |
+| Laboratorio / signos vitales | `celulas/uL`, `mmHg`, `lpm`, `rpm`, `%` | `float` / `int` | `92000` (`celulas/uL`) |
+
+---
+
+## 2. Esquema Común de Casos, Catálogo y Sesiones
+
+### 2.1 Caso clínico (`case`, `patient`, `candidates`, `evidences`, `risk_factors`, `statements`)
+
+1. **`case`**:
+   - `id` (`string` átomo, requerido), `titulo` (`string`, requerido), `motivo_consulta` (`string`, requerido), `dificultad_sugerida` (`"basico" | "intermedio" | "dificil"`), `activo` (`boolean`).
+2. **`patient`**:
+   - `id` (`string` átomo), `case_id` (`string` átomo).
+   - `edad_anios` (`int | "desconocido"`), `edad_unidad` (`"anios"`), `peso_kg` (`float | "desconocido"`), `peso_unidad` (`"kg"`).
+   - `sexo` (`"masculino" | "femenino"`), `embarazo` (`"positivo" | "negativo" | "desconocido" | "no_aplica"`).
+   - `alergias[]`: lista de objetos `{ id, tipo, estado }` (con `id` del principio activo o clase farmacológica, ej. `ibuprofeno`, `aines`, `penicilina`) o IDs estables en PostgreSQL cuando el estado es `positivo`.
+   - `enfermedades_cronicas[]`: lista de `{ id, estado }` (ej. `asma_bronquial`, `insuficiencia_hepatica`).
+   - `medicamentos_actuales[]`: lista de `{ id, estado, dosis?, unidad?, frecuencia_horas? }` referenciando `principio_activo`.
+3. **`candidates[]`** (4 candidatas por caso):
+   - `id` (`string` átomo), `nombre` (`string`), `complicaciones_asociadas[]` (`string[]` con IDs de complicaciones posibles para `#24`).
+4. **`evidences[]`** (≥10 por caso completo: síntomas, signos y pruebas):
+   - `id` (`string` átomo), `tipo` (`"sintoma" | "signo" | "prueba"`), `descripcion` (`string`).
+   - `resultado` (`"positivo" | "negativo" | "inconcluso" | "desconocido" | "no_aplica"`).
+   - `valor_medido` (`float | null`), `unidad` (`string`, `"no_aplica"` si no mide magnitud).
+   - `dia_inicio` (`int >= 0`), `orden_temporal` (`int >= 1`), `visible_inicio` (`boolean`), `es_alarma` (`boolean`).
+5. **`risk_factors[]`** (antecedentes, ≥5 por caso completo):
+   - `id` (`string` átomo), `categoria` (`"epidemiologico" | "patologico" | "farmacologico" | "alimentario" | "ambiental" | "alergico"`), `descripcion` (`string`), `valor` (`"positivo" | "negativo" | "desconocido" | "no_aplica"`), `visible_inicio` (`boolean`).
+6. **`statements[]`** (declaraciones del paciente o acompañante, ≥5 por caso completo):
+   - `id` (`string` átomo), `fuente` (`"paciente" | "familiar"`), `texto` (`string`), `momento_temporal` (`int >= 1`), `ref_concepto` (`string` átomo compartido para detectar contradicciones en `#17`, ej. `viaje_zona_endemica`), `valor_declarado` (`"positivo" | "negativo" | "desconocido" | "no_aplica"`), `visible_inicio` (`boolean`).
+
+### 2.2 Catálogo farmacéutico (`medications[]`, ≥15 medicamentos en `#21`)
+
+Cada registro del catálogo contiene:
+- `id` (`string` átomo, ej. `med_acetaminofen_500_tab`)
+- `nombre_comercial_o_generico` (`string`)
+- `principio_activo` (`string` átomo clave para alergias, interacciones y búsqueda de alternativas con otro principio activo en `#22`)
+- `clase_farmacologica` (`string` átomo, ej. `aine`, `analgesico_antipiretico`, `antibiotico_betalactamico`)
+- `presentacion` (`string`), `via` (`"oral" | "intravenosa" | "intramuscular" | "topica" | "inhalatoria"`)
+- `indicaciones[]` (`string[]` de `candidate.id` o síntomas aplicables)
+- `contraindicaciones[]` (`string[]` de `candidate.id` o `condicion_cronica.id`)
+- `interacciones[]` (`string[]` de `principio_activo` o `clase_farmacologica`)
+- `edad_min_anios` (`float | null`), `edad_max_anios` (`float | null`), `seguro_embarazo` (`"si" | "no" | "precaucion" | "desconocido"`)
+- `dosis_referencia`: `{ valor, unidad, poblacion, frecuencia_horas, max_diario, max_diario_unidad, estado_verificacion }`
+- `fuente_dailymed`: `{ url, seccion, fecha_consulta }`
+
+### 2.3 Tablas operativas de sesión en PostgreSQL (`#4`)
+
+Para garantizar persistencia, idempotencia e historial inmutable fuera del motor Prolog:
+- `multicase_rounds`: `id`, `created_at`, `status`.
+- `sessions`: `id`, `case_id`, `round_id` (nullable), `difficulty`, `hints_limit`, `hints_used`, `status` (`open | closed`), `started_at`, `finished_at`, `duration_seconds`, `score`.
+- `session_actions` (bitácora idempotente): `id`, `session_id`, `action_type` (`reveal_evidence | reveal_risk | reveal_statement | request_hint`), `target_id`, `sequence_order`, `created_at` (con restricción de unicidad `(session_id, action_type, target_id)` para evitar duplicados en reintentos de red, y número de pista para solicitudes de pista).
+- `session_reports`: `id`, `session_id` (unique), `user_diagnosis`, `engine_diagnosis`, `probability_breakdown` (`JSONB`), `activated_rules` (`JSONB`), `recommended_treatments` (`JSONB`), `discarded_medications` (`JSONB`), `referral_required` (`boolean`), `created_at`.
+
+---
+
+## 3. Regla de Contexto, Aislamiento de Sesión e Integración PySwip
+
+Como Uvicorn ejecuta FastAPI con `--workers 1` compartiendo una única instancia de SWI-Prolog por proceso (ver [README.md](../README.md)), **está prohibido mantener estado clínico mutable por sesión dentro de hechos globales de Prolog**.
+
+1. **Aislamiento por paso explícito de contexto:**
+   - En cada consulta, FastAPI lee desde PostgreSQL únicamente las evidencias, antecedentes y declaraciones marcadas como **reveladas** para `SesionId` y las pasa como argumento a Prolog (`EvidenciasReveladas` como lista `[ev(IdEvidencia, Valor), ...]`).
+   - Las evidencias en estado `oculta` **jamás se incluyen en la lista ni se afirman en el motor**.
+   - Dos sesiones concurrentes o consecutivas sobre el mismo caso (`sesion_1` sin revelar y `sesion_2` con evidencia revelada) pasan listas independientes en su propia llamada, haciendo imposible que una sesión altere el diagnóstico, la explicación o la pista de otra.
+2. **Materialización limpia en PySwip:**
+   - Toda llamada desde Python debe consumir los resultados inmediatamente (`list(prolog.query(...))` sobre predicados deterministas o acotados con `maxresult=1` cuando corresponda) antes de liberar la petición, evitando dejar puntos de retroceso (*choicepoints*) abiertos.
+   - Las salidas principales de M1 devuelven **átomos planos** para evitar parseos frágiles de `Functor` en PySwip.
+3. **Recarga administrativa (`#11`, `#28`):**
+   - Cuando el Administrador modifica un caso o un medicamento en PostgreSQL, el adaptador en FastAPI actualiza los hechos base estáticos/dinámicos del catálogo (o los pasa en el contexto de consulta) sin tocar sesiones cerradas ni sus `session_reports` ya persistidos.
+
+---
+
+## 4. Catálogo de Predicados Públicos (Nombre, Aridad y Salidas)
+
+### 4.1 Contrato Base M1 (`backend/prolog/contrato.pl`) — `#3` y `#5`
+
+Implementado desde M1 para validar el flujo completo FastAPI → PySwip → SWI-Prolog y las pruebas automáticas `plunit` en `backend/prolog/tests/contrato.plt`:
+
+| Predicado y Aridad | Firma | Salida / Comportamiento |
+|---|---|---|
+| `ping_motor/1` | `ping_motor(-Estado)` | Unifica `Estado = ok_logic_detective`. Verificación rápida de carga del módulo en PySwip (`/health`). |
+| `evaluar_candidata/7` | `evaluar_candidata(+CasoId, +SesionId, +CandidataId, +EvidenciasReveladas, -Estado, -ReglaId, -Motivo)` | Evalúa exclusivamente con `EvidenciasReveladas` (lista de `ev(IdEvidencia, Valor)` donde `Valor ∈ {positivo, negativo, inconcluso, desconocido, no_aplica}`). |
+
+**Estados de salida para `Estado` en `evaluar_candidata/7` (con precedencia determinista):**
+
+1. **`descartada`**: al menos una evidencia revelada activa un criterio de exclusión explícito para `CandidataId` en `CasoId`. Se devuelve antes que cualquier compatibilidad.
+2. **`compatible`**: la candidata no fue descartada y `EvidenciasReveladas` satisface todos sus criterios mínimos requeridos.
+3. **`evidencia_insuficiente`**: estado por defecto cuando faltan criterios mínimos por revelar o alguna evidencia requerida tiene valor `inconcluso` o `desconocido`.
+
+En los tres casos devuelve átomos planos para `Estado`, `ReglaId` (identificador estable de la regla disparada) y `Motivo` (identificador estable de la razón clínica o falta de evidencia).
+
+---
+
+### 4.2 Catálogo Extendido del Contrato M2–M4 (`#10`, `#17`, `#18`, `#20`, `#22`, `#24`, `#43`, `#45`)
+
+Los módulos que implementen reglas clínicas, contradicciones, pistas, alarmas, farmacia y dosis respetarán las siguientes firmas sin estado mutable por sesión.
+
+#### Formato exacto de términos Prolog de entrada (M2–M4)
+
+Para que FastAPI, el caso respiratorio (`#16`–`#18`), el caso digestivo (`#23`, `#24`) y el caso de fiebre (`#9`, `#10`, `#20`–`#22`, `#45`) compartan exactamente las mismas estructuras en PySwip:
+
+| Argumento de contexto | Estructura Prolog | Dominio de valores |
+|---|---|---|
+| `EvidenciasReveladas` | Lista de `ev(IdEvidencia, Valor)` | `Valor ∈ {positivo, negativo, inconcluso, desconocido, no_aplica}` |
+| `AntecedentesRevelados` | Lista de `ant(IdAntecedente, Valor)` | `Valor ∈ {positivo, negativo, desconocido, no_aplica}` |
+| `DeclaracionesReveladas` | Lista de `dec(IdDeclaracion, Fuente, MomentoTemporal, RefConcepto, ValorDeclarado)` | `Fuente ∈ {paciente, familiar}`; `MomentoTemporal` entero `>= 1`; `RefConcepto` átomo compartido; `ValorDeclarado ∈ {positivo, negativo, desconocido, no_aplica}` |
+| `PacienteCtx` | `paciente(EdadAnios, PesoKg, Embarazo, AlergiasPositivas, CronicasPositivas, MedicamentosActuales)` | `EdadAnios` y `PesoKg`: número o `desconocido`; `Embarazo ∈ {positivo, negativo, desconocido, no_aplica}`; las tres listas contienen átomos estables activos |
+| `AlarmasActivas` | Lista de `alarma(EvidenciaId, ReglaId)` | Salida de `evaluar_alarmas/6` consumida por `recomendar_tratamiento/9` |
+
+#### Firmas de predicados extendidos
+
+| Predicado y Aridad | Issue | Firma y Salidas Esperadas |
+|---|---|---|
+| `evaluar_compatibilidad_detalle/10` | `#10` | `evaluar_compatibilidad_detalle(+CasoId, +SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -Estado, -CriteriosCumplidos, -CriteriosFaltantes, -EvidenciasSoporte, -ReglasActivadas)`<br>Devuelve listas de IDs para mostrar qué criterios mínimos faltan y qué evidencias/antecedentes respaldan cada candidata. |
+| `evaluar_diagnostico/9` | `#20` | `evaluar_diagnostico(+CasoId, +SesionId, +EvidenciasReveladas, +AntecedentesRevelados, -DiagnosticoProbable, -EstadoDiagnostico, -NivelProbabilidad, -RankingCandidatas, -ReglasActivadas)`<br>`EstadoDiagnostico ∈ {confirmado_probable, empate_clinico, evidencia_insuficiente, todas_descartadas}`; `NivelProbabilidad ∈ {alto, medio, bajo, indeterminado}` (clasificación académica del motor). |
+| `detectar_contradicciones/5` | `#17` | `detectar_contradicciones(+CasoId, +SesionId, +DeclaracionesReveladas, +EvidenciasReveladas, -Contradicciones)`<br>Detecta contradicciones `declaracion_vs_declaracion` y `declaracion_vs_evidencia` sobre elementos ya revelados; devuelve lista con tipo, ambos IDs, motivo y `ReglaId`. |
+| `evaluar_alarmas/6` | `#24` | `evaluar_alarmas(+CasoId, +SesionId, +EvidenciasReveladas, -RequiereReferencia, -AlarmasActivas, -Complicaciones)`<br>`RequiereReferencia ∈ {si, no}`; lista reglas de alarma activadas por evidencias reveladas con `es_alarma = true` y complicaciones asociadas. |
+| `explicar_conclusion/8` | `#18` | `explicar_conclusion(+CasoId, +SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -ResumenMotivo, -ReglasActivadas, -EvidenciasClave)`<br>Traza conclusión → regla → evidencia revelada. |
+| `sugerir_pista/10` | `#18`, `#43` | `sugerir_pista(+CasoId, +SesionId, +Dificultad, +EvidenciasReveladas, +AntecedentesRevelados, +DeclaracionesReveladas, -TipoPista, -ObjetivoSugerido, -ReglaId, -MensajeAtom)`<br>`TipoPista ∈ {orientacion, accion_sugerida, sin_pista_disponible}`. Nunca expone resultados ocultos. |
+| `recomendar_tratamiento/9` | `#22` | `recomendar_tratamiento(+CasoId, +SesionId, +DiagnosticoId, +PacienteCtx, +AlarmasActivas, -EstadoFarmacia, -Recomendados, -Descartados, -Alternativas)`<br>`EstadoFarmacia ∈ {recomendado, alternativa_recomendada, referencia_prioritaria, sin_opcion_segura, datos_insuficientes}`. Cada elemento en `Descartados` indica medicamento, categoría (`alergia`, `contraindicacion`, `edad`, `embarazo`, `interaccion`, `alarma`), dato del paciente que lo activó y `ReglaId`; cada alternativa usa otro `principio_activo` validado por los mismos filtros. |
+| `calcular_dosis/8` | `#45` | `calcular_dosis(+MedicamentoId, +PacienteCtx, -EstadoDosis, -DosisValor, -Unidad, -FrecuenciaHoras, -ReglaId, -Motivo)`<br>`EstadoDosis ∈ {calculada, dato_faltante, fuera_de_alcance, contraindicado}` contrastado contra la ficha documentada del medicamento. |
+
+### 4.3 Convención de IDs estables de reglas (`ReglaId`)
+
+| Prefijo | Dominio | Ejemplos |
+|---|---|---|
+| `r_demo_*` | Reglas de contrato M1 | `r_demo_comp_a`, `r_demo_excl_a`, `r_demo_insuf` |
+| `r_comp_*` | Compatibilidad y criterios mínimos | `r_comp_dengue_criterio_min`, `r_comp_influenza_01` |
+| `r_excl_*` | Criterios de exclusión clínica | `r_excl_dengue_ns1_neg`, `r_excl_faringitis_01` |
+| `r_prob_*` | Jerarquía y desempate diagnóstico | `r_prob_diagnostico_unico`, `r_prob_empate` |
+| `r_contr_*` | Contradicciones clínicas | `r_contr_dec_vs_dec`, `r_contr_dec_vs_ev` |
+| `r_alarm_*` | Síntomas de alarma y referencia prioritaria | `r_alarm_hemorragia_dengue`, `r_alarm_ref_prioritaria` |
+| `r_pista_*` | Generación de pistas progresivas | `r_pista_orientacion_prueba`, `r_pista_sin_disponible` |
+| `r_farm_*` | Indicación, descarte y alternativa farmacéutica | `r_farm_desc_alergia`, `r_farm_desc_aine_dengue`, `r_farm_alt_acetaminofen` |
+| `r_dosis_*` | Cálculo académico de dosis y límites | `r_dosis_peso_pediatrica`, `r_dosis_dato_faltante` |
+
+---
+
+## 5. Ejemplos Reproducibles Entrada / Salida (M1)
+
+Los datos completos del caso mínimo están en [ejemplos/caso_contrato_ejemplo.json](ejemplos/caso_contrato_ejemplo.json).
+
+### 5.1 Sin evidencia revelada (`sesion_1`)
+
+**Consulta Prolog / PySwip:**
+```prolog
+evaluar_candidata(caso_demo, sesion_1, enf_demo_a, [], Estado, ReglaId, Motivo).
+```
+
+**Salida esperada en Python (`PySwip`):**
+```python
+[{'Estado': 'evidencia_insuficiente', 'ReglaId': 'r_demo_insuf', 'Motivo': 'faltan_evidencias_reveladas'}]
+```
+
+### 5.2 Con evidencia revelada compatible (`sesion_2`, sin alterar `sesion_1`)
+
+**Consulta Prolog / PySwip:**
+```prolog
+evaluar_candidata(
+    caso_demo,
+    sesion_2,
+    enf_demo_a,
+    [ev(ev_fiebre, positivo), ev(ev_dolor_retroocular, positivo)],
+    Estado,
+    ReglaId,
+    Motivo
+).
+```
+
+**Salida esperada en Python (`PySwip`):**
+```python
+[{'Estado': 'compatible', 'ReglaId': 'r_demo_comp_a', 'Motivo': 'cumple_criterios_minimos'}]
+```
+
+### 5.3 Con criterio de exclusión revelado (`sesion_3`)
+
+**Consulta Prolog / PySwip:**
+```prolog
+evaluar_candidata(
+    caso_demo,
+    sesion_3,
+    enf_demo_a,
+    [ev(ev_prueba_descarte, negativo)],
+    Estado,
+    ReglaId,
+    Motivo
+).
+```
+
+**Salida esperada en Python (`PySwip`):**
+```python
+[{'Estado': 'descartada', 'ReglaId': 'r_demo_excl_a', 'Motivo': 'criterio_exclusion_ev_prueba_descarte'}]
+```
+
+### 5.4 Verificación mínima desde Python con PySwip (`#5`) y SWI-Prolog
+
+> **Nota sobre trazabilidad en `#21`:** En [ejemplos/caso_contrato_ejemplo.json](ejemplos/caso_contrato_ejemplo.json), el campo `fuente_dailymed.url` usa la portada general de DailyMed únicamente como ejemplo estructural del contrato; al poblar el catálogo real de ≥15 medicamentos en `#21`, cada ficha deberá enlazar a su documento específico.
+
+```python
+from pyswip import Prolog
+
+prolog = Prolog()
+# Ejecutar desde backend/ (o dentro del contenedor Docker de backend).
+# Si se ejecuta desde la raíz del repositorio, usar "backend/prolog/contrato.pl".
+prolog.consult("prolog/contrato.pl")
+
+ping = list(prolog.query("ping_motor(Estado)"))
+res_insuf = list(
+    prolog.query(
+        "evaluar_candidata(caso_demo, sesion_1, enf_demo_a, [], Estado, ReglaId, Motivo)"
+    )
+)
+res_comp = list(
+    prolog.query(
+        "evaluar_candidata(caso_demo, sesion_2, enf_demo_a, "
+        "[ev(ev_fiebre, positivo), ev(ev_dolor_retroocular, positivo)], "
+        "Estado, ReglaId, Motivo)"
+    )
+)
+```
+
+**Verificación directa desde terminal con `swipl` (desde la raíz del repositorio):**
+
+```bash
+swipl -s backend/prolog/contrato.pl \
+  -g "evaluar_candidata(caso_demo, sesion_2, enf_demo_a, [ev(ev_fiebre, positivo), ev(ev_dolor_retroocular, positivo)], E, R, M), writeln(resultado(E, R, M))" \
+  -t halt
+
+swipl -g run_tests -t halt backend/prolog/tests/contrato.plt
+```
+
+---
+
+## 6. Implementación Ejecutable y Pruebas Automatizadas
+
+La implementación reproducible de este contrato y su batería `plunit` se versionan en el siguiente commit bajo:
+- `backend/prolog/contrato.pl`
+- `backend/prolog/tests/contrato.plt` (detectado automáticamente por el job `prolog (plunit)` de [ci.yml](../.github/workflows/ci.yml)).
