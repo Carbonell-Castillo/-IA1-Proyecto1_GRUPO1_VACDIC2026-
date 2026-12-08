@@ -1,0 +1,573 @@
+{
+  "contract_version": "1.0.0",
+  "case": {
+    "id": "caso_fiebre_01",
+    "titulo": "Fiebre aguda y dolor corporal tras viaje reciente",
+    "motivo_consulta": "Paciente adulto joven de 28 años que consulta por fiebre alta de inicio súbito (3 días de evolución), cefalea retroocular intensa y dolor generalizado de cuerpo.",
+    "dificultad_sugerida": "basico",
+    "activo": true
+  },
+  "patient": {
+    "id": "pac_fiebre_01",
+    "case_id": "caso_fiebre_01",
+    "edad_anios": 28,
+    "edad_unidad": "anios",
+    "peso_kg": 72.0,
+    "peso_unidad": "kg",
+    "sexo": "masculino",
+    "embarazo": "no_aplica",
+    "alergias": [
+      {
+        "id": "penicilina",
+        "tipo": "principio_activo",
+        "estado": "positivo"
+      },
+      {
+        "id": "acetaminofen",
+        "tipo": "principio_activo",
+        "estado": "negativo"
+      },
+      {
+        "id": "sulfonamidas",
+        "tipo": "clase_farmacologica",
+        "estado": "desconocido"
+      }
+    ],
+    "enfermedades_cronicas": [
+      {
+        "id": "hipertension_arterial",
+        "estado": "negativo"
+      },
+      {
+        "id": "gastritis_cronica",
+        "estado": "desconocido"
+      }
+    ],
+    "medicamentos_actuales": [
+      {
+        "id": "loratadina",
+        "estado": "positivo",
+        "dosis": 10,
+        "unidad": "mg",
+        "frecuencia_horas": 24
+      },
+      {
+        "id": "warfarina",
+        "estado": "negativo"
+      }
+    ]
+  },
+  "candidates": [
+    {
+      "id": "dengue",
+      "nombre": "Dengue",
+      "complicaciones_asociadas": [
+        "dengue_grave_fuga_plasmatica",
+        "trombocitopenia_severa",
+        "hemorragia_mucosas"
+      ]
+    },
+    {
+      "id": "influenza",
+      "nombre": "Influenza estacional",
+      "complicaciones_asociadas": [
+        "neumonia_viral_secundaria",
+        "exacerbacion_respiratoria"
+      ]
+    },
+    {
+      "id": "covid_19",
+      "nombre": "COVID-19",
+      "complicaciones_asociadas": [
+        "insuficiencia_respiratoria_aguda",
+        "hipoxemia"
+      ]
+    },
+    {
+      "id": "faringitis_bacteriana",
+      "nombre": "Faringitis bacteriana (Estreptococo del grupo A)",
+      "complicaciones_asociadas": [
+        "fiebre_reumatica_aguda",
+        "absceso_periamigdalino"
+      ]
+    }
+  ],
+  "evidences": [
+    {
+      "id": "ev_fiebre_alta",
+      "tipo": "signo",
+      "descripcion": "Temperatura corporal elevada cuantificada al examen físico (39.2 °C)",
+      "resultado": "positivo",
+      "valor_medido": "39.2",
+      "unidad": "C",
+      "dia_inicio": 1,
+      "orden_temporal": 1,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_dolor_retroocular",
+      "tipo": "sintoma",
+      "descripcion": "Dolor retroocular bilateral intenso que empeora con el movimiento ocular",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 2,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_mialgias_artralgias",
+      "tipo": "sintoma",
+      "descripcion": "Mialgias generalizadas y artralgias intensas desde el primer día",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 3,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_exantema_maculopapular",
+      "tipo": "signo",
+      "descripcion": "Exantema macular y maculopapular difuso en tronco y extremidades",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 4,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_prueba_rapida_influenza",
+      "tipo": "prueba",
+      "descripcion": "Prueba rápida de detección de antígeno/PCR para Influenza A y B",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 5,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_anosmia",
+      "tipo": "sintoma",
+      "descripcion": "Pérdida reciente del olfato o del gusto",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 6,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_odinofagia_sin_tos",
+      "tipo": "sintoma",
+      "descripcion": "Dolor de garganta agudo al tragar sin tos ni congestión nasal",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 7,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_tos_seca",
+      "tipo": "sintoma",
+      "descripcion": "Tos seca persistente asociada al cuadro febril",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 8,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_exudado_amigdalino",
+      "tipo": "signo",
+      "descripcion": "Eritema faríngeo severo, exudado amigdalino purulento o adenopatía cervical anterior dolorosa",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 9,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_hemograma_plaquetas",
+      "tipo": "prueba",
+      "descripcion": "Hematología completa con leucopenia y trombocitopenia leve",
+      "resultado": "positivo",
+      "valor_medido": "92000",
+      "unidad": "celulas/uL",
+      "dia_inicio": 3,
+      "orden_temporal": 10,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_ns1_dengue",
+      "tipo": "prueba",
+      "descripcion": "Prueba rápida de antígeno NS1 para virus dengue en suero",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 3,
+      "orden_temporal": 11,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_dolor_abdominal_intenso",
+      "tipo": "signo",
+      "descripcion": "Dolor abdominal intenso y continuo a la palpación al descender la fiebre (signo de alarma de fase crítica)",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 3,
+      "orden_temporal": 12,
+      "visible_inicio": false,
+      "es_alarma": true
+    },
+    {
+      "id": "ev_prueba_rapida_covid",
+      "tipo": "prueba",
+      "descripcion": "Prueba rápida de antígeno para SARS-CoV-2 (COVID-19)",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 13,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_radt_estreptococo",
+      "tipo": "prueba",
+      "descripcion": "Prueba rápida de detección de antígeno (RADT) para Estreptococo del grupo A",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 14,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_prueba_torniquete",
+      "tipo": "prueba",
+      "descripcion": "Prueba del torniquete realizada en consultorio con conteo limítrofe de petequias",
+      "resultado": "inconcluso",
+      "valor_medido": "15",
+      "unidad": "petequias",
+      "dia_inicio": 2,
+      "orden_temporal": 15,
+      "visible_inicio": false,
+      "es_alarma": false
+    }
+  ],
+  "risk_factors": [
+    {
+      "id": "ant_viaje_zona_endemica",
+      "categoria": "epidemiologico",
+      "descripcion": "Estancia reciente hace 6 días en zona costera con transmisión endémica de dengue",
+      "valor": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_picadura_mosquito",
+      "categoria": "ambiental",
+      "descripcion": "Exposición reiterada a picaduras de mosquitos sin repelente ni mosquitero durante el viaje",
+      "valor": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_contacto_respiratorio",
+      "categoria": "epidemiologico",
+      "descripcion": "Contacto estrecho reciente con personas diagnosticadas con infección respiratoria aguda",
+      "valor": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_vacunacion_influenza",
+      "categoria": "patologico",
+      "descripcion": "Antecedente de vacunación estacional contra influenza durante la temporada vigente",
+      "valor": "desconocido",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_contacto_faringitis",
+      "categoria": "epidemiologico",
+      "descripcion": "Convivencia reciente con un caso confirmado de faringitis estreptocócica",
+      "valor": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_episodio_dengue_previo",
+      "categoria": "patologico",
+      "descripcion": "Infección previa documentada por virus dengue en años anteriores",
+      "valor": "desconocido",
+      "visible_inicio": false
+    }
+  ],
+  "statements": [
+    {
+      "id": "dec_niega_viaje",
+      "fuente": "paciente",
+      "texto": "El paciente niega haber salido de la ciudad o visitado áreas cálidas en las últimas dos semanas.",
+      "momento_temporal": "dia_1",
+      "ref_concepto": "viaje_zona_endemica",
+      "valor_declarado": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_familiar_viaje",
+      "fuente": "familiar",
+      "texto": "Un acompañante familiar relata que viajaron juntos a la costa sur hace seis días.",
+      "momento_temporal": "dia_1",
+      "ref_concepto": "viaje_zona_endemica",
+      "valor_declarado": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_niega_fiebre_actual",
+      "fuente": "paciente",
+      "texto": "El paciente asegura no haber tenido fiebre alta sino únicamente escalofríos leves.",
+      "momento_temporal": "dia_1",
+      "ref_concepto": "fiebre_alta",
+      "valor_declarado": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_prueba_previa_negativa",
+      "fuente": "paciente",
+      "texto": "El paciente refiere que ayer en una clínica particular le indicaron que su antígeno NS1 de dengue era negativo.",
+      "momento_temporal": "dia_2",
+      "ref_concepto": "ns1_dengue",
+      "valor_declarado": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_solicita_ibuprofeno",
+      "fuente": "paciente",
+      "texto": "El paciente pregunta si puede tomar ibuprofeno de 400 mg para aliviar el dolor de cuerpo y ojos.",
+      "momento_temporal": "dia_2",
+      "ref_concepto": "solicitud_aine",
+      "valor_declarado": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_niega_odinofagia",
+      "fuente": "paciente",
+      "texto": "El paciente manifiesta no sentir dolor ni ardor de garganta al tragar.",
+      "momento_temporal": "dia_2",
+      "ref_concepto": "odinofagia",
+      "valor_declarado": "negativo",
+      "visible_inicio": false
+    }
+  ],
+  "rules_metadata": [
+    {
+      "regla_id": "r_comp_dengue_clinica",
+      "candidata_id": "dengue",
+      "tipo": "compatibilidad",
+      "criterio": "Fiebre + >=2 hallazgos compatibles (dolor retroocular, mialgias/artralgias, exantema, trombocitopenia) + viaje a zona endémica en días 1-7",
+      "fuente_id": "cdc_dengue"
+    },
+    {
+      "regla_id": "r_comp_dengue_ns1",
+      "candidata_id": "dengue",
+      "tipo": "compatibilidad_confirmatoria",
+      "criterio": "Antígeno NS1 positivo junto con cuadro febril agudo",
+      "fuente_id": "cdc_dengue"
+    },
+    {
+      "regla_id": "r_excl_dengue_ns1_neg",
+      "candidata_id": "dengue",
+      "tipo": "exclusion",
+      "criterio": "Antígeno NS1 negativo en evaluación de descarte explícito",
+      "fuente_id": "cdc_dengue"
+    },
+    {
+      "regla_id": "r_comp_influenza_clinica",
+      "candidata_id": "influenza",
+      "tipo": "compatibilidad",
+      "criterio": "Inicio súbito de fiebre, mialgias/artralgias y tos seca",
+      "fuente_id": "cdc_flu"
+    },
+    {
+      "regla_id": "r_excl_influenza_prueba_neg",
+      "candidata_id": "influenza",
+      "tipo": "exclusion",
+      "criterio": "Prueba rápida/molecular para Influenza A/B negativa",
+      "fuente_id": "cdc_flu"
+    },
+    {
+      "regla_id": "r_comp_covid19_clinica",
+      "candidata_id": "covid_19",
+      "tipo": "compatibilidad",
+      "criterio": "Fiebre + tos seca + pérdida reciente de gusto u olfato (anosmia)",
+      "fuente_id": "cdc_covid"
+    },
+    {
+      "regla_id": "r_excl_covid19_prueba_neg",
+      "candidata_id": "covid_19",
+      "tipo": "exclusion",
+      "criterio": "Prueba de antígeno SARS-CoV-2 negativa",
+      "fuente_id": "cdc_covid"
+    },
+    {
+      "regla_id": "r_comp_faringitis_clinica",
+      "candidata_id": "faringitis_bacteriana",
+      "tipo": "compatibilidad",
+      "criterio": "Fiebre + odinofagia sin tos + exudado amigdalino/adenopatía cervical",
+      "fuente_id": "cdc_strep"
+    },
+    {
+      "regla_id": "r_excl_faringitis_radt_neg",
+      "candidata_id": "faringitis_bacteriana",
+      "tipo": "exclusion",
+      "criterio": "RADT negativa en paciente adulto o ausencia de odinofagia/exudado amigdalino",
+      "fuente_id": "cdc_strep"
+    },
+    {
+      "regla_id": "r_alarm_dengue_dolor_abdominal",
+      "candidata_id": "dengue",
+      "tipo": "alarma",
+      "criterio": "Dolor abdominal intenso y continuo en fase crítica (es_alarma = true) activa referencia médica prioritaria",
+      "fuente_id": "cdc_dengue"
+    },
+    {
+      "regla_id": "r_contr_viaje_dec_vs_dec",
+      "candidata_id": "dengue",
+      "tipo": "contradiccion_declaracion_vs_declaracion",
+      "criterio": "dec_niega_viaje (negativo) contradice a dec_familiar_viaje (positivo) sobre viaje_zona_endemica",
+      "fuente_id": "cdc_dengue"
+    },
+    {
+      "regla_id": "r_contr_fiebre_dec_vs_ev",
+      "candidata_id": "dengue",
+      "tipo": "contradiccion_declaracion_vs_evidencia",
+      "criterio": "dec_niega_fiebre_actual (negativo) contradice a ev_fiebre_alta (positivo, 39.2 C)",
+      "fuente_id": "cdc_dengue"
+    },
+    {
+      "regla_id": "r_contr_ns1_dec_vs_ev",
+      "candidata_id": "dengue",
+      "tipo": "contradiccion_declaracion_vs_evidencia",
+      "criterio": "dec_prueba_previa_negativa (negativo) contradice a ev_ns1_dengue (positivo)",
+      "fuente_id": "cdc_dengue"
+    },
+    {
+      "regla_id": "r_farm_desc_aine_dengue",
+      "candidata_id": "dengue",
+      "tipo": "farmacia_contraindicacion",
+      "criterio": "Descartar AINEs (med_ibuprofeno_400_tab) cuando dengue es compatible o no ha sido descartado; preferir acetaminofén",
+      "fuente_id": "cdc_dengue"
+    }
+  ],
+  "demo_sequence": [
+    {
+      "paso": 0,
+      "descripcion": "Inicio de sesión sin evidencias ni antecedentes revelados",
+      "evidencias_reveladas": [],
+      "antecedentes_revelados": [],
+      "resultado_esperado": {
+        "dengue": "evidencia_insuficiente",
+        "influenza": "evidencia_insuficiente",
+        "covid_19": "evidencia_insuficiente",
+        "faringitis_bacteriana": "evidencia_insuficiente"
+      }
+    },
+    {
+      "paso": 1,
+      "descripcion": "Se revela únicamente fiebre alta (39.2 C) al examen físico",
+      "evidencias_reveladas": [
+        {"id": "ev_fiebre_alta", "valor": "positivo"}
+      ],
+      "antecedentes_revelados": [],
+      "resultado_esperado": {
+        "dengue": "evidencia_insuficiente",
+        "influenza": "evidencia_insuficiente",
+        "covid_19": "evidencia_insuficiente",
+        "faringitis_bacteriana": "evidencia_insuficiente"
+      }
+    },
+    {
+      "paso": 2,
+      "descripcion": "Se revelan dolor retroocular, mialgias/artralgias, exantema y viaje a zona endémica",
+      "evidencias_reveladas": [
+        {"id": "ev_fiebre_alta", "valor": "positivo"},
+        {"id": "ev_dolor_retroocular", "valor": "positivo"},
+        {"id": "ev_mialgias_artralgias", "valor": "positivo"},
+        {"id": "ev_exantema_maculopapular", "valor": "positivo"}
+      ],
+      "antecedentes_revelados": [
+        {"id": "ant_viaje_zona_endemica", "valor": "positivo"}
+      ],
+      "resultado_esperado": {
+        "dengue": "compatible",
+        "influenza": "evidencia_insuficiente",
+        "covid_19": "evidencia_insuficiente",
+        "faringitis_bacteriana": "evidencia_insuficiente"
+      }
+    },
+    {
+      "paso": 3,
+      "descripcion": "Se revelan pruebas negativas respiratorias/faríngeas (influenza, COVID-19, RADT estreptococo)",
+      "evidencias_reveladas": [
+        {"id": "ev_fiebre_alta", "valor": "positivo"},
+        {"id": "ev_dolor_retroocular", "valor": "positivo"},
+        {"id": "ev_mialgias_artralgias", "valor": "positivo"},
+        {"id": "ev_exantema_maculopapular", "valor": "positivo"},
+        {"id": "ev_prueba_rapida_influenza", "valor": "negativo"},
+        {"id": "ev_prueba_rapida_covid", "valor": "negativo"},
+        {"id": "ev_radt_estreptococo", "valor": "negativo"}
+      ],
+      "antecedentes_revelados": [
+        {"id": "ant_viaje_zona_endemica", "valor": "positivo"}
+      ],
+      "resultado_esperado": {
+        "dengue": "compatible",
+        "influenza": "descartada",
+        "covid_19": "descartada",
+        "faringitis_bacteriana": "descartada"
+      }
+    },
+    {
+      "paso": 4,
+      "descripcion": "Confirmación con NS1 positivo, trombocitopenia y evaluación de alarma (dolor abdominal intenso)",
+      "evidencias_reveladas": [
+        {"id": "ev_fiebre_alta", "valor": "positivo"},
+        {"id": "ev_dolor_retroocular", "valor": "positivo"},
+        {"id": "ev_mialgias_artralgias", "valor": "positivo"},
+        {"id": "ev_exantema_maculopapular", "valor": "positivo"},
+        {"id": "ev_prueba_rapida_influenza", "valor": "negativo"},
+        {"id": "ev_prueba_rapida_covid", "valor": "negativo"},
+        {"id": "ev_radt_estreptococo", "valor": "negativo"},
+        {"id": "ev_hemograma_plaquetas", "valor": "positivo"},
+        {"id": "ev_ns1_dengue", "valor": "positivo"},
+        {"id": "ev_dolor_abdominal_intenso", "valor": "positivo"}
+      ],
+      "antecedentes_revelados": [
+        {"id": "ant_viaje_zona_endemica", "valor": "positivo"}
+      ],
+      "resultado_esperado": {
+        "dengue": "compatible",
+        "influenza": "descartada",
+        "covid_19": "descartada",
+        "faringitis_bacteriana": "descartada",
+        "alarma_activa": true,
+        "descarte_aine": "med_ibuprofeno_400_tab"
+      }
+    }
+  ]
+}
