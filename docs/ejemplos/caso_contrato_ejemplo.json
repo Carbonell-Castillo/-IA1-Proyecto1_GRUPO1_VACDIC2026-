@@ -1,0 +1,319 @@
+{
+  "contract_version": "1.0.0",
+  "value_conventions": {
+    "patient_attribute_states": [
+      "positivo",
+      "negativo",
+      "desconocido",
+      "no_aplica"
+    ],
+    "evidence_results": [
+      "positivo",
+      "negativo",
+      "inconcluso",
+      "desconocido",
+      "no_aplica"
+    ],
+    "candidate_states": [
+      "compatible",
+      "descartada",
+      "evidencia_insuficiente"
+    ]
+  },
+  "case": {
+    "id": "caso_demo",
+    "titulo": "Caso mínimo de validación del contrato Python-Prolog",
+    "motivo_consulta": "Fiebre de inicio súbito y malestar general (caso académico ficticio de contrato).",
+    "dificultad_sugerida": "basico",
+    "activo": true
+  },
+  "patient": {
+    "id": "pac_demo_01",
+    "case_id": "caso_demo",
+    "edad_anios": 24,
+    "edad_unidad": "anios",
+    "peso_kg": 68.0,
+    "peso_unidad": "kg",
+    "sexo": "masculino",
+    "embarazo": "no_aplica",
+    "alergias": [
+      {
+        "id": "ibuprofeno",
+        "tipo": "principio_activo",
+        "estado": "positivo"
+      },
+      {
+        "id": "penicilina",
+        "tipo": "principio_activo",
+        "estado": "negativo"
+      }
+    ],
+    "enfermedades_cronicas": [
+      {
+        "id": "asma_bronquial",
+        "estado": "negativo"
+      },
+      {
+        "id": "insuficiencia_hepatica",
+        "estado": "desconocido"
+      }
+    ],
+    "medicamentos_actuales": [
+      {
+        "id": "loratadina",
+        "estado": "positivo",
+        "dosis": 10,
+        "unidad": "mg",
+        "frecuencia_horas": 24
+      }
+    ]
+  },
+  "candidates": [
+    {
+      "id": "enf_demo_a",
+      "nombre": "Enfermedad Demo A (Compatible por criterio mínimo)",
+      "complicaciones_asociadas": [
+        "comp_deshidratacion_leve"
+      ]
+    },
+    {
+      "id": "enf_demo_b",
+      "nombre": "Enfermedad Demo B (Pendiente de pruebas)",
+      "complicaciones_asociadas": []
+    },
+    {
+      "id": "enf_demo_c",
+      "nombre": "Enfermedad Demo C (Alternativa diferencial)",
+      "complicaciones_asociadas": []
+    },
+    {
+      "id": "enf_demo_d",
+      "nombre": "Enfermedad Demo D (Alternativa respiratoria)",
+      "complicaciones_asociadas": []
+    }
+  ],
+  "evidences": [
+    {
+      "id": "ev_fiebre",
+      "tipo": "signo",
+      "descripcion": "Temperatura corporal elevada al examen físico",
+      "resultado": "positivo",
+      "valor_medido": 39.1,
+      "unidad": "C",
+      "dia_inicio": 1,
+      "orden_temporal": 1,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_dolor_retroocular",
+      "tipo": "sintoma",
+      "descripcion": "Dolor retroocular referido durante el interrogatorio",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 2,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_prueba_descarte",
+      "tipo": "prueba",
+      "descripcion": "Prueba confirmatoria rápida de referencia para descartar Enf. Demo A cuando resulta negativa",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 3,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_sangrado_mucosas",
+      "tipo": "signo",
+      "descripcion": "Signo de alarma hemorrágico en mucosas",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 4,
+      "visible_inicio": false,
+      "es_alarma": true
+    }
+  ],
+  "risk_factors": [
+    {
+      "id": "ant_viaje_zona_endemica",
+      "categoria": "epidemiologico",
+      "descripcion": "Estancia reciente en zona con transmisión vectorial",
+      "valor": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_contacto_respiratorio",
+      "categoria": "epidemiologico",
+      "descripcion": "Contacto estrecho con caso respiratorio confirmado",
+      "valor": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_vacunacion_reciente",
+      "categoria": "patologico",
+      "descripcion": "Esquema de vacunación estacional reciente",
+      "valor": "desconocido",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_control_prenatal",
+      "categoria": "patologico",
+      "descripcion": "Seguimiento obstétrico aplicable",
+      "valor": "no_aplica",
+      "visible_inicio": false
+    }
+  ],
+  "statements": [
+    {
+      "id": "dec_niega_viaje",
+      "fuente": "paciente",
+      "texto": "El paciente afirma no haber salido de la ciudad en las últimas semanas.",
+      "momento_temporal": 1,
+      "ref_concepto": "viaje_zona_endemica",
+      "valor_declarado": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_familiar_viaje",
+      "fuente": "familiar",
+      "texto": "Un acompañante menciona que viajaron juntos a la costa hace cinco días.",
+      "momento_temporal": 2,
+      "ref_concepto": "viaje_zona_endemica",
+      "valor_declarado": "positivo",
+      "visible_inicio": false
+    }
+  ],
+  "medications": [
+    {
+      "id": "med_ibuprofeno_400_tab",
+      "nombre_comercial_o_generico": "Ibuprofeno 400 mg tableta",
+      "principio_activo": "ibuprofeno",
+      "clase_farmacologica": "aine",
+      "presentacion": "tableta_400_mg",
+      "via": "oral",
+      "indicaciones": [
+        "enf_demo_a",
+        "enf_demo_b"
+      ],
+      "contraindicaciones": [
+        "enf_demo_a",
+        "ulcera_peptica"
+      ],
+      "interacciones": [
+        "warfarina"
+      ],
+      "edad_min_anios": 12,
+      "edad_max_anios": null,
+      "seguro_embarazo": "no",
+      "dosis_referencia": {
+        "valor": 400,
+        "unidad": "mg",
+        "poblacion": "adultos",
+        "frecuencia_horas": 8,
+        "max_diario": 1200,
+        "max_diario_unidad": "mg/dia",
+        "estado_verificacion": "disponible"
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/",
+        "seccion": "Contraindications / Dosage and Administration",
+        "fecha_consulta": "2026-12-07"
+      }
+    },
+    {
+      "id": "med_acetaminofen_500_tab",
+      "nombre_comercial_o_generico": "Acetaminofén 500 mg tableta",
+      "principio_activo": "acetaminofen",
+      "clase_farmacologica": "analgesico_antipiretico",
+      "presentacion": "tableta_500_mg",
+      "via": "oral",
+      "indicaciones": [
+        "enf_demo_a",
+        "enf_demo_b",
+        "enf_demo_c",
+        "enf_demo_d"
+      ],
+      "contraindicaciones": [
+        "insuficiencia_hepatica"
+      ],
+      "interacciones": [
+        "isoniazida"
+      ],
+      "edad_min_anios": 12,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 500,
+        "unidad": "mg",
+        "poblacion": "adultos_y_adolescentes_12_mas",
+        "frecuencia_horas": 6,
+        "max_diario": 4000,
+        "max_diario_unidad": "mg/dia",
+        "estado_verificacion": "disponible"
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/",
+        "seccion": "Dosage and Administration / Warnings",
+        "fecha_consulta": "2026-12-07"
+      }
+    }
+  ],
+  "sample_queries": {
+    "session_without_evidence": {
+      "caso_id": "caso_demo",
+      "sesion_id": "sesion_1",
+      "candidata_id": "enf_demo_a",
+      "evidencias_reveladas": [],
+      "expected": {
+        "estado": "evidencia_insuficiente",
+        "regla_id": "r_demo_insuf",
+        "motivo": "faltan_evidencias_reveladas"
+      }
+    },
+    "session_with_revealed_evidence": {
+      "caso_id": "caso_demo",
+      "sesion_id": "sesion_2",
+      "candidata_id": "enf_demo_a",
+      "evidencias_reveladas": [
+        {
+          "id": "ev_fiebre",
+          "valor": "positivo"
+        },
+        {
+          "id": "ev_dolor_retroocular",
+          "valor": "positivo"
+        }
+      ],
+      "expected": {
+        "estado": "compatible",
+        "regla_id": "r_demo_comp_a",
+        "motivo": "cumple_criterios_minimos"
+      }
+    },
+    "session_with_exclusion_criterion": {
+      "caso_id": "caso_demo",
+      "sesion_id": "sesion_3",
+      "candidata_id": "enf_demo_a",
+      "evidencias_reveladas": [
+        {
+          "id": "ev_prueba_descarte",
+          "valor": "negativo"
+        }
+      ],
+      "expected": {
+        "estado": "descartada",
+        "regla_id": "r_demo_excl_a",
+        "motivo": "criterio_exclusion_ev_prueba_descarte"
+      }
+    }
+  }
+}
