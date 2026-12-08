@@ -117,7 +117,14 @@ docker compose up -d --build --wait
 
 ### Pruebas dentro de la imagen del backend
 
-La etapa `test` del backend incluye `pytest` y SWI-Prolog (con `plunit`):
+Las pruebas de Prolog (`plunit`) tienen su propia etapa, sin dependencias de Python:
+
+```bash
+docker build --target prolog-test -t logic-detective/backend:prolog-test ./backend
+docker run --rm logic-detective/backend:prolog-test
+```
+
+La etapa `test` incluye `pytest` y SWI-Prolog:
 
 ```bash
 docker build --target test -t logic-detective/backend:test ./backend
