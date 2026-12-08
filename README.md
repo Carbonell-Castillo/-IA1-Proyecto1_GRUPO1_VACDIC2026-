@@ -5,6 +5,7 @@ Sistema experto académico (Laboratorio de IA 1, vacaciones de diciembre 2026) q
 - Alcance, EDT y arquitectura: [docs/alcance.md](docs/alcance.md)
 - Matriz de aceptación: [docs/matriz-aceptacion.md](docs/matriz-aceptacion.md)
 - Planificación, Kanban y flujo de ramas: [docs/planificacion.md](docs/planificacion.md)
+- Pipeline CI/CD y despliegue: [docs/ci/pipeline.md](docs/ci/pipeline.md)
 
 ---
 
@@ -157,6 +158,8 @@ frontend/
 - PySwip comparte un único motor Prolog por proceso, por eso Uvicorn corre con un solo worker.
 
 ### Imágenes publicadas (VM de Compute Engine)
+
+![Diagrama de despliegue en GCP](docs/diagramas/05-despliegue-gcp.png)
 
 En la VM no se construye: Compose descarga las imágenes del SHA aprobado de `main`. En el `.env` de la VM:
 
