@@ -26,7 +26,8 @@ Archivo: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). Se ejecut
 | `frontend (next build)` | `npm ci` y `next build` dentro de `frontend/Dockerfile` | `frontend/package-lock.json` |
 | `verify` | Resume los anteriores: falla si alguno falla o se cancela | Siempre (**check obligatorio**) |
 
-- Las pruebas corren en la etapa `test` de `backend/Dockerfile`, con las mismas versiones de Python y SWI-Prolog que producción.
+- plunit corre en la etapa `prolog-test` de `backend/Dockerfile`: solo SWI-Prolog, sin dependencias de Python, así que no necesita `requirements.txt`.
+- pytest corre en la etapa `test`. Ambas usan las mismas versiones de Python y SWI-Prolog que producción.
 - Los jobs de un componente que todavía no existe aparecen como omitidos. Se activan solos cuando el componente llega a `main` o al PR.
 - Si pytest no encuentra pruebas (código 5), se marca como advertencia.
 - El reporte `pytest.xml` queda como artefacto `pytest-report` de cada ejecución.
@@ -41,8 +42,9 @@ Archivo: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). Se ejecut
 ## Reproducir localmente
 
 ```bash
+docker build --target prolog-test -t logic-detective/backend:prolog-test ./backend
+docker run --rm logic-detective/backend:prolog-test
 docker build --target test -t logic-detective/backend:test ./backend
-docker run --rm logic-detective/backend:test sh -c 'for f in prolog/tests/*.pl; do swipl -g run_tests -t halt "$f"; done'
 docker run --rm logic-detective/backend:test
 docker build ./frontend
 ```

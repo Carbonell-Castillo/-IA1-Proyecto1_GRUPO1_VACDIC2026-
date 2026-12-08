@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# Backend: FastAPI + PySwip sobre SWI-Prolog 9. Etapas: deps, prolog-base, test, runtime.
+# Backend: FastAPI + PySwip sobre SWI-Prolog 9. Etapas: deps, prolog-base, prolog-test, test, runtime.
 
 ARG PYTHON_VERSION=3.11
 ARG DEBIAN_RELEASE=bookworm
@@ -29,6 +29,11 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends swi-prolog-nox \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+
+# Pruebas plunit: solo SWI-Prolog, sin dependencias de Python.
+FROM prolog-base AS prolog-test
+COPY prolog ./prolog
+CMD ["sh", "-c", "set -e; for f in prolog/tests/*.pl prolog/tests/*.plt; do [ -e \"$f\" ] || continue; echo \"== $f\"; swipl -g run_tests -t halt \"$f\"; done"]
 
 # Pruebas: pytest y plunit.
 FROM prolog-base AS test

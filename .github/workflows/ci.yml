@@ -80,24 +80,18 @@ jobs:
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Construir imagen de pruebas
+      # Etapa sin dependencias de Python: no requiere requirements.txt.
+      - name: Construir imagen de plunit
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: backend
-          target: test
+          target: prolog-test
           load: true
-          tags: logic-detective/backend:test
-          cache-from: type=gha,scope=backend
-          cache-to: type=gha,scope=backend,mode=max
+          tags: logic-detective/backend:prolog-test
+          cache-from: type=gha,scope=prolog
+          cache-to: type=gha,scope=prolog,mode=max
       - name: Ejecutar plunit
-        run: |
-          docker run --rm logic-detective/backend:test sh -c '
-            set -e
-            for f in prolog/tests/*.pl prolog/tests/*.plt; do
-              [ -e "$f" ] || continue
-              echo "== $f"
-              swipl -g run_tests -t halt "$f"
-            done'
+        run: docker run --rm logic-detective/backend:prolog-test
 
   backend:
     name: backend (pytest)
