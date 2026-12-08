@@ -2,8 +2,6 @@
 
 ![Pipeline CI/CD](../diagramas/04-pipeline-ci-cd.png)
 
-Fuente editable: [`04-pipeline-ci-cd.mmd`](../diagramas/04-pipeline-ci-cd.mmd).
-
 ## Flujo
 
 1. Cada issue se trabaja en una rama `tipo/N-slug` creada desde `main`.
@@ -11,7 +9,7 @@ Fuente editable: [`04-pipeline-ci-cd.mmd`](../diagramas/04-pipeline-ci-cd.mmd).
 3. Para integrar se necesitan dos condiciones: el check `verify` en verde y la aprobación de un integrante ajeno a los commits, según la rotación de [planificacion.md](../planificacion.md).
 4. Si falta alguna, se corrige y se hace push. El nuevo push descarta la aprobación anterior.
 5. Al integrar, GitHub cierra el issue y CI vuelve a ejecutarse sobre `main`.
-6. El despliegue a la VM de Compute Engine no es automático: Bruce lo inicia con `workflow_dispatch` sobre un SHA aprobado de `main`. Publica las imágenes en GHCR con ese SHA y verifica la aplicación en la VM ([#32](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/32)).
+6. El despliegue a la VM de Compute Engine no es automático: Bruce lo inicia con `workflow_dispatch` sobre un SHA aprobado de `main`. Publica las imágenes en GHCR con ese SHA y verifica la aplicación en la VM ([#32](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/32)). Ver el [diagrama de despliegue](../diagramas/05-despliegue-gcp.png).
 
 ## Jobs del workflow CI
 
@@ -49,10 +47,6 @@ docker run --rm logic-detective/backend:test
 docker build ./frontend
 ```
 
-## Actualizar el diagrama
+## Actualizar los diagramas
 
-Edita el `.mmd` y vuelve a exportar el PNG desde `docs/diagramas`:
-
-```bash
-docker run --rm -u 0 -v "$PWD:/data" minlag/mermaid-cli -i /data/04-pipeline-ci-cd.mmd -o /data/04-pipeline-ci-cd.png -b white -s 3
-```
+Los diagramas del pipeline (`04-pipeline-ci-cd.png`) y del despliegue (`05-despliegue-gcp.png`) se versionan como imagen en `docs/diagramas/`. Si cambia el flujo del CI o la topología de la VM, el mismo PR reemplaza el PNG correspondiente.
