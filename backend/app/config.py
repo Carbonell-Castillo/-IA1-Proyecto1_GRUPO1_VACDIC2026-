@@ -1,4 +1,4 @@
-"""Configuración de entorno para FastAPI, SQLAlchemy y Alembic."""
+"""Configuración de entorno para FastAPI, SQLAlchemy, Alembic y CORS."""
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -20,11 +20,21 @@ class Settings(BaseSettings):
     database_url: str = (
         "postgresql+psycopg://logic_detective:cambiar_esta_clave@db:5432/logic_detective"
     )
+    cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
 
     @property
     def sqlalchemy_database_url(self) -> str:
         """Devuelve la URL normalizada lista para SQLAlchemy y Alembic."""
         return normalize_database_url(self.database_url)
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Devuelve la lista de orígenes permitidos para CORS."""
+        return [
+            origin.strip()
+            for origin in self.cors_origins.split(",")
+            if origin.strip()
+        ]
 
 
 settings = Settings()
