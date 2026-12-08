@@ -1,11 +1,15 @@
 """Punto de entrada FastAPI para Logic Detective."""
 
 from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import get_db
+from app.routers.prolog import router as prolog_router
+from app.services.prolog_engine import prolog_engine
 
 app = FastAPI(
     title="Logic Detective API",
@@ -13,10 +17,20 @@ app = FastAPI(
     version="0.1.0",
 )
 
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=settings.cors_origins_list,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
+
+app.include_router(prolog_router)
+
 
 @app.get("/health")
-def health_check(db: Session = Depends(get_db)) -> dict[str, str]:
-    """Verifica disponibilidad de la API y conectividad básica con PostgreSQL."""
+def health_check(db: Session = Depends(get_db)) -> dict[str, str | None]:
+    """Verifica PostgreSQL, revisión de Alembic y ping del motor SWI-Prolog."""
     try:
         db.execute(text("SELECT 1"))
     except SQLAlchemyError as exc:
@@ -24,4 +38,26 @@ def health_check(db: Session = Depends(get_db)) -> dict[str, str]:
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Database unavailable",
         ) from exc
-    return {"status": "ok", "database": "ok"}
+
+    alembic_revision: str | None = None
+    try:
+        alembic_revision = db.execute(
+            text("SELECT version_num FROM alembic_version LIMIT 1")
+        ).scalar_one_or_none()
+    except SQLAlchemyError:
+        alembic_revision = None
+
+    try:
+        prolog_status = prolog_engine.ping()
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Prolog engine unavailable",
+        ) from exc
+
+    return {
+        "status": "ok",
+        "database": "ok",
+        "prolog": prolog_status,
+        "alembic_revision": alembic_revision,
+    }
