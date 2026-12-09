@@ -35,6 +35,7 @@ import {
   type SessionDetailResponse,
   type StatementCatalogItem,
 } from "@/lib/backend";
+import { formatDurationMMSS, formatTimeOnlyGT } from "@/lib/formatters";
 
 interface ConsultationWorkspaceProps {
   initialSession: SessionDetailResponse;
@@ -115,13 +116,6 @@ const CANDIDATE_STATUS_META: Record<
   },
 };
 
-function formatDurationMMSS(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
-
 function formatMetricNumber(value: number | string): string {
   const numeric = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(numeric)) {
@@ -151,16 +145,6 @@ function getRevealedAccentClass(value: string, isAlarm = false): string {
     return "border-[#DCE5E9] border-l-4 border-l-[#0F766E] bg-white";
   }
   return "border-[#DCE5E9] border-l-4 border-l-slate-400 bg-white";
-}
-
-function formatDateTime(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleTimeString("es-GT", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
 }
 
 export function ConsultationWorkspace({
@@ -562,7 +546,7 @@ export function ConsultationWorkspace({
             <div
               role="tablist"
               aria-label="Categorías clínicas"
-              className="mt-4 flex flex-wrap gap-1 rounded-2xl border border-[#DCE5E9] bg-[#EEF3F5] p-1 lg:flex-nowrap"
+              className="mt-4 flex flex-wrap gap-1 rounded-2xl border border-[#DCE5E9] bg-[#EEF3F5] p-1"
             >
               {TABS.map((tab) => {
                 const Icon = tab.icon;
@@ -579,7 +563,7 @@ export function ConsultationWorkspace({
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => setActiveTab(tab.key)}
-                    className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[11px] font-medium transition-colors lg:flex-1 ${
+                    className={`inline-flex min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 py-2 text-[11px] font-medium transition-colors ${
                       isActive
                         ? "bg-[#0E2630] text-white"
                         : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
@@ -825,8 +809,14 @@ export function ConsultationWorkspace({
                   Hipótesis y Explicación (SWI-Prolog)
                 </h2>
               </div>
-              <span className="rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#556C77]">
-                En vivo
+              <span
+                className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium ${
+                  session.status === "open"
+                    ? "border-[#DCE5E9] bg-[#F7FAFB] text-[#556C77]"
+                    : "border-[#104B5A]/25 bg-[#EDF5F7] text-[#104B5A]"
+                }`}
+              >
+                {session.status === "open" ? "En vivo" : "Congelada"}
               </span>
             </div>
 
@@ -959,7 +949,7 @@ export function ConsultationWorkspace({
                       </div>
                     </div>
                     <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#556C77]">
-                      {formatDateTime(entry.created_at)}
+                      {formatTimeOnlyGT(entry.created_at)}
                     </span>
                   </li>
                 ))}

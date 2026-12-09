@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { RetryPageButton } from "@/components/RetryPageButton";
 import { fetchSessionsList } from "@/lib/backend";
+import { formatDateTimeGT, formatDurationMMSS } from "@/lib/formatters";
 
 export const dynamic = "force-dynamic";
 
@@ -38,29 +39,6 @@ const OUTCOME_BADGE: Record<string, { label: string; badgeClass: string }> = {
     badgeClass: "border-[#DCE5E9] bg-[#F7FAFB] text-[#3B525E]",
   },
 };
-
-function formatDurationMMSS(totalSeconds: number | null): string {
-  if (totalSeconds === null || !Number.isFinite(totalSeconds)) {
-    return "En curso";
-  }
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
-
-function formatDateTime(iso: string | null): string {
-  if (!iso) return "—";
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString("es-GT", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 export default async function HistorialPage() {
   const sessionsResult = await fetchSessionsList();
@@ -243,11 +221,11 @@ export default async function HistorialPage() {
                         {item.actions_count} acciones
                       </span>
                       <span className="font-mono text-[11px] tabular-nums">
-                        Inicio: {formatDateTime(item.started_at)}
+                        Inicio: {formatDateTimeGT(item.started_at)} (GT)
                       </span>
                       {isClosed && item.finished_at && (
                         <span className="font-mono text-[11px] tabular-nums">
-                          Cierre: {formatDateTime(item.finished_at)}
+                          Cierre: {formatDateTimeGT(item.finished_at)} (GT)
                         </span>
                       )}
                     </div>

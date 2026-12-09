@@ -16,6 +16,11 @@ import {
 } from "lucide-react";
 import { RetryPageButton } from "@/components/RetryPageButton";
 import { fetchSessionReport } from "@/lib/backend";
+import {
+  formatDateTimeWithSecondsGT,
+  formatDurationMMSS,
+  formatTimeOnlyGT,
+} from "@/lib/formatters";
 
 export const dynamic = "force-dynamic";
 
@@ -89,36 +94,6 @@ const CANDIDATE_STATUS_META: Record<
     icon: Clock,
   },
 };
-
-function formatDurationMMSS(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
-
-function formatTimestamp(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleString("es-GT", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
-function formatTimeOnly(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleTimeString("es-GT", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
 
 export default async function SessionReportPage({
   params,
@@ -269,15 +244,15 @@ export default async function SessionReportPage({
 
         <dl className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-white/15 bg-white/[0.06] p-3.5">
-            <dt className="text-[11px] text-slate-300">Inicio de sesión</dt>
+            <dt className="text-[11px] text-slate-300">Inicio de sesión (GT)</dt>
             <dd className="mt-1 font-mono text-xs font-semibold tabular-nums text-white">
-              {formatTimestamp(report.started_at)}
+              {formatDateTimeWithSecondsGT(report.started_at)}
             </dd>
           </div>
           <div className="rounded-xl border border-white/15 bg-white/[0.06] p-3.5">
-            <dt className="text-[11px] text-slate-300">Cierre de sesión</dt>
+            <dt className="text-[11px] text-slate-300">Cierre de sesión (GT)</dt>
             <dd className="mt-1 font-mono text-xs font-semibold tabular-nums text-white">
-              {formatTimestamp(report.finished_at)}
+              {formatDateTimeWithSecondsGT(report.finished_at)}
             </dd>
           </div>
           <div className="rounded-xl border border-white/15 bg-white/[0.06] p-3.5">
@@ -500,7 +475,7 @@ export default async function SessionReportPage({
                     </div>
                   </div>
                   <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#556C77]">
-                    {formatTimeOnly(entry.created_at)}
+                    {formatTimeOnlyGT(entry.created_at)}
                   </span>
                 </li>
               ))}
