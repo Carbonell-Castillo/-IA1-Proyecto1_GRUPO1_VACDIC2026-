@@ -11,7 +11,7 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
-revision: str = "0003_session_report_closure_fields"
+revision: str = "0003_session_report_closure"
 down_revision: str | Sequence[str] | None = "0002_session_actions_seq_unique"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
