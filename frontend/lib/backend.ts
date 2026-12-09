@@ -557,7 +557,8 @@ export async function revealSessionActionFromClient(
     action_type: ActionInputType;
     target_id: string;
     idempotency_key?: string;
-  }
+  },
+  options?: { signal?: AbortSignal }
 ): Promise<BackendResult<SessionActionExecutionResponse>> {
   try {
     const response = await fetch(
@@ -567,6 +568,7 @@ export async function revealSessionActionFromClient(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         cache: "no-store",
+        signal: options?.signal,
       }
     );
     const text = await response.text();

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -26,6 +26,7 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  fetchSessionFromClient,
   finishSessionFromClient,
   revealSessionActionFromClient,
   type ActionCategory,
@@ -166,6 +167,25 @@ export function ConsultationWorkspace({
     () => `finish:${initialSession.id}:${Date.now()}`
   );
 
+  const isClosedRef = useRef<boolean>(initialSession.status === "closed");
+  const pendingRevealsRef = useRef<number>(0);
+  const isFinishingRef = useRef<boolean>(false);
+  const revealAbortRef = useRef<AbortController | null>(null);
+
+  const hasPendingReveal = pendingTargetId !== null;
+
+  useEffect(() => {
+    if (session.status === "closed") {
+      isClosedRef.current = true;
+    }
+  }, [session.status]);
+
+  useEffect(() => {
+    return () => {
+      revealAbortRef.current?.abort();
+    };
+  }, []);
+
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => {
     if (session.status === "closed") {
       if (typeof session.duration_seconds === "number") {
@@ -205,77 +225,153 @@ export function ConsultationWorkspace({
   }, [session.status, session.started_at, session.duration_seconds]);
 
   async function handleReveal(actionType: ActionInputType, targetId: string) {
-    if (pendingTargetId || session.status !== "open") return;
-    setPendingTargetId(targetId);
-    setActionError(null);
-
-    const result = await revealSessionActionFromClient(session.id, {
-      action_type: actionType,
-      target_id: targetId,
-      idempotency_key: `${session.id}:${actionType}:${targetId}`,
-    });
-
-    if (!result.ok || !result.data) {
-      setActionError(
-        result.error ?? "No se pudo consultar este hallazgo en el servidor."
-      );
-      setPendingTargetId(null);
+    if (
+      pendingRevealsRef.current > 0 ||
+      isFinishingRef.current ||
+      isClosedRef.current ||
+      session.status !== "open"
+    ) {
       return;
     }
 
-    setSession(result.data.session);
-    setPendingTargetId(null);
+    pendingRevealsRef.current += 1;
+    const controller = new AbortController();
+    revealAbortRef.current = controller;
+    setPendingTargetId(targetId);
+    setActionError(null);
+
+    try {
+      const result = await revealSessionActionFromClient(
+        session.id,
+        {
+          action_type: actionType,
+          target_id: targetId,
+          idempotency_key: `${session.id}:${actionType}:${targetId}`,
+        },
+        { signal: controller.signal }
+      );
+
+      if (controller.signal.aborted || isClosedRef.current) {
+        return;
+      }
+
+      if (!result.ok || !result.data) {
+        if (result.status === 409) {
+          isClosedRef.current = true;
+          const latest = await fetchSessionFromClient(session.id);
+          setSession((prev) => {
+            if (latest.ok && latest.data && latest.data.status === "closed") {
+              return latest.data;
+            }
+            return prev.status === "closed"
+              ? prev
+              : { ...prev, status: "closed" };
+          });
+          setShowFinishModal(false);
+          setActionError(
+            "La sesión ya se encontraba cerrada en el servidor y permanece en solo lectura."
+          );
+          return;
+        }
+
+        setActionError(
+          result.error ?? "No se pudo consultar este hallazgo en el servidor."
+        );
+        return;
+      }
+
+      const nextSession = result.data.session;
+      setSession((prev) => {
+        if (prev.status === "closed" || isClosedRef.current) {
+          return prev;
+        }
+        return nextSession;
+      });
+    } finally {
+      pendingRevealsRef.current = Math.max(0, pendingRevealsRef.current - 1);
+      if (revealAbortRef.current === controller) {
+        revealAbortRef.current = null;
+      }
+      setPendingTargetId(null);
+    }
+  }
+
+  function handleOpenFinishModal() {
+    if (
+      pendingRevealsRef.current > 0 ||
+      isFinishingRef.current ||
+      isClosedRef.current ||
+      session.status !== "open"
+    ) {
+      return;
+    }
+    setFinishError(null);
+    setShowFinishModal(true);
   }
 
   async function handleConfirmFinish(e: React.FormEvent) {
     e.preventDefault();
-    if (submittingFinish || session.status !== "open" || !selectedDiagnosis) {
+    if (
+      pendingRevealsRef.current > 0 ||
+      isFinishingRef.current ||
+      isClosedRef.current ||
+      submittingFinish ||
+      session.status !== "open" ||
+      !selectedDiagnosis
+    ) {
       return;
     }
 
+    isFinishingRef.current = true;
+    revealAbortRef.current?.abort();
     setSubmittingFinish(true);
     setFinishError(null);
 
-    const result = await finishSessionFromClient(session.id, {
-      user_diagnosis: selectedDiagnosis,
-      clinical_notes: clinicalNotes.trim() || undefined,
-      idempotency_key: finishIdempotencyKey,
-    });
+    try {
+      const result = await finishSessionFromClient(session.id, {
+        user_diagnosis: selectedDiagnosis,
+        clinical_notes: clinicalNotes.trim() || undefined,
+        idempotency_key: finishIdempotencyKey,
+      });
 
-    if (!result.ok || !result.data) {
-      setFinishError(
-        result.error ?? "No se pudo cerrar la sesión clínica en el servidor."
-      );
+      if (!result.ok || !result.data) {
+        setFinishError(
+          result.error ?? "No se pudo cerrar la sesión clínica en el servidor."
+        );
+        return;
+      }
+
+      isClosedRef.current = true;
+      const report = result.data.report;
+      setActionError(null);
+      setElapsedSeconds(report.duration_seconds);
+      setSession((prev) => ({
+        ...prev,
+        status: "closed",
+        finished_at: report.finished_at,
+        duration_seconds: report.duration_seconds,
+        actions_count: report.actions_count,
+        has_report: true,
+        evaluacion_prolog: report.evaluacion_prolog,
+        bitacora: report.bitacora,
+        resumen_cierre: {
+          user_diagnosis: report.user_diagnosis,
+          user_diagnosis_name: report.user_diagnosis_name,
+          engine_diagnosis: report.engine_diagnosis,
+          engine_diagnosis_name: report.engine_diagnosis_name,
+          reference_diagnosis: report.reference_diagnosis,
+          reference_diagnosis_name: report.reference_diagnosis_name,
+          outcome: report.outcome,
+          clinical_notes: report.clinical_notes,
+          referral_required: report.referral_required,
+          report_created_at: report.created_at,
+        },
+      }));
+      setShowFinishModal(false);
+    } finally {
+      isFinishingRef.current = false;
       setSubmittingFinish(false);
-      return;
     }
-
-    const report = result.data.report;
-    setElapsedSeconds(report.duration_seconds);
-    setSession((prev) => ({
-      ...prev,
-      status: "closed",
-      finished_at: report.finished_at,
-      duration_seconds: report.duration_seconds,
-      actions_count: report.actions_count,
-      has_report: true,
-      evaluacion_prolog: report.evaluacion_prolog,
-      bitacora: report.bitacora,
-      resumen_cierre: {
-        user_diagnosis: report.user_diagnosis,
-        user_diagnosis_name: report.user_diagnosis_name,
-        engine_diagnosis: report.engine_diagnosis,
-        engine_diagnosis_name: report.engine_diagnosis_name,
-        reference_diagnosis: report.reference_diagnosis,
-        reference_diagnosis_name: report.reference_diagnosis_name,
-        outcome: report.outcome,
-        clinical_notes: report.clinical_notes,
-        referral_required: report.referral_required,
-        report_created_at: report.created_at,
-      },
-    }));
-    setSubmittingFinish(false);
-    setShowFinishModal(false);
   }
 
   const allGroups = session.acciones_disponibles;
@@ -365,14 +461,21 @@ export function ConsultationWorkspace({
             {session.status === "open" ? (
               <button
                 type="button"
-                onClick={() => {
-                  setFinishError(null);
-                  setShowFinishModal(true);
-                }}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0D9488]"
+                disabled={hasPendingReveal || submittingFinish}
+                title={
+                  hasPendingReveal
+                    ? "Espera a que finalice la consulta de hallazgo en curso"
+                    : undefined
+                }
+                onClick={handleOpenFinishModal}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0D9488] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>Finalizar y emitir diagnóstico</span>
+                <span>
+                  {hasPendingReveal
+                    ? "Consulta en curso..."
+                    : "Finalizar y emitir diagnóstico"}
+                </span>
               </button>
             ) : (
               <Link
@@ -619,7 +722,8 @@ export function ConsultationWorkspace({
                         <button
                           type="button"
                           disabled={
-                            pendingTargetId !== null ||
+                            hasPendingReveal ||
+                            submittingFinish ||
                             session.status !== "open"
                           }
                           onClick={() =>
@@ -1089,7 +1193,9 @@ export function ConsultationWorkspace({
                 </button>
                 <button
                   type="submit"
-                  disabled={submittingFinish || !selectedDiagnosis}
+                  disabled={
+                    submittingFinish || hasPendingReveal || !selectedDiagnosis
+                  }
                   className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submittingFinish ? (
