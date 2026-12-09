@@ -15,6 +15,17 @@ Este registro consolida las referencias médicas oficiales que respaldan las reg
 
 ---
 
+## 1.2 Casos Clínicos — Caso 3: Problema Respiratorio (`#16`)
+
+| Candidata | Fuente oficial | Sección consultada | Fecha de consulta | Reglas / hechos asociados | Prueba que lo verifica |
+|---|---|---|---|---|---|
+| **`sinusitis`** | [MedlinePlus — Sinusitis](https://medlineplus.gov/spanish/sinusitis.html) | *Síntomas y evolución* (congestión nasal, secreción espesa, dolor facial maxilar, fiebre y empeoramiento tras mejoría previa); *Signos de alarma* (hinchazón alrededor de los ojos) | `2026-12-09` | `r_comp_sinusitis_clinica`, `r_comp_sinusitis_confirmatoria`, `r_comp_sinusitis_febril`, `r_comp_sinusitis_persistente`, `ev_congestion_nasal`, `ev_rinorrea_purulenta`, `ev_dolor_facial_maxilar`, `ev_fiebre_moderada`, `ev_empeoramiento_tras_mejoria`, `ev_endoscopia_transiluminacion_sinusal`, `ant_infeccion_viral_previa` | [caso_respiratorio.plt](../backend/prolog/tests/caso_respiratorio.plt) y [test_caso_respiratorio.py](../backend/tests/test_caso_respiratorio.py) |
+| **`resfriado_comun`** | [MedlinePlus — Resfriado común](https://medlineplus.gov/spanish/commoncold.html) | *Síntomas y duración* (congestión nasal y rinorrea leve autolimitada tras contacto respiratorio en los primeros días) | `2026-12-09` | `r_comp_resfriado_clinica`, `r_comp_resfriado_rinorrea`, `ev_congestion_nasal`, `ev_rinorrea_purulenta`, `ant_contacto_respiratorio_reciente` | [caso_respiratorio.plt](../backend/prolog/tests/caso_respiratorio.plt) |
+| **`rinitis_alergica`** | [MedlinePlus — Rinitis alérgica](https://medlineplus.gov/spanish/hayfever.html) | *Síntomas y diagnóstico* (estornudos en salvas, prurito ocular/nasal, lagrimeo y pruebas de alergia IgE como evidencia complementaria sin descarte automático aislado) | `2026-12-09` | `r_comp_rinitis_clinica`, `r_comp_rinitis_sintomatica`, `ev_estornudos_salvas`, `ev_prurito_ocular_nasal`, `ev_prueba_ige_especifica`, `ant_exposicion_alergenos_estacionales` | [caso_respiratorio.plt](../backend/prolog/tests/caso_respiratorio.plt) |
+| **`bronquitis`** | [MedlinePlus — Bronquitis aguda](https://www.medlineplus.gov/spanish/ency/article/001087.htm) | *Síntomas y pruebas* (tos productiva persistente, fiebre, sibilancias a la auscultación, antecedente de tabaquismo y radiografía de tórax para descartar neumonía sin excluir bronquitis) | `2026-12-09` | `r_comp_bronquitis_clinica`, `r_comp_bronquitis_tos_fiebre`, `r_comp_bronquitis_tabaquismo`, `ev_tos_productiva_prolongada`, `ev_sibilancias_auscultacion`, `ev_fiebre_moderada`, `ant_tabaquismo_activo` | [caso_respiratorio.plt](../backend/prolog/tests/caso_respiratorio.plt) |
+
+---
+
 ## 2. Catálogo Farmacéutico (`#21`, `#22`, `#45`)
 
 > *Nota de planificación:* Las fichas específicas de DailyMed ([DailyMed — NLM](https://dailymed.nlm.nih.gov/dailymed/)) por cada presentación comercial/genérica (mínimo 15 medicamentos) se consolidan en esta sección dentro de la entrega **M3 (`#21`)**, enlazando cada ficha, sección (`Indications and Usage`, `Contraindications`, `Drug Interactions`, `Dosage and Administration`), fecha de consulta y prueba de verificación en `farmacia.plt`.
