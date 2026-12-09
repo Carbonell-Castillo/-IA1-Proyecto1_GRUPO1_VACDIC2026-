@@ -8,6 +8,7 @@ import {
   ChevronDown,
   Database,
   History,
+  Home,
   Layers,
   LayoutGrid,
   RefreshCw,
@@ -37,7 +38,13 @@ export function AppShell({
     {
       href: "/",
       matchPrefix: "/",
-      label: "Inicio / Casos",
+      label: "Inicio",
+      icon: Home,
+    },
+    {
+      href: "/casos",
+      matchPrefix: "/casos",
+      label: "Casos",
       icon: LayoutGrid,
     },
     {
