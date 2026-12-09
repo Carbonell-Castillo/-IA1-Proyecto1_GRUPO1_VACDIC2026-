@@ -25,33 +25,6 @@ interface AppShellProps {
   initialHealth?: BackendResult<HealthResponse>;
 }
 
-const NAV_ITEMS = [
-  {
-    href: "/",
-    label: "Inicio / Casos",
-    icon: LayoutGrid,
-    requiresSession: false,
-  },
-  {
-    href: "/consulta",
-    label: "Consulta Activa",
-    icon: Stethoscope,
-    requiresSession: true,
-  },
-  {
-    href: "/historial",
-    label: "Historial",
-    icon: History,
-    requiresSession: false,
-  },
-  {
-    href: "/multicaso",
-    label: "Multicaso",
-    icon: Layers,
-    requiresSession: false,
-  },
-] as const;
-
 export function AppShell({
   children,
   activeSessionId = null,
@@ -59,6 +32,35 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const isAdminRoute = pathname.startsWith("/admin");
+
+  const navItems = [
+    {
+      href: "/",
+      matchPrefix: "/",
+      label: "Inicio / Casos",
+      icon: LayoutGrid,
+    },
+    {
+      href: activeSessionId
+        ? `/consulta/${encodeURIComponent(activeSessionId)}`
+        : "/consulta",
+      matchPrefix: "/consulta",
+      label: "Consulta",
+      icon: Stethoscope,
+    },
+    {
+      href: "/historial",
+      matchPrefix: "/historial",
+      label: "Historial",
+      icon: History,
+    },
+    {
+      href: "/multicaso",
+      matchPrefix: "/multicaso",
+      label: "Multicaso",
+      icon: Layers,
+    },
+  ] as const;
 
   const [healthState, setHealthState] = useState<
     BackendResult<HealthResponse> | undefined
@@ -165,36 +167,18 @@ export function AppShell({
             aria-label="Navegación principal"
             className="order-3 flex w-full flex-wrap items-center gap-1.5 rounded-2xl border border-[#E2E8EC] bg-[#F3F6F7] p-1 lg:order-2 lg:w-auto lg:rounded-full"
           >
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const Icon = item.icon;
-
-              if (item.requiresSession && !activeSessionId) {
-                return (
-                  <span
-                    key={item.href}
-                    aria-disabled="true"
-                    title="Inicia o reanuda un caso para habilitar la sala de consulta"
-                    className="inline-flex cursor-not-allowed items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium text-[#8B9EA7]"
-                  >
-                    <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
-                    <span>{item.label}</span>
-                  </span>
-                );
-              }
-
-              const targetHref =
-                item.requiresSession && activeSessionId
-                  ? `/consulta/${activeSessionId}`
-                  : item.href;
               const isActive =
-                item.href === "/"
+                item.matchPrefix === "/"
                   ? pathname === "/"
-                  : pathname.startsWith(item.href);
+                  : pathname === item.matchPrefix ||
+                    pathname.startsWith(`${item.matchPrefix}/`);
 
               return (
                 <Link
-                  key={item.href}
-                  href={targetHref}
+                  key={item.matchPrefix}
+                  href={item.href}
                   className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
                     isActive
                       ? "bg-[#0E2630] text-white"
