@@ -50,6 +50,7 @@ RUN groupadd --system --gid 1001 app \
 COPY --from=deps /opt/venv /opt/venv
 COPY --chown=app:app app ./app
 COPY --chown=app:app prolog ./prolog
+COPY --chown=app:app data ./data
 COPY --chown=app:app alembic.ini ./
 COPY --chown=app:app alembic ./alembic
 
