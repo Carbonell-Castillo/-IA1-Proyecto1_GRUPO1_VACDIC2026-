@@ -1,19 +1,30 @@
-"""Router de sesiones clínicas e investigación progresiva con SWI-Prolog."""
+"""Router de sesiones clínicas, investigación progresiva, bitácora y cierre."""
 
 from datetime import datetime, timezone
+from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status as http_status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as OrmSession, selectinload
 
 from app.db import get_db
-from app.models import Case, Evidence, RiskFactor, Session as SessionModel, SessionAction, Statement
+from app.models import (
+    Case,
+    Evidence,
+    RiskFactor,
+    Session as SessionModel,
+    SessionAction,
+    SessionReport,
+    Statement,
+)
 from app.schemas.sessions import (
     ActionCategory,
     ActionInputType,
     CandidateEvaluationItem,
+    FinishSessionRequest,
+    FinishSessionResponse,
     GroupedActionsCatalog,
     HiddenClinicalActionItem,
     HiddenStatementActionItem,
@@ -24,9 +35,15 @@ from app.schemas.sessions import (
     SessionActionCreateRequest,
     SessionActionExecutionResponse,
     SessionActionLogItem,
+    SessionActionsListResponse,
+    SessionClosureSummary,
     SessionCreateRequest,
     SessionDetailResponse,
     SessionDifficulty,
+    SessionListItem,
+    SessionListResponse,
+    SessionReportResponse,
+    SessionStatus,
 )
 from app.services.prolog_engine import (
     RevealedAntecedent,
@@ -53,6 +70,19 @@ DB_TO_API_ACTION: dict[str, ActionInputType] = {
     "reveal_risk": "revelar_antecedente",
     "reveal_statement": "revelar_declaracion",
 }
+
+
+def _ensure_utc(dt: datetime) -> datetime:
+    """Normaliza un datetime naive o con zona a UTC."""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def _normalize_difficulty(raw: str) -> SessionDifficulty:
+    if raw in ("facil", "normal", "dificil"):
+        return raw  # type: ignore[return-value]
+    return "normal"
 
 
 def _humanize_slug(raw_id: str, prefixes: tuple[str, ...]) -> str:
@@ -87,20 +117,8 @@ def _build_action_label(
     return f"Interrogar ({fuente_txt}): {_humanize_slug(item_id, ('dec_',))}"
 
 
-def _load_session_with_case(db: OrmSession, session_id: UUID) -> tuple[SessionModel, Case]:
-    """Carga sesión y caso clínico completo desde PostgreSQL o responde 404."""
-    session_obj = db.scalar(
-        select(SessionModel)
-        .options(selectinload(SessionModel.actions))
-        .execution_options(populate_existing=True)
-        .where(SessionModel.id == session_id)
-    )
-    if session_obj is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Sesión clínica no encontrada.",
-        )
-
+def _load_case_complete(db: OrmSession, case_id: str) -> Case:
+    """Carga el caso clínico completo desde PostgreSQL o responde 404."""
     case_obj = db.scalar(
         select(Case)
         .options(
@@ -110,26 +128,87 @@ def _load_session_with_case(db: OrmSession, session_id: UUID) -> tuple[SessionMo
             selectinload(Case.risk_factors),
             selectinload(Case.statements),
         )
-        .where(Case.id == session_obj.case_id)
+        .where(Case.id == case_id)
     )
     if case_obj is None or case_obj.patient is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
+            status_code=http_status.HTTP_404_NOT_FOUND,
             detail="El caso asociado a la sesión no está completo.",
         )
+    return case_obj
+
+
+def _load_session_with_case(db: OrmSession, session_id: UUID) -> tuple[SessionModel, Case]:
+    """Carga sesión, bitácora, informe y caso clínico desde PostgreSQL o responde 404."""
+    session_obj = db.scalar(
+        select(SessionModel)
+        .options(
+            selectinload(SessionModel.actions),
+            selectinload(SessionModel.report),
+        )
+        .execution_options(populate_existing=True)
+        .where(SessionModel.id == session_id)
+    )
+    if session_obj is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail="Sesión clínica no encontrada.",
+        )
+
+    case_obj = _load_case_complete(db, session_obj.case_id)
     return session_obj, case_obj
 
 
-def _build_session_detail(
-    session_obj: SessionModel,
-    case_obj: Case,
-) -> SessionDetailResponse:
-    """Ensambla el payload seguro de sesión y ejecuta la inferencia en SWI-Prolog."""
-    ordered_actions = sorted(
-        session_obj.actions,
-        key=lambda act: (act.sequence_order, act.created_at),
+def _build_log_item(
+    act: SessionAction,
+    api_type: ActionInputType,
+    evidence_by_id: dict[str, Evidence],
+    risk_by_id: dict[str, RiskFactor],
+    statement_by_id: dict[str, Statement],
+) -> SessionActionLogItem:
+    """Construye un elemento de bitácora seguro para un hallazgo ya revelado."""
+    if api_type == "revelar_evidencia":
+        ev = evidence_by_id.get(act.target_id)
+        categoria: ActionCategory = ev.tipo if ev else "prueba"
+        resumen = (
+            f"{_build_action_label(categoria, act.target_id)} -> {ev.resultado}"
+            if ev
+            else act.target_id
+        )
+    elif api_type == "revelar_antecedente":
+        rf = risk_by_id.get(act.target_id)
+        categoria = "antecedente"
+        resumen = (
+            f"{_build_action_label('antecedente', act.target_id)} -> {rf.valor}"
+            if rf
+            else act.target_id
+        )
+    else:
+        st = statement_by_id.get(act.target_id)
+        categoria = "declaracion"
+        fuente = st.fuente if st else "paciente"
+        resumen = (
+            f"{_build_action_label('declaracion', act.target_id, fuente=fuente)} -> {st.valor_declarado}"
+            if st
+            else act.target_id
+        )
+
+    return SessionActionLogItem(
+        id=act.id,
+        sequence_order=act.sequence_order,
+        action_type=api_type,
+        target_id=act.target_id,
+        categoria=categoria,
+        resumen=resumen,
+        created_at=act.created_at,
     )
 
+
+def _extract_revealed_context(
+    case_obj: Case,
+    ordered_actions: list[SessionAction],
+) -> tuple[set[str], set[str], set[str], list[RevealedEvidence], list[RevealedAntecedent]]:
+    """Determina los IDs revelados y los pares validados que se enviarán a Prolog."""
     revealed_ev_ids = {ev.id for ev in case_obj.evidences if ev.visible_inicio}
     revealed_ant_ids = {rf.id for rf in case_obj.risk_factors if rf.visible_inicio}
     revealed_dec_ids = {st.id for st in case_obj.statements if st.visible_inicio}
@@ -147,8 +226,208 @@ def _build_session_detail(
         key=lambda ev: (ev.orden_temporal, ev.id),
     )
     sorted_risks = sorted(case_obj.risk_factors, key=lambda rf: rf.id)
-    sorted_statements = sorted(case_obj.statements, key=lambda st: st.id)
+
+    revealed_for_prolog_evs = [
+        RevealedEvidence(id=ev.id, valor=ev.resultado)
+        for ev in sorted_evidences
+        if ev.id in revealed_ev_ids
+    ]
+    revealed_for_prolog_ants = [
+        RevealedAntecedent(id=rf.id, valor=rf.valor)
+        for rf in sorted_risks
+        if rf.id in revealed_ant_ids
+    ]
+    return (
+        revealed_ev_ids,
+        revealed_ant_ids,
+        revealed_dec_ids,
+        revealed_for_prolog_evs,
+        revealed_for_prolog_ants,
+    )
+
+
+def _evaluate_candidates_for_session(
+    case_obj: Case,
+    prolog_session_token: str,
+    revealed_evs: list[RevealedEvidence],
+    revealed_ants: list[RevealedAntecedent],
+) -> list[CandidateEvaluationItem]:
+    """Ejecuta la inferencia de todas las candidatas en SWI-Prolog."""
     sorted_candidates = sorted(case_obj.candidates, key=lambda cand: cand.id)
+    candidate_names = {cand.id: cand.nombre for cand in sorted_candidates}
+
+    prolog_results = prolog_engine.evaluar_sesion_candidatas(
+        case_id=case_obj.id,
+        session_id=prolog_session_token,
+        candidate_ids=[cand.id for cand in sorted_candidates],
+        evidencias_reveladas=revealed_evs,
+        antecedentes_revelados=revealed_ants,
+    )
+    return [
+        CandidateEvaluationItem(
+            id=row["candidata_id"],
+            nombre=candidate_names[row["candidata_id"]],
+            estado=row["estado"],
+            criterios_cumplidos=row["criterios_cumplidos"],
+            criterios_faltantes=row["criterios_faltantes"],
+            tiene_criterios_ocultos_pendientes=row[
+                "tiene_criterios_ocultos_pendientes"
+            ],
+            evidencias_soporte=row["evidencias_soporte"],
+            reglas_activadas=row["reglas_activadas"],
+            motivo=row["motivo"],
+            explicacion=row["explicacion"],
+        )
+        for row in prolog_results
+    ]
+
+
+def _pick_primary_engine_diagnosis(
+    evaluaciones: list[CandidateEvaluationItem],
+) -> tuple[str, str]:
+    """Selecciona el diagnóstico compatible mejor respaldado según SWI-Prolog."""
+    compatible = [item for item in evaluaciones if item.estado == "compatible"]
+    if not compatible:
+        return ("evidencia_insuficiente", "Evidencia insuficiente en SWI-Prolog")
+
+    best = max(
+        compatible,
+        key=lambda item: (
+            len(item.reglas_activadas),
+            len(item.criterios_cumplidos),
+            len(item.evidencias_soporte),
+        ),
+    )
+    return (best.id, best.nombre)
+
+
+def _build_closure_summary(report_obj: SessionReport) -> SessionClosureSummary:
+    """Construye el resumen persistido del cierre a partir de session_reports."""
+    snapshot = report_obj.closure_snapshot or {}
+    return SessionClosureSummary(
+        user_diagnosis=report_obj.user_diagnosis,
+        user_diagnosis_name=str(
+            snapshot.get("user_diagnosis_name") or report_obj.user_diagnosis
+        ),
+        engine_diagnosis=report_obj.engine_diagnosis,
+        engine_diagnosis_name=str(
+            snapshot.get("engine_diagnosis_name") or report_obj.engine_diagnosis
+        ),
+        reference_diagnosis=report_obj.reference_diagnosis,
+        reference_diagnosis_name=(
+            str(snapshot["reference_diagnosis_name"])
+            if snapshot.get("reference_diagnosis_name")
+            else report_obj.reference_diagnosis
+        ),
+        outcome=report_obj.outcome or "parcial",
+        clinical_notes=report_obj.clinical_notes,
+        referral_required=report_obj.referral_required,
+        report_created_at=report_obj.created_at,
+    )
+
+
+def _build_report_response(
+    session_obj: SessionModel,
+    report_obj: SessionReport,
+) -> SessionReportResponse:
+    """Reconstruye el informe final leyendo únicamente datos persistidos en PostgreSQL."""
+    snapshot: dict[str, Any] = report_obj.closure_snapshot or {}
+
+    raw_eval = snapshot.get("evaluacion_prolog") or []
+    evaluacion_prolog = [
+        CandidateEvaluationItem.model_validate(item) for item in raw_eval
+    ]
+
+    raw_bitacora = snapshot.get("bitacora") or []
+    bitacora = [
+        SessionActionLogItem.model_validate(item) for item in raw_bitacora
+    ]
+
+    finished_at = session_obj.finished_at or report_obj.created_at
+    duration_seconds = (
+        session_obj.duration_seconds
+        if session_obj.duration_seconds is not None
+        else max(
+            0,
+            int((_ensure_utc(finished_at) - _ensure_utc(session_obj.started_at)).total_seconds()),
+        )
+    )
+    actions_count = int(snapshot.get("actions_count", len(bitacora)))
+    difficulty = _normalize_difficulty(
+        str(snapshot.get("difficulty") or session_obj.difficulty)
+    )
+
+    prob_breakdown = (
+        report_obj.probability_breakdown
+        if isinstance(report_obj.probability_breakdown, dict)
+        else {"detalle": report_obj.probability_breakdown}
+    )
+
+    return SessionReportResponse(
+        report_id=report_obj.id,
+        session_id=session_obj.id,
+        case_id=session_obj.case_id,
+        case_title=str(snapshot.get("case_title") or session_obj.case_id),
+        motivo_consulta=str(snapshot.get("motivo_consulta") or ""),
+        status="closed",
+        difficulty=difficulty,
+        hints_limit=int(snapshot.get("hints_limit", session_obj.hints_limit)),
+        hints_used=int(snapshot.get("hints_used", session_obj.hints_used)),
+        started_at=session_obj.started_at,
+        finished_at=finished_at,
+        duration_seconds=duration_seconds,
+        actions_count=actions_count,
+        user_diagnosis=report_obj.user_diagnosis,
+        user_diagnosis_name=str(
+            snapshot.get("user_diagnosis_name") or report_obj.user_diagnosis
+        ),
+        engine_diagnosis=report_obj.engine_diagnosis,
+        engine_diagnosis_name=str(
+            snapshot.get("engine_diagnosis_name") or report_obj.engine_diagnosis
+        ),
+        reference_diagnosis=report_obj.reference_diagnosis,
+        reference_diagnosis_name=(
+            str(snapshot["reference_diagnosis_name"])
+            if snapshot.get("reference_diagnosis_name")
+            else report_obj.reference_diagnosis
+        ),
+        outcome=report_obj.outcome or "parcial",
+        clinical_notes=report_obj.clinical_notes,
+        referral_required=report_obj.referral_required,
+        activated_rules=[str(rule) for rule in (report_obj.activated_rules or [])],
+        probability_breakdown=prob_breakdown,
+        recommended_treatments=list(report_obj.recommended_treatments or []),
+        discarded_medications=list(report_obj.discarded_medications or []),
+        evaluacion_prolog=evaluacion_prolog,
+        bitacora=bitacora,
+        created_at=report_obj.created_at,
+    )
+
+
+def _build_session_detail(
+    session_obj: SessionModel,
+    case_obj: Case,
+) -> SessionDetailResponse:
+    """Ensambla el payload seguro de sesión y ejecuta la inferencia en SWI-Prolog."""
+    ordered_actions = sorted(
+        session_obj.actions,
+        key=lambda act: (act.sequence_order, act.created_at),
+    )
+
+    (
+        revealed_ev_ids,
+        revealed_ant_ids,
+        revealed_dec_ids,
+        revealed_for_prolog_evs,
+        revealed_for_prolog_ants,
+    ) = _extract_revealed_context(case_obj, ordered_actions)
+
+    sorted_evidences = sorted(
+        case_obj.evidences,
+        key=lambda ev: (ev.orden_temporal, ev.id),
+    )
+    sorted_risks = sorted(case_obj.risk_factors, key=lambda rf: rf.id)
+    sorted_statements = sorted(case_obj.statements, key=lambda st: st.id)
 
     evidence_by_id = {ev.id: ev for ev in sorted_evidences}
     risk_by_id = {rf.id: rf for rf in sorted_risks}
@@ -157,13 +436,10 @@ def _build_session_detail(
     sintoma_items = []
     signo_items = []
     prueba_items = []
-    revealed_for_prolog_evs: list[RevealedEvidence] = []
 
     for ev in sorted_evidences:
         label = _build_action_label(ev.tipo, ev.id)
-        is_revealed = ev.id in revealed_ev_ids
-        if is_revealed:
-            revealed_for_prolog_evs.append(RevealedEvidence(id=ev.id, valor=ev.resultado))
+        if ev.id in revealed_ev_ids:
             item = RevealedEvidenceItem(
                 id=ev.id,
                 categoria=ev.tipo,
@@ -192,11 +468,9 @@ def _build_session_detail(
             prueba_items.append(item)
 
     antecedente_items = []
-    revealed_for_prolog_ants: list[RevealedAntecedent] = []
     for rf in sorted_risks:
         label = _build_action_label("antecedente", rf.id)
         if rf.id in revealed_ant_ids:
-            revealed_for_prolog_ants.append(RevealedAntecedent(id=rf.id, valor=rf.valor))
             antecedente_items.append(
                 RevealedRiskItem(
                     id=rf.id,
@@ -240,31 +514,12 @@ def _build_session_detail(
                 )
             )
 
-    candidate_names = {cand.id: cand.nombre for cand in sorted_candidates}
-    prolog_results = prolog_engine.evaluar_sesion_candidatas(
-        case_id=case_obj.id,
-        session_id=str(session_obj.id),
-        candidate_ids=[cand.id for cand in sorted_candidates],
-        evidencias_reveladas=revealed_for_prolog_evs,
-        antecedentes_revelados=revealed_for_prolog_ants,
+    evaluacion_prolog = _evaluate_candidates_for_session(
+        case_obj=case_obj,
+        prolog_session_token=str(session_obj.id),
+        revealed_evs=revealed_for_prolog_evs,
+        revealed_ants=revealed_for_prolog_ants,
     )
-    evaluacion_prolog = [
-        CandidateEvaluationItem(
-            id=row["candidata_id"],
-            nombre=candidate_names[row["candidata_id"]],
-            estado=row["estado"],
-            criterios_cumplidos=row["criterios_cumplidos"],
-            criterios_faltantes=row["criterios_faltantes"],
-            tiene_criterios_ocultos_pendientes=row[
-                "tiene_criterios_ocultos_pendientes"
-            ],
-            evidencias_soporte=row["evidencias_soporte"],
-            reglas_activadas=row["reglas_activadas"],
-            motivo=row["motivo"],
-            explicacion=row["explicacion"],
-        )
-        for row in prolog_results
-    ]
 
     bitacora: list[SessionActionLogItem] = []
     for act in ordered_actions:
@@ -282,10 +537,11 @@ def _build_session_detail(
         )
 
     patient = case_obj.patient
-    normalized_diff: SessionDifficulty = (
-        session_obj.difficulty
-        if session_obj.difficulty in ("facil", "normal", "dificil")
-        else "normal"
+    normalized_diff = _normalize_difficulty(session_obj.difficulty)
+    resumen_cierre = (
+        _build_closure_summary(session_obj.report)
+        if session_obj.status == "closed" and session_obj.report is not None
+        else None
     )
 
     return SessionDetailResponse(
@@ -297,6 +553,8 @@ def _build_session_detail(
         difficulty=normalized_diff,
         hints_limit=session_obj.hints_limit,
         hints_used=session_obj.hints_used,
+        actions_count=len(ordered_actions),
+        has_report=session_obj.report is not None,
         started_at=session_obj.started_at,
         finished_at=session_obj.finished_at,
         duration_seconds=session_obj.duration_seconds,
@@ -316,57 +574,103 @@ def _build_session_detail(
         ),
         evaluacion_prolog=evaluacion_prolog,
         bitacora=bitacora,
+        resumen_cierre=resumen_cierre,
     )
 
 
-def _build_log_item(
-    act: SessionAction,
-    api_type: ActionInputType,
-    evidence_by_id: dict[str, Evidence],
-    risk_by_id: dict[str, RiskFactor],
-    statement_by_id: dict[str, Statement],
-) -> SessionActionLogItem:
-    """Construye un elemento de bitácora seguro para un hallazgo ya revelado."""
-    if api_type == "revelar_evidencia":
-        ev = evidence_by_id.get(act.target_id)
-        categoria: ActionCategory = ev.tipo if ev else "prueba"
-        resumen = (
-            f"{_build_action_label(categoria, act.target_id)} -> {ev.resultado}"
-            if ev
-            else act.target_id
+@router.get("", response_model=SessionListResponse)
+def list_sessions(
+    case_id: str | None = Query(default=None),
+    status_filter: SessionStatus | None = Query(default=None, alias="status"),
+    db: OrmSession = Depends(get_db),
+) -> SessionListResponse:
+    """Lista sesiones ordenadas de la más reciente a la más antigua sin filtrar datos ocultos."""
+    stmt = (
+        select(SessionModel)
+        .options(selectinload(SessionModel.report))
+        .order_by(SessionModel.started_at.desc(), SessionModel.id.desc())
+    )
+    if case_id is not None and case_id.strip():
+        stmt = stmt.where(SessionModel.case_id == case_id.strip())
+    if status_filter is not None:
+        stmt = stmt.where(SessionModel.status == status_filter)
+
+    sessions = list(db.scalars(stmt).all())
+    if not sessions:
+        return SessionListResponse(items=[], total=0)
+
+    case_ids = list({sess.case_id for sess in sessions})
+    session_ids = [sess.id for sess in sessions]
+
+    case_titles_rows = db.execute(
+        select(Case.id, Case.titulo).where(Case.id.in_(case_ids))
+    ).all()
+    case_titles_by_id = {cid: title for cid, title in case_titles_rows}
+
+    action_counts_rows = db.execute(
+        select(SessionAction.session_id, func.count(SessionAction.id))
+        .where(SessionAction.session_id.in_(session_ids))
+        .group_by(SessionAction.session_id)
+    ).all()
+    actions_count_by_session = {sid: int(cnt) for sid, cnt in action_counts_rows}
+
+    items: list[SessionListItem] = []
+    for sess in sessions:
+        report = sess.report
+        is_closed_with_report = sess.status == "closed" and report is not None
+        snapshot = report.closure_snapshot if is_closed_with_report and report else {}
+        case_title = str(
+            snapshot.get("case_title")
+            or case_titles_by_id.get(sess.case_id, sess.case_id)
         )
-    elif api_type == "revelar_antecedente":
-        rf = risk_by_id.get(act.target_id)
-        categoria = "antecedente"
-        resumen = (
-            f"{_build_action_label('antecedente', act.target_id)} -> {rf.valor}"
-            if rf
-            else act.target_id
-        )
-    else:
-        st = statement_by_id.get(act.target_id)
-        categoria = "declaracion"
-        fuente = st.fuente if st else "paciente"
-        resumen = (
-            f"{_build_action_label('declaracion', act.target_id, fuente=fuente)} -> {st.valor_declarado}"
-            if st
-            else act.target_id
+        actions_count = (
+            int(snapshot["actions_count"])
+            if is_closed_with_report and "actions_count" in snapshot
+            else actions_count_by_session.get(sess.id, 0)
         )
 
-    return SessionActionLogItem(
-        sequence_order=act.sequence_order,
-        action_type=api_type,
-        target_id=act.target_id,
-        categoria=categoria,
-        resumen=resumen,
-        created_at=act.created_at,
-    )
+        items.append(
+            SessionListItem(
+                id=sess.id,
+                case_id=sess.case_id,
+                case_title=case_title,
+                status=sess.status,
+                difficulty=_normalize_difficulty(sess.difficulty),
+                started_at=sess.started_at,
+                finished_at=sess.finished_at,
+                duration_seconds=sess.duration_seconds,
+                actions_count=actions_count,
+                hints_used=sess.hints_used,
+                hints_limit=sess.hints_limit,
+                has_report=is_closed_with_report,
+                user_diagnosis=report.user_diagnosis if is_closed_with_report and report else None,
+                user_diagnosis_name=(
+                    str(snapshot.get("user_diagnosis_name") or report.user_diagnosis)
+                    if is_closed_with_report and report
+                    else None
+                ),
+                engine_diagnosis=(
+                    report.engine_diagnosis if is_closed_with_report and report else None
+                ),
+                engine_diagnosis_name=(
+                    str(snapshot.get("engine_diagnosis_name") or report.engine_diagnosis)
+                    if is_closed_with_report and report
+                    else None
+                ),
+                outcome=report.outcome if is_closed_with_report and report else None,
+                clinical_notes=(
+                    report.clinical_notes if is_closed_with_report and report else None
+                ),
+            )
+        )
+
+    return SessionListResponse(items=items, total=len(items))
 
 
 @router.post(
     "",
     response_model=SessionDetailResponse,
-    status_code=status.HTTP_201_CREATED,
+    status_code=http_status.HTTP_201_CREATED,
 )
 def create_session(
     payload: SessionCreateRequest,
@@ -386,7 +690,7 @@ def create_session(
     )
     if case_obj is None or case_obj.patient is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
+            status_code=http_status.HTTP_404_NOT_FOUND,
             detail="Caso clínico no encontrado o inactivo.",
         )
 
@@ -402,6 +706,7 @@ def create_session(
     db.commit()
     db.refresh(session_obj)
     session_obj.actions = []
+    session_obj.report = None
 
     return _build_session_detail(session_obj, case_obj)
 
@@ -415,6 +720,66 @@ def get_session(
     db.expire_all()
     session_obj, case_obj = _load_session_with_case(db, session_id)
     return _build_session_detail(session_obj, case_obj)
+
+
+@router.get("/{session_id}/actions", response_model=SessionActionsListResponse)
+def list_session_actions(
+    session_id: UUID,
+    db: OrmSession = Depends(get_db),
+) -> SessionActionsListResponse:
+    """Devuelve la bitácora ordenada por sequence_order ASC y conteo exacto."""
+    db.expire_all()
+    session_obj, case_obj = _load_session_with_case(db, session_id)
+    ordered_actions = sorted(
+        session_obj.actions,
+        key=lambda act: (act.sequence_order, act.created_at),
+    )
+
+    evidence_by_id = {ev.id: ev for ev in case_obj.evidences}
+    risk_by_id = {rf.id: rf for rf in case_obj.risk_factors}
+    statement_by_id = {st.id: st for st in case_obj.statements}
+
+    actions: list[SessionActionLogItem] = []
+    for act in ordered_actions:
+        api_type = DB_TO_API_ACTION.get(act.action_type)
+        if api_type is None:
+            continue
+        actions.append(
+            _build_log_item(
+                act=act,
+                api_type=api_type,
+                evidence_by_id=evidence_by_id,
+                risk_by_id=risk_by_id,
+                statement_by_id=statement_by_id,
+            )
+        )
+
+    duration_seconds = session_obj.duration_seconds
+    if (
+        duration_seconds is None
+        and session_obj.status == "closed"
+        and session_obj.finished_at is not None
+    ):
+        duration_seconds = max(
+            0,
+            int(
+                (
+                    _ensure_utc(session_obj.finished_at)
+                    - _ensure_utc(session_obj.started_at)
+                ).total_seconds()
+            ),
+        )
+
+    return SessionActionsListResponse(
+        session_id=session_obj.id,
+        case_id=session_obj.case_id,
+        status=session_obj.status,
+        started_at=session_obj.started_at,
+        finished_at=session_obj.finished_at,
+        duration_seconds=duration_seconds,
+        actions_count=len(ordered_actions),
+        actions=actions,
+    )
 
 
 @router.post(
@@ -435,13 +800,13 @@ def reveal_session_action(
     )
     if locked_session is None:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
+            status_code=http_status.HTTP_404_NOT_FOUND,
             detail="Sesión clínica no encontrada.",
         )
 
     if locked_session.status != "open":
         raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
+            status_code=http_status.HTTP_409_CONFLICT,
             detail="La sesión ya se encuentra cerrada y no admite nuevas acciones.",
         )
 
@@ -483,7 +848,7 @@ def reveal_session_action(
 
     if not target_exists:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
+            status_code=http_status.HTTP_404_NOT_FOUND,
             detail="El elemento clínico solicitado no pertenece a este caso.",
         )
 
@@ -549,3 +914,239 @@ def reveal_session_action(
         action=action_log,
         session=detail,
     )
+
+
+@router.post("/{session_id}/finish", response_model=FinishSessionResponse)
+def finish_session(
+    session_id: UUID,
+    payload: FinishSessionRequest,
+    db: OrmSession = Depends(get_db),
+) -> FinishSessionResponse:
+    """Cierra atómicamente la sesión, evalúa con SWI-Prolog y persiste el informe inmutable."""
+    db.expire_all()
+    locked_session = db.scalar(
+        select(SessionModel)
+        .where(SessionModel.id == session_id)
+        .with_for_update()
+    )
+    if locked_session is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail="Sesión clínica no encontrada.",
+        )
+
+    case_obj = _load_case_complete(db, locked_session.case_id)
+    sorted_candidates = sorted(case_obj.candidates, key=lambda cand: cand.id)
+    candidate_names = {cand.id: cand.nombre for cand in sorted_candidates}
+
+    if payload.user_diagnosis not in candidate_names:
+        raise HTTPException(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=(
+                f"El diagnóstico '{payload.user_diagnosis}' no pertenece a las "
+                f"candidatas del caso '{case_obj.id}'."
+            ),
+        )
+
+    existing_report = db.scalar(
+        select(SessionReport).where(SessionReport.session_id == locked_session.id)
+    )
+    if locked_session.status == "closed" and existing_report is not None:
+        db.commit()
+        return FinishSessionResponse(
+            already_closed=True,
+            report=_build_report_response(locked_session, existing_report),
+        )
+
+    ordered_actions = list(
+        db.scalars(
+            select(SessionAction)
+            .where(SessionAction.session_id == locked_session.id)
+            .order_by(SessionAction.sequence_order.asc(), SessionAction.created_at.asc())
+        ).all()
+    )
+    actions_count = len(ordered_actions)
+
+    started_at = _ensure_utc(locked_session.started_at)
+    finished_at = (
+        _ensure_utc(locked_session.finished_at)
+        if locked_session.status == "closed" and locked_session.finished_at is not None
+        else datetime.now(timezone.utc)
+    )
+    duration_seconds = (
+        locked_session.duration_seconds
+        if locked_session.status == "closed" and locked_session.duration_seconds is not None
+        else max(0, int((finished_at - started_at).total_seconds()))
+    )
+
+    (
+        revealed_ev_ids,
+        _revealed_ant_ids,
+        _revealed_dec_ids,
+        revealed_for_prolog_evs,
+        revealed_for_prolog_ants,
+    ) = _extract_revealed_context(case_obj, ordered_actions)
+
+    evaluacion_prolog = _evaluate_candidates_for_session(
+        case_obj=case_obj,
+        prolog_session_token=str(locked_session.id),
+        revealed_evs=revealed_for_prolog_evs,
+        revealed_ants=revealed_for_prolog_ants,
+    )
+    engine_diagnosis, engine_diagnosis_name = _pick_primary_engine_diagnosis(
+        evaluacion_prolog
+    )
+
+    sorted_evidences = sorted(
+        case_obj.evidences,
+        key=lambda ev: (ev.orden_temporal, ev.id),
+    )
+    sorted_risks = sorted(case_obj.risk_factors, key=lambda rf: rf.id)
+    sorted_statements = sorted(case_obj.statements, key=lambda st: st.id)
+
+    full_case_evaluacion = _evaluate_candidates_for_session(
+        case_obj=case_obj,
+        prolog_session_token=f"ref_{locked_session.id}",
+        revealed_evs=[
+            RevealedEvidence(id=ev.id, valor=ev.resultado) for ev in sorted_evidences
+        ],
+        revealed_ants=[
+            RevealedAntecedent(id=rf.id, valor=rf.valor) for rf in sorted_risks
+        ],
+    )
+    reference_diagnosis, reference_diagnosis_name = _pick_primary_engine_diagnosis(
+        full_case_evaluacion
+    )
+    if reference_diagnosis == "evidencia_insuficiente":
+        reference_diagnosis_name = "Sin confirmación en SWI-Prolog"
+        outcome = (
+            "parcial"
+            if payload.user_diagnosis == engine_diagnosis
+            else "evidencia_insuficiente"
+        )
+    elif (
+        payload.user_diagnosis == reference_diagnosis
+        and engine_diagnosis == reference_diagnosis
+    ):
+        outcome = "acierto"
+    elif payload.user_diagnosis == reference_diagnosis:
+        outcome = "parcial"
+    else:
+        outcome = "desacierto"
+
+    activated_rules: list[str] = []
+    seen_rules: set[str] = set()
+    for item in evaluacion_prolog:
+        for rule in item.reglas_activadas:
+            if rule not in seen_rules:
+                seen_rules.add(rule)
+                activated_rules.append(rule)
+
+    probability_breakdown: dict[str, Any] = {
+        "compatible": [c.id for c in evaluacion_prolog if c.estado == "compatible"],
+        "descartadas": [c.id for c in evaluacion_prolog if c.estado == "descartada"],
+        "evidencia_insuficiente": [
+            c.id for c in evaluacion_prolog if c.estado == "evidencia_insuficiente"
+        ],
+        "detalle_candidatas": [
+            {
+                "id": c.id,
+                "nombre": c.nombre,
+                "estado": c.estado,
+                "reglas_activadas": c.reglas_activadas,
+            }
+            for c in evaluacion_prolog
+        ],
+    }
+
+    evidence_by_id = {ev.id: ev for ev in sorted_evidences}
+    risk_by_id = {rf.id: rf for rf in sorted_risks}
+    statement_by_id = {st.id: st for st in sorted_statements}
+    bitacora_items = [
+        _build_log_item(
+            act=act,
+            api_type=DB_TO_API_ACTION[act.action_type],
+            evidence_by_id=evidence_by_id,
+            risk_by_id=risk_by_id,
+            statement_by_id=statement_by_id,
+        )
+        for act in ordered_actions
+        if act.action_type in DB_TO_API_ACTION
+    ]
+
+    normalized_diff = _normalize_difficulty(locked_session.difficulty)
+    referral_required = any(
+        ev.es_alarma and ev.resultado == "positivo"
+        for ev in sorted_evidences
+        if ev.id in revealed_ev_ids
+    )
+
+    closure_snapshot: dict[str, Any] = {
+        "case_title": case_obj.titulo,
+        "motivo_consulta": case_obj.motivo_consulta,
+        "user_diagnosis_name": candidate_names[payload.user_diagnosis],
+        "engine_diagnosis_name": engine_diagnosis_name,
+        "reference_diagnosis_name": reference_diagnosis_name,
+        "actions_count": actions_count,
+        "hints_used": locked_session.hints_used,
+        "hints_limit": locked_session.hints_limit,
+        "difficulty": normalized_diff,
+        "evaluacion_prolog": [c.model_dump(mode="json") for c in evaluacion_prolog],
+        "bitacora": [b.model_dump(mode="json") for b in bitacora_items],
+    }
+
+    locked_session.status = "closed"
+    locked_session.finished_at = finished_at
+    locked_session.duration_seconds = duration_seconds
+
+    report_obj = SessionReport(
+        session_id=locked_session.id,
+        user_diagnosis=payload.user_diagnosis,
+        engine_diagnosis=engine_diagnosis,
+        reference_diagnosis=reference_diagnosis,
+        outcome=outcome,
+        clinical_notes=payload.clinical_notes,
+        probability_breakdown=probability_breakdown,
+        activated_rules=activated_rules,
+        recommended_treatments=[],
+        discarded_medications=[],
+        closure_snapshot=closure_snapshot,
+        referral_required=referral_required,
+    )
+    db.add(report_obj)
+    db.commit()
+    db.refresh(locked_session)
+    db.refresh(report_obj)
+
+    return FinishSessionResponse(
+        already_closed=False,
+        report=_build_report_response(locked_session, report_obj),
+    )
+
+
+@router.get("/{session_id}/report", response_model=SessionReportResponse)
+def get_session_report(
+    session_id: UUID,
+    db: OrmSession = Depends(get_db),
+) -> SessionReportResponse:
+    """Devuelve el informe final inmutable persistido en PostgreSQL para una sesión cerrada."""
+    db.expire_all()
+    session_obj = db.scalar(
+        select(SessionModel)
+        .options(selectinload(SessionModel.report))
+        .execution_options(populate_existing=True)
+        .where(SessionModel.id == session_id)
+    )
+    if session_obj is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail="Sesión clínica no encontrada.",
+        )
+
+    if session_obj.status != "closed" or session_obj.report is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail="La sesión aún está abierta; finaliza la consulta para generar y consultar la resolución.",
+        )
+
+    return _build_report_response(session_obj, session_obj.report)

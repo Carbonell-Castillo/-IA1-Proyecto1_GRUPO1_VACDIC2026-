@@ -1,8 +1,8 @@
-"""Esquemas Pydantic para sesiones e investigación progresiva."""
+"""Esquemas Pydantic para sesiones, investigación progresiva, bitácora y cierre."""
 
 from datetime import datetime
 from decimal import Decimal
-from typing import Annotated, Literal, Union
+from typing import Annotated, Any, Literal, Union
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -20,6 +20,13 @@ ActionCategory = Literal[
     "declaracion",
 ]
 SessionDifficulty = Literal["facil", "normal", "dificil"]
+SessionStatus = Literal["open", "closed"]
+SessionOutcome = Literal[
+    "acierto",
+    "parcial",
+    "desacierto",
+    "evidencia_insuficiente",
+]
 
 
 class SessionCreateRequest(BaseModel):
@@ -47,6 +54,29 @@ class SessionActionCreateRequest(BaseModel):
     action_type: ActionInputType
     target_id: str = Field(..., min_length=1, max_length=100)
     idempotency_key: str | None = Field(default=None, max_length=120)
+
+
+class FinishSessionRequest(BaseModel):
+    """Solicitud para emitir diagnóstico final y cerrar atómicamente una sesión."""
+
+    user_diagnosis: str = Field(..., min_length=1, max_length=100)
+    clinical_notes: str | None = Field(default=None, max_length=2000)
+    idempotency_key: str | None = Field(default=None, max_length=120)
+
+    @field_validator("user_diagnosis", mode="before")
+    @classmethod
+    def normalize_diagnosis(cls, value: object) -> object:
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("clinical_notes", mode="before")
+    @classmethod
+    def normalize_clinical_notes(cls, value: object) -> object:
+        if isinstance(value, str):
+            cleaned = value.strip()
+            return cleaned or None
+        return value
 
 
 class PatientPublicInfo(BaseModel):
@@ -169,12 +199,28 @@ class CandidateEvaluationItem(BaseModel):
 class SessionActionLogItem(BaseModel):
     """Entrada cronológica en la bitácora de hallazgos revelados."""
 
+    id: UUID
     sequence_order: int
     action_type: ActionInputType
     target_id: str
     categoria: ActionCategory
     resumen: str
     created_at: datetime
+
+
+class SessionClosureSummary(BaseModel):
+    """Resumen persistido del cierre para sesiones finalizadas."""
+
+    user_diagnosis: str
+    user_diagnosis_name: str
+    engine_diagnosis: str
+    engine_diagnosis_name: str
+    reference_diagnosis: str | None = None
+    reference_diagnosis_name: str | None = None
+    outcome: str
+    clinical_notes: str | None = None
+    referral_required: bool = False
+    report_created_at: datetime
 
 
 class SessionDetailResponse(BaseModel):
@@ -184,10 +230,12 @@ class SessionDetailResponse(BaseModel):
     case_id: str
     case_title: str
     motivo_consulta: str
-    status: Literal["open", "closed"]
+    status: SessionStatus
     difficulty: SessionDifficulty
     hints_limit: int
     hints_used: int
+    actions_count: int = 0
+    has_report: bool = False
     started_at: datetime
     finished_at: datetime | None = None
     duration_seconds: int | None = None
@@ -195,6 +243,7 @@ class SessionDetailResponse(BaseModel):
     acciones_disponibles: GroupedActionsCatalog
     evaluacion_prolog: list[CandidateEvaluationItem]
     bitacora: list[SessionActionLogItem]
+    resumen_cierre: SessionClosureSummary | None = None
 
 
 class SessionActionExecutionResponse(BaseModel):
@@ -203,3 +252,87 @@ class SessionActionExecutionResponse(BaseModel):
     already_revealed: bool
     action: SessionActionLogItem
     session: SessionDetailResponse
+
+
+class SessionActionsListResponse(BaseModel):
+    """Bitácora ordenada y conteo exacto de acciones de una sesión."""
+
+    session_id: UUID
+    case_id: str
+    status: SessionStatus
+    started_at: datetime
+    finished_at: datetime | None = None
+    duration_seconds: int | None = None
+    actions_count: int
+    actions: list[SessionActionLogItem]
+
+
+class SessionListItem(BaseModel):
+    """Elemento seguro de historial de sesiones abiertas y cerradas."""
+
+    id: UUID
+    case_id: str
+    case_title: str
+    status: SessionStatus
+    difficulty: SessionDifficulty
+    started_at: datetime
+    finished_at: datetime | None = None
+    duration_seconds: int | None = None
+    actions_count: int
+    hints_used: int
+    hints_limit: int
+    has_report: bool
+    user_diagnosis: str | None = None
+    user_diagnosis_name: str | None = None
+    engine_diagnosis: str | None = None
+    engine_diagnosis_name: str | None = None
+    outcome: str | None = None
+    clinical_notes: str | None = None
+
+
+class SessionListResponse(BaseModel):
+    """Respuesta paginada/listado de sesiones clínicas."""
+
+    items: list[SessionListItem]
+    total: int
+
+
+class SessionReportResponse(BaseModel):
+    """Informe final inmutable persistido al cerrar una sesión."""
+
+    report_id: UUID
+    session_id: UUID
+    case_id: str
+    case_title: str
+    motivo_consulta: str
+    status: Literal["closed"] = "closed"
+    difficulty: SessionDifficulty
+    hints_limit: int
+    hints_used: int
+    started_at: datetime
+    finished_at: datetime
+    duration_seconds: int
+    actions_count: int
+    user_diagnosis: str
+    user_diagnosis_name: str
+    engine_diagnosis: str
+    engine_diagnosis_name: str
+    reference_diagnosis: str | None = None
+    reference_diagnosis_name: str | None = None
+    outcome: str
+    clinical_notes: str | None = None
+    referral_required: bool
+    activated_rules: list[str]
+    probability_breakdown: dict[str, Any]
+    recommended_treatments: list[Any]
+    discarded_medications: list[Any]
+    evaluacion_prolog: list[CandidateEvaluationItem]
+    bitacora: list[SessionActionLogItem]
+    created_at: datetime
+
+
+class FinishSessionResponse(BaseModel):
+    """Respuesta idempotente y atómica de POST /sessions/{id}/finish."""
+
+    already_closed: bool
+    report: SessionReportResponse
