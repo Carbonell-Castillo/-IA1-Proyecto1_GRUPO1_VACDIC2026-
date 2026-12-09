@@ -20,8 +20,14 @@ SAFE_ATOM_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 ALLOWED_EVIDENCE_VALUES = frozenset(
     {"positivo", "negativo", "inconcluso", "desconocido", "no_aplica"}
 )
+ALLOWED_ANTECEDENT_VALUES = frozenset(
+    {"positivo", "negativo", "desconocido", "no_aplica"}
+)
 DEFAULT_CONTRACT_PATH = (
     Path(__file__).resolve().parents[2] / "prolog" / "contrato.pl"
+)
+DEFAULT_COMPATIBILITY_PATH = (
+    Path(__file__).resolve().parents[2] / "prolog" / "compatibilidad.pl"
 )
 
 
@@ -34,6 +40,51 @@ def validate_safe_atom(value: str, field_name: str) -> str:
     return value
 
 
+def normalize_session_atom(session_id: str) -> str:
+    """Convierte un ID o UUID de sesión en un átomo Prolog seguro."""
+    if not isinstance(session_id, str) or not session_id.strip():
+        raise ValueError("Identificador inválido en 'session_id': cadena vacía")
+    cleaned = session_id.strip().lower().replace("-", "_")
+    if not cleaned[0].isalpha():
+        cleaned = f"ses_{cleaned}"
+    return validate_safe_atom(cleaned, "session_id")
+
+
+def _format_candidate_explanation(
+    estado: str,
+    criterios_cumplidos: list[str],
+    evidencias_soporte: list[str],
+    reglas_activadas: list[str],
+    motivo: str,
+    revealed_id_set: set[str],
+) -> str:
+    """Construye una explicación segura sin nombrar ningún hallazgo aún no revelado."""
+    reglas_txt = ", ".join(reglas_activadas) if reglas_activadas else "sin regla activada"
+    if estado == "descartada":
+        return (
+            f"Descartada en SWI-Prolog por criterio de exclusión ({motivo}) "
+            f"mediante la regla {reglas_txt}."
+        )
+    if estado == "compatible":
+        cumplidos_txt = ", ".join(criterios_cumplidos) if criterios_cumplidos else "criterios mínimos"
+        soporte_txt = ", ".join(evidencias_soporte) if evidencias_soporte else cumplidos_txt
+        return (
+            f"Compatible en SWI-Prolog: criterios cumplidos ({cumplidos_txt}) "
+            f"respaldados por ({soporte_txt}) bajo regla(s) {reglas_txt}."
+        )
+
+    cumplidos_revelados = [c for c in criterios_cumplidos if c in revealed_id_set]
+    if cumplidos_revelados:
+        return (
+            "Evidencia insuficiente en SWI-Prolog: hallazgos revelados compatibles hasta ahora "
+            f"({', '.join(cumplidos_revelados)}); aún se requieren hallazgos clínicos adicionales del expediente."
+        )
+    return (
+        "Evidencia insuficiente en SWI-Prolog: aún faltan hallazgos clínicos "
+        "por recabar en el expediente para evaluar esta hipótesis."
+    )
+
+
 @dataclass(frozen=True)
 class RevealedEvidence:
     """Par evidencia-valor validado para enviarse al motor Prolog."""
@@ -42,26 +93,46 @@ class RevealedEvidence:
     valor: str
 
 
+@dataclass(frozen=True)
+class RevealedAntecedent:
+    """Par antecedente-valor validado para enviarse al motor Prolog."""
+
+    id: str
+    valor: str
+
+
 class PrologEngine:
     """Envoltorio singleton con exclusión mutua para consultas SWI-Prolog."""
 
-    def __init__(self, contract_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        contract_path: Path | None = None,
+        compatibility_path: Path | None = None,
+    ) -> None:
         self._lock = threading.Lock()
         self._contract_path = (contract_path or DEFAULT_CONTRACT_PATH).resolve()
+        self._compatibility_path = (
+            compatibility_path or DEFAULT_COMPATIBILITY_PATH
+        ).resolve()
         self._prolog = Prolog()
         self._loaded = False
         self._dynamic_declared = False
         self._last_good_clauses: list[str] = []
 
     def _ensure_loaded_locked(self) -> None:
-        """Carga contrato.pl una sola vez (debe llamarse bajo self._lock)."""
+        """Carga contrato.pl y compatibilidad.pl una sola vez bajo self._lock."""
         if self._loaded:
             return
         if not self._contract_path.is_file():
             raise FileNotFoundError(
                 f"No se encontró el archivo Prolog: {self._contract_path}"
             )
+        if not self._compatibility_path.is_file():
+            raise FileNotFoundError(
+                f"No se encontró el archivo Prolog: {self._compatibility_path}"
+            )
         self._prolog.consult(self._contract_path.as_posix())
+        self._prolog.consult(self._compatibility_path.as_posix())
         self._loaded = True
 
     def _ensure_dynamic_declared_locked(self) -> None:
@@ -268,6 +339,197 @@ class PrologEngine:
             "regla_id": str(row["ReglaId"]),
             "motivo": str(row["Motivo"]),
         }
+
+    def evaluar_sesion_candidatas(
+        self,
+        case_id: str,
+        session_id: str,
+        candidate_ids: Sequence[str],
+        evidencias_reveladas: Sequence[tuple[str, str] | RevealedEvidence],
+        antecedentes_revelados: Sequence[tuple[str, str] | RevealedAntecedent],
+    ) -> list[dict[str, Any]]:
+        """Evalúa todas las candidatas de una sesión en SWI-Prolog solo con hallazgos revelados."""
+        safe_caso = validate_safe_atom(case_id, "case_id")
+        safe_sesion = normalize_session_atom(session_id)
+        safe_candidates = [
+            validate_safe_atom(cand_id, f"candidate_ids[{idx}]")
+            for idx, cand_id in enumerate(candidate_ids)
+        ]
+
+        ev_terms: list[str] = []
+        for idx, item in enumerate(evidencias_reveladas):
+            if isinstance(item, RevealedEvidence):
+                ev_id, valor = item.id, item.valor
+            elif isinstance(item, tuple) and len(item) == 2:
+                ev_id, valor = item
+            else:
+                raise ValueError(
+                    f"Elemento de evidencia inválido en índice {idx}"
+                )
+            safe_ev = validate_safe_atom(ev_id, f"evidencias_reveladas[{idx}].id")
+            safe_val = validate_safe_atom(
+                valor, f"evidencias_reveladas[{idx}].valor"
+            )
+            if safe_val not in ALLOWED_EVIDENCE_VALUES:
+                raise ValueError(
+                    f"Valor de evidencia no permitido en índice {idx}: {safe_val}"
+                )
+            ev_terms.append(f"ev({safe_ev}, {safe_val})")
+
+        ant_terms: list[str] = []
+        for idx, item in enumerate(antecedentes_revelados):
+            if isinstance(item, RevealedAntecedent):
+                ant_id, valor = item.id, item.valor
+            elif isinstance(item, tuple) and len(item) == 2:
+                ant_id, valor = item
+            else:
+                raise ValueError(
+                    f"Elemento de antecedente inválido en índice {idx}"
+                )
+            safe_ant = validate_safe_atom(
+                ant_id, f"antecedentes_revelados[{idx}].id"
+            )
+            safe_val = validate_safe_atom(
+                valor, f"antecedentes_revelados[{idx}].valor"
+            )
+            if safe_val not in ALLOWED_ANTECEDENT_VALUES:
+                raise ValueError(
+                    f"Valor de antecedente no permitido en índice {idx}: {safe_val}"
+                )
+            ant_terms.append(f"ant({safe_ant}, {safe_val})")
+
+        evidences_list = f"[{', '.join(ev_terms)}]"
+        antecedents_list = f"[{', '.join(ant_terms)}]"
+
+        raw_evaluations: list[
+            tuple[str, dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None]
+        ] = []
+
+        with self._lock:
+            self._ensure_loaded_locked()
+            for safe_cand in safe_candidates:
+                comp_query = (
+                    f"compatibilidad:evaluar_compatibilidad_detalle("
+                    f"{safe_caso}, {safe_sesion}, {safe_cand}, "
+                    f"{evidences_list}, {antecedents_list}, "
+                    f"Estado, CriteriosCumplidos, CriteriosFaltantes, EvidenciasSoporte, ReglasActivadas)"
+                )
+                comp_rows = list(self._prolog.query(comp_query))
+                comp_row = comp_rows[0] if comp_rows else None
+
+                prog_row: dict[str, Any] | None = None
+                demo_row: dict[str, Any] | None = None
+                if safe_caso == "caso_fiebre_01":
+                    prog_query = (
+                        f"caso_fiebre:evaluar_progresivo_fiebre("
+                        f"{safe_sesion}, {safe_cand}, {evidences_list}, {antecedents_list}, "
+                        f"EstadoProg, ReglasProg, MotivoProg)"
+                    )
+                    prog_rows = list(self._prolog.query(prog_query))
+                    prog_row = prog_rows[0] if prog_rows else None
+                elif safe_caso == "caso_demo":
+                    demo_query = (
+                        f"evaluar_candidata({safe_caso}, {safe_sesion}, {safe_cand}, "
+                        f"{evidences_list}, EstadoDemo, ReglaDemo, MotivoDemo)"
+                    )
+                    demo_rows = list(self._prolog.query(demo_query))
+                    demo_row = demo_rows[0] if demo_rows else None
+
+                raw_evaluations.append((safe_cand, comp_row, prog_row, demo_row))
+
+        evaluated: list[dict[str, Any]] = []
+        revealed_id_set = {
+            item.id if isinstance(item, RevealedEvidence) else item[0]
+            for item in evidencias_reveladas
+        } | {
+            item.id if isinstance(item, RevealedAntecedent) else item[0]
+            for item in antecedentes_revelados
+        }
+
+        for safe_cand, comp_row, prog_row, demo_row in raw_evaluations:
+            raw_cumplidos = (
+                [str(x) for x in (comp_row["CriteriosCumplidos"] or [])]
+                if comp_row
+                else []
+            )
+            raw_faltantes = (
+                [str(x) for x in (comp_row["CriteriosFaltantes"] or [])]
+                if comp_row
+                else []
+            )
+            raw_soporte = (
+                [str(x) for x in (comp_row["EvidenciasSoporte"] or [])]
+                if comp_row
+                else []
+            )
+            reglas_comp = (
+                [str(x) for x in (comp_row["ReglasActivadas"] or [])]
+                if comp_row
+                else []
+            )
+            estado_comp = str(comp_row["Estado"]) if comp_row else "evidencia_insuficiente"
+
+            criterios_cumplidos = [
+                x
+                for x in raw_cumplidos
+                if x in revealed_id_set
+                or (
+                    x == "evolucion_temporal"
+                    and any(item in revealed_id_set for item in raw_cumplidos)
+                )
+            ]
+            criterios_faltantes = [x for x in raw_faltantes if x in revealed_id_set]
+            evidencias_soporte = [x for x in raw_soporte if x in revealed_id_set]
+            tiene_criterios_ocultos_pendientes = False
+
+            if prog_row and str(prog_row["EstadoProg"]) == "descartada":
+                estado = "descartada"
+                reglas_activadas = [str(x) for x in (prog_row["ReglasProg"] or [])]
+                motivo = str(prog_row["MotivoProg"])
+            elif demo_row and str(demo_row["EstadoDemo"]) == "descartada":
+                estado = "descartada"
+                reglas_activadas = [str(demo_row["ReglaDemo"])]
+                motivo = str(demo_row["MotivoDemo"])
+            else:
+                estado = estado_comp
+                reglas_activadas = reglas_comp
+                if estado != "compatible":
+                    tiene_criterios_ocultos_pendientes = any(
+                        x not in revealed_id_set for x in raw_faltantes
+                    ) or estado == "evidencia_insuficiente"
+                if prog_row:
+                    motivo = str(prog_row["MotivoProg"])
+                elif demo_row:
+                    motivo = str(demo_row["MotivoDemo"])
+                elif estado == "compatible":
+                    motivo = "cumple_criterios_minimos"
+                elif not ev_terms and not ant_terms:
+                    motivo = "faltan_evidencias_reveladas"
+                else:
+                    motivo = "criterios_minimos_incompletos"
+
+            evaluated.append(
+                {
+                    "candidata_id": safe_cand,
+                    "estado": estado,
+                    "criterios_cumplidos": criterios_cumplidos,
+                    "criterios_faltantes": criterios_faltantes,
+                    "tiene_criterios_ocultos_pendientes": tiene_criterios_ocultos_pendientes,
+                    "evidencias_soporte": evidencias_soporte,
+                    "reglas_activadas": reglas_activadas,
+                    "motivo": motivo,
+                    "explicacion": _format_candidate_explanation(
+                        estado=estado,
+                        criterios_cumplidos=criterios_cumplidos,
+                        evidencias_soporte=evidencias_soporte,
+                        reglas_activadas=reglas_activadas,
+                        motivo=motivo,
+                        revealed_id_set=revealed_id_set,
+                    ),
+                }
+            )
+
+        return evaluated
 
 
 prolog_engine = PrologEngine()

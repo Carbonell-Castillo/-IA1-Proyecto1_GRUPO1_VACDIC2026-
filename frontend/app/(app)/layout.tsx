@@ -1,10 +1,14 @@
+import type { ReactNode } from "react";
 import { AppShell } from "@/components/AppShell";
-import { CaseSelectorClient } from "@/components/CaseSelectorClient";
 import { fetchBackendHealth, fetchCases } from "@/lib/backend";
 
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
+export default async function AppGroupLayout({
+  children,
+}: Readonly<{
+  children: ReactNode;
+}>) {
   const [casesResult, healthResult] = await Promise.all([
     fetchCases(),
     fetchBackendHealth(),
@@ -16,7 +20,7 @@ export default async function HomePage() {
 
   return (
     <AppShell activeSessionId={activeSessionId} initialHealth={healthResult}>
-      <CaseSelectorClient initialCases={casesResult} />
+      {children}
     </AppShell>
   );
 }
