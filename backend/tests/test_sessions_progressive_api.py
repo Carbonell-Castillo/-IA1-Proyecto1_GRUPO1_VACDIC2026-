@@ -1,28 +1,33 @@
-"""Pruebas de API e integración PySwip para sesiones y revelado progresivo (#13)."""
+"""Pruebas exhaustivas de API, PySwip, concurrencia, borde y anti-fuga para sesiones (#13)."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from uuid import UUID
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import Session
+from app.models import Case, Evidence, Patient, Session, SessionAction
+from app.services.prolog_engine import RevealedEvidence, prolog_engine
 
 
-def _cleanup_sessions(session_ids: list[str]) -> None:
-    if not session_ids:
-        return
+def _cleanup(session_ids: list[str], extra_case_ids: list[str] | None = None) -> None:
     with SessionLocal() as db:
         for sid in session_ids:
             row = db.get(Session, UUID(sid))
             if row is not None:
                 db.delete(row)
+        for cid in extra_case_ids or ():
+            c = db.get(Case, cid)
+            if c is not None:
+                db.delete(c)
         db.commit()
 
 
-def test_open_session_initial_state_without_hidden_leaks() -> None:
-    """POST /sessions crea sesión abierta y oculta resultados, alarmas y declaraciones no reveladas."""
+def test_open_session_initial_state_without_hidden_leaks_and_cases_integration() -> None:
+    """POST /sessions y GET /sessions/{id} no filtran datos ocultos y actualizan GET /cases."""
     created_ids: list[str] = []
     try:
         with TestClient(app) as client:
@@ -32,7 +37,8 @@ def test_open_session_initial_state_without_hidden_leaks() -> None:
             )
             assert resp.status_code == 201
             data = resp.json()
-            created_ids.append(data["id"])
+            session_id = data["id"]
+            created_ids.append(session_id)
 
             assert data["case_id"] == "caso_fiebre_01"
             assert data["status"] == "open"
@@ -51,10 +57,15 @@ def test_open_session_initial_state_without_hidden_leaks() -> None:
                         "etiqueta_accion",
                         "revelado",
                     }
-                    assert "es_alarma" not in item
-                    assert "resultado" not in item
-                    assert "valor_medido" not in item
-                    assert "valor" not in item
+                    for forbidden_key in (
+                        "resultado",
+                        "valor_medido",
+                        "unidad",
+                        "es_alarma",
+                        "valor",
+                        "descripcion",
+                    ):
+                        assert forbidden_key not in item
 
             for st_item in data["acciones_disponibles"]["declaracion"]:
                 assert st_item["revelado"] is False
@@ -66,34 +77,52 @@ def test_open_session_initial_state_without_hidden_leaks() -> None:
                     "fuente",
                     "revelado",
                 }
-                assert "texto" not in st_item
-                assert "valor_declarado" not in st_item
-                assert "momento_temporal" not in st_item
+                for forbidden_key in (
+                    "texto",
+                    "valor_declarado",
+                    "momento_temporal",
+                    "ref_concepto",
+                ):
+                    assert forbidden_key not in st_item
 
             for cand in data["evaluacion_prolog"]:
                 assert cand["estado"] == "evidencia_insuficiente"
+                assert cand["criterios_cumplidos"] == []
                 assert cand["reglas_activadas"] == []
 
-            raw_text = resp.text.lower()
-            for secret_snippet in (
-                "39.2",
-                "92000",
-                "leucopenia",
-                "signo de alarma",
-                "el paciente niega haber salido",
-                "un acompañante familiar relata",
-            ):
-                assert secret_snippet not in raw_text
-
-            get_resp = client.get(f"/sessions/{data['id']}")
+            raw_post = resp.text.lower()
+            get_resp = client.get(f"/sessions/{session_id}")
             assert get_resp.status_code == 200
-            assert get_resp.json()["id"] == data["id"]
+            raw_get = get_resp.text.lower()
+
+            for raw_text in (raw_post, raw_get):
+                for secret_snippet in (
+                    "39.2",
+                    "92000",
+                    "leucopenia",
+                    "signo de alarma",
+                    '"es_alarma":true',
+                    "el paciente niega haber salido",
+                    "un acompañante familiar relata",
+                    "estancia reciente hace 6 días",
+                ):
+                    assert secret_snippet not in raw_text
+
+            cases_resp = client.get("/cases")
+            assert cases_resp.status_code == 200
+            fever = next(
+                (i for i in cases_resp.json()["items"] if i["id"] == "caso_fiebre_01"),
+                None,
+            )
+            assert fever is not None
+            assert fever["estado"] == "en_progreso"
+            assert fever["active_session_id"] == session_id
     finally:
-        _cleanup_sessions(created_ids)
+        _cleanup(created_ids)
 
 
 def test_progressive_reveal_updates_prolog_compatible_and_descartada() -> None:
-    """Al revelar hallazgos en caso_fiebre_01, SWI-Prolog transiciona a compatible y descartada."""
+    """SWI-Prolog transiciona paso a paso en caso_fiebre_01 según lo revelado hasta ese instante."""
     created_ids: list[str] = []
     try:
         with TestClient(app) as client:
@@ -105,16 +134,27 @@ def test_progressive_reveal_updates_prolog_compatible_and_descartada() -> None:
             session_id = resp.json()["id"]
             created_ids.append(session_id)
 
-            reveal_steps = [
-                ("revelar_evidencia", "ev_fiebre_alta"),
+            # Paso 1: un solo signo positivo aún deja evidencia_insuficiente
+            step1 = client.post(
+                f"/sessions/{session_id}/actions",
+                json={"action_type": "revelar_evidencia", "target_id": "ev_fiebre_alta"},
+            )
+            assert step1.status_code == 200
+            eval_1 = {c["id"]: c for c in step1.json()["session"]["evaluacion_prolog"]}
+            assert eval_1["dengue"]["estado"] == "evidencia_insuficiente"
+            assert "ev_fiebre_alta" in eval_1["dengue"]["criterios_cumplidos"]
+            assert eval_1["dengue"]["criterios_faltantes"] == ["ev_ns1_dengue"]
+
+            reveal_rest = [
                 ("revelar_evidencia", "ev_dolor_retroocular"),
                 ("revelar_evidencia", "ev_mialgias_artralgias"),
                 ("revelar_antecedente", "ant_viaje_zona_endemica"),
                 ("revelar_evidencia", "ev_prueba_rapida_influenza"),
                 ("revelar_evidencia", "ev_dolor_abdominal_intenso"),
+                ("revelar_declaracion", "dec_niega_viaje"),
             ]
             last_payload = None
-            for idx, (action_type, target_id) in enumerate(reveal_steps, start=1):
+            for idx, (action_type, target_id) in enumerate(reveal_rest, start=2):
                 act_resp = client.post(
                     f"/sessions/{session_id}/actions",
                     json={"action_type": action_type, "target_id": target_id},
@@ -132,6 +172,7 @@ def test_progressive_reveal_updates_prolog_compatible_and_descartada() -> None:
             assert eval_map["dengue"]["estado"] == "compatible"
             assert "r_comp_dengue_clinica" in eval_map["dengue"]["reglas_activadas"]
             assert eval_map["dengue"]["criterios_faltantes"] == []
+            assert "r_comp_dengue_clinica" in eval_map["dengue"]["explicacion"]
 
             assert eval_map["influenza"]["estado"] == "descartada"
             assert (
@@ -153,27 +194,30 @@ def test_progressive_reveal_updates_prolog_compatible_and_descartada() -> None:
                 for item in last_payload["acciones_disponibles"]["prueba"]
             }
             assert pruebas["ev_ns1_dengue"]["revelado"] is False
-            assert len(last_payload["bitacora"]) == len(reveal_steps)
+            assert len(last_payload["bitacora"]) == 1 + len(reveal_rest)
+            assert [b["sequence_order"] for b in last_payload["bitacora"]] == list(
+                range(1, 2 + len(reveal_rest))
+            )
     finally:
-        _cleanup_sessions(created_ids)
+        _cleanup(created_ids)
 
 
-def test_two_sessions_maintain_strict_isolation() -> None:
-    """Dos sesiones simultáneas en caso_fiebre_01 mantienen evaluaciones independientes."""
+def test_two_sessions_isolation_and_real_concurrency() -> None:
+    """Sesiones simultáneas y consultas concurrentes en ThreadPoolExecutor no se contaminan."""
     created_ids: list[str] = []
     try:
         with TestClient(app) as client:
-            s1 = client.post(
+            ses_a = client.post(
                 "/sessions",
                 json={"case_id": "caso_fiebre_01", "difficulty": "facil"},
             ).json()["id"]
-            created_ids.append(s1)
+            created_ids.append(ses_a)
 
-            s2 = client.post(
+            ses_b = client.post(
                 "/sessions",
                 json={"case_id": "caso_fiebre_01", "difficulty": "dificil"},
             ).json()["id"]
-            created_ids.append(s2)
+            created_ids.append(ses_b)
 
             for action_type, target_id in (
                 ("revelar_evidencia", "ev_fiebre_alta"),
@@ -183,42 +227,142 @@ def test_two_sessions_maintain_strict_isolation() -> None:
                 ("revelar_evidencia", "ev_prueba_rapida_covid"),
             ):
                 r = client.post(
-                    f"/sessions/{s2}/actions",
+                    f"/sessions/{ses_b}/actions",
                     json={"action_type": action_type, "target_id": target_id},
                 )
                 assert r.status_code == 200
 
-            s1_state = client.get(f"/sessions/{s1}").json()
-            s2_state = client.get(f"/sessions/{s2}").json()
+            def run_prolog_worker(idx: int) -> tuple[int, str, str]:
+                if idx % 2 == 0:
+                    rows = prolog_engine.evaluar_sesion_candidatas(
+                        case_id="caso_fiebre_01",
+                        session_id=ses_a,
+                        candidate_ids=["dengue", "covid_19"],
+                        evidencias_reveladas=[],
+                        antecedentes_revelados=[],
+                    )
+                else:
+                    rows = prolog_engine.evaluar_sesion_candidatas(
+                        case_id="caso_fiebre_01",
+                        session_id=ses_b,
+                        candidate_ids=["dengue", "covid_19"],
+                        evidencias_reveladas=[
+                            RevealedEvidence("ev_fiebre_alta", "positivo"),
+                            RevealedEvidence("ev_dolor_retroocular", "positivo"),
+                            RevealedEvidence("ev_mialgias_artralgias", "positivo"),
+                            RevealedEvidence("ev_prueba_rapida_covid", "negativo"),
+                        ],
+                        antecedentes_revelados=[("ant_viaje_zona_endemica", "positivo")],
+                    )
+                by_id = {r["candidata_id"]: r["estado"] for r in rows}
+                return idx, by_id["dengue"], by_id["covid_19"]
 
-            assert s1_state["bitacora"] == []
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                concurrent_results = list(pool.map(run_prolog_worker, range(16)))
+
+            for idx, dengue_state, covid_state in concurrent_results:
+                if idx % 2 == 0:
+                    assert dengue_state == "evidencia_insuficiente"
+                    assert covid_state == "evidencia_insuficiente"
+                else:
+                    assert dengue_state == "compatible"
+                    assert covid_state == "descartada"
+
+            ses_a_state = client.get(f"/sessions/{ses_a}").json()
+            ses_b_state = client.get(f"/sessions/{ses_b}").json()
+
+            assert ses_a_state["bitacora"] == []
             assert all(
                 c["estado"] == "evidencia_insuficiente"
-                for c in s1_state["evaluacion_prolog"]
+                for c in ses_a_state["evaluacion_prolog"]
             )
-            for item in s1_state["acciones_disponibles"]["signo"]:
-                assert item["revelado"] is False
-
-            s2_eval = {c["id"]: c for c in s2_state["evaluacion_prolog"]}
-            assert s2_eval["dengue"]["estado"] == "compatible"
-            assert s2_eval["covid_19"]["estado"] == "descartada"
+            ses_b_eval = {c["id"]: c for c in ses_b_state["evaluacion_prolog"]}
+            assert ses_b_eval["dengue"]["estado"] == "compatible"
+            assert ses_b_eval["covid_19"]["estado"] == "descartada"
     finally:
-        _cleanup_sessions(created_ids)
+        _cleanup(created_ids)
 
 
-def test_session_action_validations_idempotency_and_closed_conflict() -> None:
-    """Valida 404 (sesión/target), idempotencia sin duplicados y 409 en sesión cerrada."""
+def test_session_idempotency_validations_cross_case_and_closed_conflict() -> None:
+    """Valida 404/422/409, caso inactivo, target de otro caso e idempotencia en PostgreSQL."""
     created_ids: list[str] = []
+    extra_cases = ["caso_inactivo_test_13", "caso_otro_test_13"]
     try:
-        with TestClient(app) as client:
-            missing_case = client.post(
-                "/sessions",
-                json={"case_id": "caso_inexistente", "difficulty": "normal"},
+        with SessionLocal() as db:
+            inactive_case = Case(
+                id="caso_inactivo_test_13",
+                titulo="Caso inactivo de prueba",
+                motivo_consulta="Motivo de prueba",
+                dificultad_sugerida="facil",
+                activo=False,
             )
-            assert missing_case.status_code == 404
+            other_case = Case(
+                id="caso_otro_test_13",
+                titulo="Otro caso activo",
+                motivo_consulta="Motivo otro caso",
+                dificultad_sugerida="normal",
+                activo=True,
+            )
+            db.add_all([inactive_case, other_case])
+            db.flush()
+            db.add(
+                Patient(
+                    case_id="caso_otro_test_13",
+                    edad_anios=30,
+                    peso_kg=70,
+                    sexo="femenino",
+                    embarazo="negativo",
+                )
+            )
+            db.add(
+                Evidence(
+                    case_id="caso_otro_test_13",
+                    id="ev_exclusiva_otro_caso",
+                    tipo="signo",
+                    descripcion="Evidencia ajena",
+                    resultado="positivo",
+                    orden_temporal=1,
+                    visible_inicio=False,
+                    es_alarma=False,
+                )
+            )
+            db.commit()
 
-            missing_ses = client.get("/sessions/00000000-0000-0000-0000-000000000099")
-            assert missing_ses.status_code == 404
+        with TestClient(app) as client:
+            assert (
+                client.post(
+                    "/sessions",
+                    json={"case_id": "caso_inexistente", "difficulty": "normal"},
+                ).status_code
+                == 404
+            )
+            assert (
+                client.post(
+                    "/sessions",
+                    json={"case_id": "caso_inactivo_test_13", "difficulty": "normal"},
+                ).status_code
+                == 404
+            )
+            assert (
+                client.post(
+                    "/sessions",
+                    json={"case_id": "caso_fiebre_01", "difficulty": "experto"},
+                ).status_code
+                == 422
+            )
+
+            missing_id = "00000000-0000-0000-0000-000000000099"
+            assert client.get(f"/sessions/{missing_id}").status_code == 404
+            assert (
+                client.post(
+                    f"/sessions/{missing_id}/actions",
+                    json={
+                        "action_type": "revelar_evidencia",
+                        "target_id": "ev_fiebre_alta",
+                    },
+                ).status_code
+                == 404
+            )
 
             session_id = client.post(
                 "/sessions",
@@ -226,16 +370,38 @@ def test_session_action_validations_idempotency_and_closed_conflict() -> None:
             ).json()["id"]
             created_ids.append(session_id)
 
-            bad_target = client.post(
-                f"/sessions/{session_id}/actions",
-                json={
-                    "action_type": "revelar_evidencia",
-                    "target_id": "ev_no_existe",
-                },
+            assert (
+                client.post(
+                    f"/sessions/{session_id}/actions",
+                    json={
+                        "action_type": "accion_invalida",
+                        "target_id": "ev_fiebre_alta",
+                    },
+                ).status_code
+                == 422
             )
-            assert bad_target.status_code == 404
+            assert (
+                client.post(
+                    f"/sessions/{session_id}/actions",
+                    json={
+                        "action_type": "revelar_evidencia",
+                        "target_id": "ev_no_existe",
+                    },
+                ).status_code
+                == 404
+            )
+            assert (
+                client.post(
+                    f"/sessions/{session_id}/actions",
+                    json={
+                        "action_type": "revelar_evidencia",
+                        "target_id": "ev_exclusiva_otro_caso",
+                    },
+                ).status_code
+                == 404
+            )
 
-            first_reveal = client.post(
+            first = client.post(
                 f"/sessions/{session_id}/actions",
                 json={
                     "action_type": "revelar_evidencia",
@@ -243,11 +409,11 @@ def test_session_action_validations_idempotency_and_closed_conflict() -> None:
                     "idempotency_key": "k1",
                 },
             )
-            assert first_reveal.status_code == 200
-            assert first_reveal.json()["already_revealed"] is False
-            assert len(first_reveal.json()["session"]["bitacora"]) == 1
+            assert first.status_code == 200
+            assert first.json()["already_revealed"] is False
+            assert first.json()["action"]["sequence_order"] == 1
 
-            retry_reveal = client.post(
+            retry_same_key = client.post(
                 f"/sessions/{session_id}/actions",
                 json={
                     "action_type": "revelar_evidencia",
@@ -255,24 +421,58 @@ def test_session_action_validations_idempotency_and_closed_conflict() -> None:
                     "idempotency_key": "k1",
                 },
             )
-            assert retry_reveal.status_code == 200
-            assert retry_reveal.json()["already_revealed"] is True
-            assert len(retry_reveal.json()["session"]["bitacora"]) == 1
+            assert retry_same_key.status_code == 200
+            assert retry_same_key.json()["already_revealed"] is True
 
-            with SessionLocal() as db:
-                row = db.get(Session, UUID(session_id))
-                assert row is not None
-                row.status = "closed"
-                row.finished_at = datetime.now(timezone.utc)
-                db.commit()
+            retry_no_key = client.post(
+                f"/sessions/{session_id}/actions",
+                json={
+                    "action_type": "revelar_evidencia",
+                    "target_id": "ev_fiebre_alta",
+                },
+            )
+            assert retry_no_key.status_code == 200
+            assert retry_no_key.json()["already_revealed"] is True
 
-            closed_attempt = client.post(
+            second = client.post(
                 f"/sessions/{session_id}/actions",
                 json={
                     "action_type": "revelar_evidencia",
                     "target_id": "ev_dolor_retroocular",
                 },
             )
-            assert closed_attempt.status_code == 409
+            assert second.status_code == 200
+            assert second.json()["already_revealed"] is False
+            assert second.json()["action"]["sequence_order"] == 2
+            assert [
+                b["sequence_order"] for b in second.json()["session"]["bitacora"]
+            ] == [1, 2]
+
+            with SessionLocal() as db:
+                db_rows = list(
+                    db.scalars(
+                        select(SessionAction).where(
+                            SessionAction.session_id == UUID(session_id)
+                        )
+                    ).all()
+                )
+                assert len(db_rows) == 2
+
+                row = db.get(Session, UUID(session_id))
+                assert row is not None
+                row.status = "closed"
+                row.finished_at = datetime.now(timezone.utc)
+                db.commit()
+
+            assert (
+                client.post(
+                    f"/sessions/{session_id}/actions",
+                    json={
+                        "action_type": "revelar_evidencia",
+                        "target_id": "ev_mialgias_artralgias",
+                    },
+                ).status_code
+                == 409
+            )
     finally:
-        _cleanup_sessions(created_ids)
+        _cleanup(created_ids, extra_cases)
