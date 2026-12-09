@@ -1,0 +1,281 @@
+:- module(compatibilidad, [
+    evaluar_compatibilidad_detalle/10,
+    evaluar_evidencias_compatibles/5,
+    evaluar_antecedentes_compatibles/4,
+    evaluar_evolucion_temporal/5
+]).
+
+:- use_module(library(lists)).
+:- use_module('contrato').
+:- use_module('casos/caso_fiebre').
+
+:- multifile
+    candidata_registrada/2,
+    evidencia_cronologia_registrada/3,
+    regla_compatibilidad_registrada/6.
+
+/** <module> Motor comun de compatibilidad y criterios minimos (#10).
+
+Implementa `evaluar_compatibilidad_detalle/10` de forma generica, determinista
+y sin estado mutable por sesion, integrando tres dimensiones clinicas:
+  1. Evidencias reveladas (sintomas, signos y pruebas).
+  2. Antecedentes / factores de riesgo revelados.
+  3. Evolucion temporal (ventana clinica en dias respecto al caso).
+
+Reutilizable por cualquier caso registrado en `caso_fiebre` u otros casos
+futuros declarados mediante los predicados multifile `candidata_registrada/2`,
+`evidencia_cronologia_registrada/3` y `regla_compatibilidad_registrada/6`.
+*/
+
+% --- Puente declarativo para casos existentes (sin hardcodear en las reglas) ---
+
+% Caso 1: Fiebre y dolor de cuerpo (delegado a caso_fiebre.pl)
+candidata_registrada(caso_fiebre_01, CandidataId) :-
+    caso_fiebre:candidata_caso_f(caso_fiebre_01, CandidataId, _Complicaciones).
+
+evidencia_cronologia_registrada(caso_fiebre_01, EvId, DiaInicio) :-
+    caso_fiebre:evidencia_caso_f(caso_fiebre_01, EvId, _Tipo, _Res, _Val, _Uni, DiaInicio, _Alarma).
+
+regla_compatibilidad_registrada(caso_fiebre_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias) :-
+    caso_fiebre:criterio_compatibilidad_f(caso_fiebre_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias).
+
+% Caso base de contrato M1: caso_demo
+candidata_registrada(caso_demo, enf_demo_a).
+candidata_registrada(caso_demo, enf_demo_b).
+candidata_registrada(caso_demo, enf_demo_c).
+candidata_registrada(caso_demo, enf_demo_d).
+
+evidencia_cronologia_registrada(caso_demo, ev_fiebre, 1).
+evidencia_cronologia_registrada(caso_demo, ev_dolor_retroocular, 1).
+evidencia_cronologia_registrada(caso_demo, ev_prueba_descarte, 2).
+evidencia_cronologia_registrada(caso_demo, ev_sangrado_mucosas, 2).
+
+regla_compatibilidad_registrada(
+    caso_demo,
+    enf_demo_a,
+    r_demo_comp_a,
+    [ev(ev_fiebre, positivo), ev(ev_dolor_retroocular, positivo)],
+    [],
+    rango_dias(1, 7)
+).
+regla_compatibilidad_registrada(
+    caso_demo,
+    enf_demo_b,
+    r_demo_comp_b,
+    [ev(ev_fiebre, positivo), ev(ev_prueba_descarte, positivo)],
+    [],
+    rango_dias(1, 7)
+).
+
+%! evaluar_compatibilidad_detalle(+CasoId, +SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -Estado, -CriteriosCumplidos, -CriteriosFaltantes, -EvidenciasSoporte, -ReglasActivadas) is det.
+%
+%  Evalua compatibilidad por sintomas/signos/pruebas, antecedentes y evolucion
+%  temporal usando exclusivamente los datos revelados de `SesionId`.
+evaluar_compatibilidad_detalle(
+    CasoId,
+    SesionId,
+    CandidataId,
+    EvidenciasReveladas,
+    AntecedentesRevelados,
+    Estado,
+    CriteriosCumplidos,
+    CriteriosFaltantes,
+    EvidenciasSoporte,
+    ReglasActivadas
+) :-
+    atom(CasoId),
+    atom(SesionId),
+    atom(CandidataId),
+    is_list(EvidenciasReveladas),
+    is_list(AntecedentesRevelados),
+    candidata_registrada(CasoId, CandidataId),
+    !,
+    findall(
+        evaluacion(ReglaId, Cumplidos, Faltantes, Soporte),
+        evaluar_regla_unica(
+            CasoId,
+            CandidataId,
+            EvidenciasReveladas,
+            AntecedentesRevelados,
+            ReglaId,
+            Cumplidos,
+            Faltantes,
+            Soporte
+        ),
+        Evaluaciones
+    ),
+    consolidar_evaluaciones(
+        Evaluaciones,
+        Estado,
+        CriteriosCumplidos,
+        CriteriosFaltantes,
+        EvidenciasSoporte,
+        ReglasActivadas
+    ).
+evaluar_compatibilidad_detalle(
+    _CasoId,
+    _SesionId,
+    _CandidataId,
+    _EvidenciasReveladas,
+    _AntecedentesRevelados,
+    evidencia_insuficiente,
+    [],
+    [],
+    [],
+    []
+).
+
+% Evalua una regla declarativa combinando evidencias, antecedentes y evolucion.
+evaluar_regla_unica(
+    CasoId,
+    CandidataId,
+    EvidenciasReveladas,
+    AntecedentesRevelados,
+    ReglaId,
+    CriteriosCumplidos,
+    CriteriosFaltantes,
+    EvidenciasSoporte
+) :-
+    regla_compatibilidad_registrada(CasoId, CandidataId, ReglaId, EvReq, AntReq, RangoDias),
+    evaluar_evidencias_compatibles(EvReq, EvidenciasReveladas, EvCumplidos, EvFaltantes, EvSoporte),
+    evaluar_antecedentes_compatibles(AntReq, AntecedentesRevelados, AntCumplidos, AntFaltantes),
+    evaluar_evolucion_temporal(CasoId, EvReq, EvidenciasReveladas, RangoDias, TempFaltantes),
+    append(EvCumplidos, AntCumplidos, CumplidosBase),
+    agregar_evolucion_si_aplica(EvCumplidos, TempFaltantes, CumplidosBase, CriteriosCumplidos),
+    append(EvFaltantes, AntFaltantes, FaltantesBase),
+    append(FaltantesBase, TempFaltantes, CriteriosFaltantesBrutos),
+    deduplicar_ordenado(CriteriosFaltantesBrutos, CriteriosFaltantes),
+    append(EvSoporte, AntCumplidos, SoporteBruto),
+    deduplicar_ordenado(SoporteBruto, EvidenciasSoporte).
+
+agregar_evolucion_si_aplica([], _TempFaltantes, Base, Base) :- !.
+agregar_evolucion_si_aplica([_|_], [], Base, Resultado) :-
+    !,
+    append(Base, [evolucion_temporal], Resultado).
+agregar_evolucion_si_aplica([_|_], [_|_], Base, Base).
+
+% Consolida las evaluaciones de todas las reglas de una candidata:
+%   - Si al menos una regla tiene CriteriosFaltantes == [], la candidata es `compatible`.
+%   - Si ninguna se completa, devuelve `evidencia_insuficiente` con la regla mejor
+%     respaldada (mayor cantidad cumplida y menor cantidad faltante).
+consolidar_evaluaciones([], evidencia_insuficiente, [], [], [], []) :- !.
+consolidar_evaluaciones(Evaluaciones, compatible, CriteriosCumplidos, [], EvidenciasSoporte, ReglasActivadas) :-
+    findall(
+        evaluacion(ReglaId, Cumplidos, Soporte),
+        (
+            member(evaluacion(ReglaId, Cumplidos, Faltantes, Soporte), Evaluaciones),
+            \+ Faltantes = [_|_]
+        ),
+        Completas
+    ),
+    Completas \= [],
+    !,
+    extraer_reglas_completas(Completas, ReglasBrutas, CumplidosBrutos, SoporteBruto),
+    deduplicar_ordenado(ReglasBrutas, ReglasActivadas),
+    deduplicar_ordenado(CumplidosBrutos, CriteriosCumplidos),
+    deduplicar_ordenado(SoporteBruto, EvidenciasSoporte).
+consolidar_evaluaciones(Evaluaciones, evidencia_insuficiente, CriteriosCumplidos, CriteriosFaltantes, EvidenciasSoporte, []) :-
+    seleccionar_regla_mas_cercana(Evaluaciones, evaluacion(_ReglaId, Cumplidos, Faltantes, Soporte)),
+    deduplicar_ordenado(Cumplidos, CriteriosCumplidos),
+    deduplicar_ordenado(Faltantes, CriteriosFaltantes),
+    deduplicar_ordenado(Soporte, EvidenciasSoporte).
+
+extraer_reglas_completas([], [], [], []).
+extraer_reglas_completas(
+    [evaluacion(R, C, S)|Resto],
+    [R|Rs],
+    CumplidosTotal,
+    SoporteTotal
+) :-
+    extraer_reglas_completas(Resto, Rs, Cs, Ss),
+    append(C, Cs, CumplidosTotal),
+    append(S, Ss, SoporteTotal).
+
+% Seleccion en orden declarativo cuando no hay avance (NumC == 0), o la de
+% mayor respaldo revelado y menor faltantes cuando existe avance parcial.
+seleccionar_regla_mas_cercana([Primera|Resto], Mejor) :-
+    seleccionar_mejor_acc(Resto, Primera, Mejor).
+
+seleccionar_mejor_acc([], Actual, Actual) :- !.
+seleccionar_mejor_acc([Candidata|Resto], Actual, Mejor) :-
+    mejor_progreso(Candidata, Actual, Siguiente),
+    seleccionar_mejor_acc(Resto, Siguiente, Mejor).
+
+mejor_progreso(E1, E2, E1) :-
+    E1 = evaluacion(_R1, C1, F1, _S1),
+    E2 = evaluacion(_R2, C2, F2, _S2),
+    length(C1, NumC1),
+    length(C2, NumC2),
+    length(F1, NumF1),
+    length(F2, NumF2),
+    (   NumC1 > NumC2
+    ->  true
+    ;   NumC1 =:= NumC2,
+        NumC1 > 0,
+        NumF1 < NumF2
+    ),
+    !.
+mejor_progreso(_E1, E2, E2).
+
+%! evaluar_evidencias_compatibles(+EvRequeridas, +EvidenciasReveladas, -Cumplidos, -Faltantes, -Soporte) is det.
+%
+%  Verifica recursivamente cada requisito `ev(Id, ValorReq)` contra `EvidenciasReveladas`.
+%  Solo unificacion exacta con un valor revelado valido satisface el criterio;
+%  valores `inconcluso`, `desconocido`, `no_aplica` o ausentes pasan a `Faltantes`.
+evaluar_evidencias_compatibles([], _EvsRev, [], [], []) :- !.
+evaluar_evidencias_compatibles([ev(EvId, ValorReq)|Resto], EvsRev, [EvId|Cs], Fs, [EvId|Ss]) :-
+    member(ev(EvId, ValorReal), EvsRev),
+    ValorReal == ValorReq,
+    !,
+    evaluar_evidencias_compatibles(Resto, EvsRev, Cs, Fs, Ss).
+evaluar_evidencias_compatibles([ev(EvId, _ValorReq)|Resto], EvsRev, Cs, [EvId|Fs], Ss) :-
+    evaluar_evidencias_compatibles(Resto, EvsRev, Cs, Fs, Ss).
+
+%! evaluar_antecedentes_compatibles(+AntRequeridos, +AntecedentesRevelados, -Cumplidos, -Faltantes) is det.
+%
+%  Verifica recursivamente cada requisito `ant(Id, ValorReq)` contra `AntecedentesRevelados`.
+evaluar_antecedentes_compatibles([], _AntsRev, [], []) :- !.
+evaluar_antecedentes_compatibles([ant(AntId, ValorReq)|Resto], AntsRev, [AntId|Cs], Fs) :-
+    member(ant(AntId, ValorReal), AntsRev),
+    ValorReal == ValorReq,
+    !,
+    evaluar_antecedentes_compatibles(Resto, AntsRev, Cs, Fs).
+evaluar_antecedentes_compatibles([ant(AntId, _ValorReq)|Resto], AntsRev, Cs, [AntId|Fs]) :-
+    evaluar_antecedentes_compatibles(Resto, AntsRev, Cs, Fs).
+
+%! evaluar_evolucion_temporal(+CasoId, +EvRequeridas, +EvidenciasReveladas, +RangoDias, -FaltantesTemporales) is det.
+%
+%  Comprueba que las evidencias requeridas presentes en `EvidenciasReveladas`
+%  tengan una cronologia (`evidencia_cronologia_registrada/3`) compatible con
+%  la ventana `rango_dias(MinDia, MaxDia)` de la candidata en `CasoId`.
+evaluar_evolucion_temporal(CasoId, EvRequeridas, EvidenciasReveladas, rango_dias(MinDia, MaxDia), Faltantes) :-
+    verificar_ventana_rec(EvRequeridas, CasoId, EvidenciasReveladas, rango_dias(MinDia, MaxDia), Faltantes),
+    !.
+
+verificar_ventana_rec([], _CasoId, _EvsRev, _Rango, []) :- !.
+verificar_ventana_rec([ev(EvId, ValorReq)|Resto], CasoId, EvsRev, rango_dias(MinDia, MaxDia), Faltantes) :-
+    member(ev(EvId, ValorReal), EvsRev),
+    ValorReal == ValorReq,
+    !,
+    (   evidencia_cronologia_registrada(CasoId, EvId, DiaInicio),
+        DiaInicio >= MinDia,
+        DiaInicio =< MaxDia
+    ->  verificar_ventana_rec(Resto, CasoId, EvsRev, rango_dias(MinDia, MaxDia), Faltantes)
+    ;   Faltantes = [evolucion_temporal|RestoFaltantes],
+        verificar_ventana_rec(Resto, CasoId, EvsRev, rango_dias(MinDia, MaxDia), RestoFaltantes)
+    ).
+verificar_ventana_rec([_NoPresente|Resto], CasoId, EvsRev, Rango, Faltantes) :-
+    verificar_ventana_rec(Resto, CasoId, EvsRev, Rango, Faltantes).
+
+% Deduplicacion preservando el orden de aparicion mediante negacion explicita (\+).
+deduplicar_ordenado(Lista, SinDuplicados) :-
+    deduplicar_acc(Lista, [], SinDuplicados).
+
+deduplicar_acc([], _Vistos, []) :- !.
+deduplicar_acc([X|Xs], Vistos, Ys) :-
+    memberchk(X, Vistos),
+    !,
+    deduplicar_acc(Xs, Vistos, Ys).
+deduplicar_acc([X|Xs], Vistos, [X|Ys]) :-
+    \+ memberchk(X, Vistos),
+    deduplicar_acc(Xs, [X|Vistos], Ys).
