@@ -1,58 +1,93 @@
 "use client";
 
 import { useState } from "react";
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  ClipboardList,
+  Clock,
+  Cpu,
+  FileText,
+  Inbox,
+  Lock,
+  Microscope,
+  Play,
+  RotateCcw,
+  Shield,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import type {
   BackendResult,
   CaseListItem,
   CaseListResponse,
   CaseStatus,
   DifficultyFilter,
-  HealthResponse,
 } from "@/lib/backend";
 
 interface CaseSelectorClientProps {
   initialCases: BackendResult<CaseListResponse>;
-  initialHealth: BackendResult<HealthResponse>;
 }
 
-const STATUS_META: Record<CaseStatus, { label: string; badgeClass: string }> = {
+const STATUS_META: Record<
+  CaseStatus,
+  { label: string; dotClass: string; badgeClass: string }
+> = {
   sin_iniciar: {
     label: "Sin iniciar",
-    badgeClass: "border-slate-200 bg-slate-100 text-slate-700",
+    dotClass: "bg-slate-400",
+    badgeClass: "border-[#E2E8EC] bg-[#F3F6F7] text-[#3B525E]",
   },
   en_progreso: {
     label: "En progreso",
-    badgeClass: "border-amber-200 bg-amber-50 text-amber-800",
+    dotClass: "bg-[#104B5A]",
+    badgeClass: "border-[#104B5A]/20 bg-[#EDF5F7] text-[#104B5A]",
   },
   resuelto: {
     label: "Resuelto",
+    dotClass: "bg-emerald-600",
     badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-800",
   },
 };
 
+const DIFFICULTY_FILTERS: Array<{ value: string; label: string }> = [
+  { value: "", label: "Todas" },
+  { value: "facil", label: "Fácil" },
+  { value: "normal", label: "Normal" },
+  { value: "dificil", label: "Difícil" },
+];
+
+const STATUS_FILTERS: Array<{ value: string; label: string }> = [
+  { value: "", label: "Todos" },
+  { value: "sin_iniciar", label: "Sin iniciar" },
+  { value: "en_progreso", label: "En progreso" },
+  { value: "resuelto", label: "Resuelto" },
+];
+
 const DIFFICULTY_OPTIONS: Array<{
   value: DifficultyFilter;
   label: string;
-  hintsLimit: number;
+  hintsTag: string;
   summary: string;
 }> = [
   {
     value: "facil",
     label: "Fácil",
-    hintsLimit: 5,
-    summary: "Hasta 5 pistas disponibles",
+    hintsTag: "5 pistas",
+    summary: "Hasta 5 pistas progresivas disponibles",
   },
   {
     value: "normal",
     label: "Normal",
-    hintsLimit: 3,
-    summary: "Hasta 3 pistas disponibles",
+    hintsTag: "3 pistas",
+    summary: "Hasta 3 pistas progresivas disponibles",
   },
   {
     value: "dificil",
     label: "Difícil",
-    hintsLimit: 1,
-    summary: "1 pista disponible",
+    hintsTag: "1 pista",
+    summary: "1 pista disponible · mayor exigencia diagnóstica",
   },
 ];
 
@@ -62,23 +97,33 @@ function mapSuggestedDifficulty(raw: string): DifficultyFilter {
   return "facil";
 }
 
-function formatDifficultyLabel(raw: string): string {
-  if (raw === "basico" || raw === "facil") return "Fácil / Básico";
-  if (raw === "intermedio" || raw === "normal") return "Normal / Intermedio";
-  if (raw === "dificil") return "Difícil";
-  return raw;
+function formatDifficultyBadge(raw: string): {
+  label: string;
+  className: string;
+} {
+  if (raw === "dificil") {
+    return {
+      label: "Difícil",
+      className: "border-[#BE123C]/25 bg-[#FFF1F2] text-[#BE123C]",
+    };
+  }
+  if (raw === "intermedio" || raw === "normal") {
+    return {
+      label: "Normal / Intermedio",
+      className: "border-[#E2E8EC] bg-[#F3F6F7] text-[#2A424D]",
+    };
+  }
+  return {
+    label: "Fácil / Básico",
+    className: "border-[#E2E8EC] bg-[#F3F6F7] text-[#2A424D]",
+  };
 }
 
-export function CaseSelectorClient({
-  initialCases,
-  initialHealth,
-}: CaseSelectorClientProps) {
+export function CaseSelectorClient({ initialCases }: CaseSelectorClientProps) {
   const [casesState, setCasesState] = useState(initialCases);
-  const [healthState, setHealthState] = useState(initialHealth);
   const [dificultad, setDificultad] = useState<string>("");
   const [estado, setEstado] = useState<string>("");
   const [loadingCases, setLoadingCases] = useState(false);
-  const [loadingHealth, setLoadingHealth] = useState(false);
 
   const [modalCase, setModalCase] = useState<CaseListItem | null>(null);
   const [selectedDifficulty, setSelectedDifficulty] =
@@ -105,7 +150,7 @@ export function CaseSelectorClient({
           error:
             payload?.error ||
             payload?.detail ||
-            `Error al cargar casos (HTTP ${response.status}).`,
+            `Error al cargar expedientes (HTTP ${response.status}).`,
         });
         return;
       }
@@ -128,23 +173,10 @@ export function CaseSelectorClient({
     }
   }
 
-  async function refreshHealth() {
-    setLoadingHealth(true);
-    try {
-      const response = await fetch("/api/demo-prolog", { cache: "no-store" });
-      const data = await response.json();
-      setHealthState(data.health);
-    } catch (error) {
-      setHealthState({
-        ok: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : "Error al verificar estado técnico.",
-      });
-    } finally {
-      setLoadingHealth(false);
-    }
+  function handleClearFilters() {
+    setDificultad("");
+    setEstado("");
+    void fetchFilteredCases("", "");
   }
 
   function handleOpenStartModal(caseItem: CaseListItem) {
@@ -159,79 +191,221 @@ export function CaseSelectorClient({
       (item) => item.value === selectedDifficulty
     );
     setActionNotice(
-      `Sesión configurada para "${modalCase.titulo}" (${modalCase.id}) en dificultad ${option?.label ?? selectedDifficulty} (${option?.summary ?? ""}). La creación de sesión e investigación progresiva se habilitará en el siguiente hito (#13).`
+      `Configuración lista para "${modalCase.titulo}" (${modalCase.id}) en dificultad ${option?.label ?? selectedDifficulty} (${option?.summary ?? ""}). La sala de consulta interactiva se habilitará al activar el módulo de consulta progresiva.`
     );
     setModalCase(null);
   }
 
   const items = casesState.data?.items ?? [];
+  const totalCount = casesState.data?.total ?? items.length;
+  const sinIniciarCount = items.filter(
+    (item) => item.estado === "sin_iniciar"
+  ).length;
+  const enProgresoCount = items.filter(
+    (item) => item.estado === "en_progreso"
+  ).length;
+  const resueltosCount = items.filter(
+    (item) => item.estado === "resuelto"
+  ).length;
+  const hasActiveFilters = Boolean(dificultad || estado);
 
   return (
     <div className="space-y-6">
-      <section className="rounded-lg border border-slate-200 bg-white p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="max-w-2xl">
-            <h1 className="text-xl font-semibold text-slate-900">
-              Selector de Casos Clínicos
-            </h1>
-            <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-              Investiga casos clínicos ficticios revelando síntomas, signos,
-              pruebas y declaraciones paso a paso, con evaluación lógica
-              exclusiva en SWI-Prolog.
-            </p>
+      <section className="bg-clinical-grid rounded-2xl border border-[#193845] p-6 text-white sm:p-7">
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-center">
+          <div className="space-y-4 lg:col-span-8">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-xs font-medium text-slate-200">
+              <Microscope className="h-3.5 w-3.5 text-teal-300" strokeWidth={1.75} />
+              <span>Selector de Casos Clínicos</span>
+            </span>
+
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[28px]">
+                Investiga expedientes clínicos paso a paso
+              </h1>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">
+                Selecciona un caso clínico simulado, descubre hallazgos de forma
+                progresiva y valida cada hipótesis diagnóstica y terapéutica en
+                el motor lógico SWI-Prolog.
+              </p>
+            </div>
+
+            <div className="grid gap-3 pt-1 sm:grid-cols-3">
+              <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-teal-200">
+                  <ClipboardList className="h-4 w-4" strokeWidth={1.75} />
+                  <span className="font-mono tabular-nums">01 · Elige</span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                  Elige un expediente revisando solo el motivo inicial.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-teal-200">
+                  <Microscope className="h-4 w-4" strokeWidth={1.75} />
+                  <span className="font-mono tabular-nums">02 · Revela</span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                  Descubre síntomas, signos, pruebas y declaraciones a demanda.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3.5">
+                <div className="flex items-center gap-2 text-xs font-semibold text-teal-200">
+                  <Cpu className="h-4 w-4" strokeWidth={1.75} />
+                  <span className="font-mono tabular-nums">03 · Evalúa</span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
+                  Contrasta compatibilidad, descartes y reglas en SWI-Prolog.
+                </p>
+              </div>
+            </div>
           </div>
+
+          <aside className="rounded-2xl border border-white/15 bg-white/[0.06] p-5 lg:col-span-4">
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+                Resumen del catálogo
+              </p>
+              <span className="font-mono text-xs tabular-nums text-teal-300">
+                {casesState.ok ? `${totalCount} activo(s)` : "Sin conexión"}
+              </span>
+            </div>
+
+            <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] px-2 py-3">
+                <p className="font-mono text-xl font-semibold tabular-nums text-white">
+                  {casesState.ok ? sinIniciarCount : "-"}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-300">
+                  Sin iniciar
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] px-2 py-3">
+                <p className="font-mono text-xl font-semibold tabular-nums text-white">
+                  {casesState.ok ? enProgresoCount : "-"}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-300">
+                  En progreso
+                </p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] px-2 py-3">
+                <p className="font-mono text-xl font-semibold tabular-nums text-white">
+                  {casesState.ok ? resueltosCount : "-"}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-300">Resueltos</p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-slate-300">
+              <Shield className="h-4 w-4 shrink-0 text-teal-300" strokeWidth={1.75} />
+              <span>Catálogo aislado: cero evidencias ocultas expuestas.</span>
+            </div>
+          </aside>
         </div>
+      </section>
 
-        <div className="mt-5 flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-4">
-          <div className="flex flex-wrap items-end gap-3">
-            <label className="block text-xs font-medium text-slate-700">
-              Dificultad
-              <select
+      <section
+        aria-label="Filtros de expedientes"
+        className="rounded-2xl border border-[#E2E8EC] bg-white p-4 sm:p-5"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-5">
+            <div className="space-y-1.5">
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#556C77]">
+                <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Dificultad</span>
+              </p>
+              <div
+                role="group"
                 aria-label="Filtrar por dificultad"
-                value={dificultad}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setDificultad(value);
-                  void fetchFilteredCases(value, estado);
-                }}
-                className="mt-1 block rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800 focus:border-slate-500 focus:outline-none"
+                className="flex flex-wrap gap-1.5"
               >
-                <option value="">Todas</option>
-                <option value="facil">Fácil / Básico</option>
-                <option value="normal">Normal / Intermedio</option>
-                <option value="dificil">Difícil</option>
-              </select>
-            </label>
+                {DIFFICULTY_FILTERS.map((opt) => {
+                  const active = dificultad === opt.value;
+                  return (
+                    <button
+                      key={opt.value || "all-diff"}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setDificultad(opt.value);
+                        void fetchFilteredCases(opt.value, estado);
+                      }}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "border-[#0E2630] bg-[#0E2630] text-white"
+                          : "border-[#E2E8EC] bg-[#F3F6F7] text-[#3B525E] hover:bg-[#E7EEF1] hover:text-[#0E2630]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-            <label className="block text-xs font-medium text-slate-700">
-              Estado
-              <select
+            <div className="hidden h-10 w-px bg-[#E2E8EC] md:block" />
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#556C77]">
+                Estado de sesión
+              </p>
+              <div
+                role="group"
                 aria-label="Filtrar por estado"
-                value={estado}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setEstado(value);
-                  void fetchFilteredCases(dificultad, value);
-                }}
-                className="mt-1 block rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800 focus:border-slate-500 focus:outline-none"
+                className="flex flex-wrap gap-1.5"
               >
-                <option value="">Todos</option>
-                <option value="sin_iniciar">Sin iniciar</option>
-                <option value="en_progreso">En progreso</option>
-                <option value="resuelto">Resuelto</option>
-              </select>
-            </label>
+                {STATUS_FILTERS.map((opt) => {
+                  const active = estado === opt.value;
+                  return (
+                    <button
+                      key={opt.value || "all-status"}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => {
+                        setEstado(opt.value);
+                        void fetchFilteredCases(dificultad, opt.value);
+                      }}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                        active
+                          ? "border-[#0E2630] bg-[#0E2630] text-white"
+                          : "border-[#E2E8EC] bg-[#F3F6F7] text-[#3B525E] hover:bg-[#E7EEF1] hover:text-[#0E2630]"
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           <div
-            className="flex items-center gap-2 text-xs text-slate-500"
+            className="flex items-center gap-3 text-xs text-[#556C77]"
             data-slot="quick-actions"
           >
-            <span>
+            <span className="font-mono tabular-nums">
               {loadingCases
-                ? "Actualizando casos..."
-                : `${casesState.data?.total ?? 0} caso(s) disponibles`}
+                ? "Actualizando catálogo..."
+                : `${totalCount} ${
+                    totalCount === 1
+                      ? "expediente disponible"
+                      : "expedientes disponibles"
+                  }`}
             </span>
+
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-3 py-1.5 text-xs font-medium text-[#0E2630] hover:bg-[#F3F6F7]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Limpiar filtros</span>
+              </button>
+            )}
           </div>
         </div>
       </section>
@@ -239,274 +413,370 @@ export function CaseSelectorClient({
       {actionNotice && (
         <div
           role="status"
-          className="flex items-start justify-between gap-4 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900"
+          className="flex items-start justify-between gap-4 rounded-2xl border border-[#104B5A]/25 bg-[#EDF5F7] px-5 py-4 text-sm text-[#0E2630]"
         >
-          <p>{actionNotice}</p>
+          <div className="flex items-start gap-3">
+            <CheckCircle2
+              className="mt-0.5 h-5 w-5 shrink-0 text-[#104B5A]"
+              strokeWidth={1.75}
+            />
+            <p className="leading-relaxed">{actionNotice}</p>
+          </div>
           <button
             type="button"
             onClick={() => setActionNotice(null)}
-            className="text-xs font-medium text-sky-800 underline"
+            aria-label="Cerrar notificación"
+            className="rounded-lg p-1 text-[#3B525E] hover:bg-white/70 hover:text-[#0E2630]"
           >
-            Ocultar
+            <X className="h-4 w-4" strokeWidth={1.75} />
           </button>
         </div>
       )}
 
       {!casesState.ok ? (
-        <section className="rounded-lg border border-rose-200 bg-rose-50 p-6">
-          <h2 className="text-sm font-semibold text-rose-900">
-            No se pudo cargar el catálogo de casos
-          </h2>
-          <p className="mt-1 text-sm text-rose-800">
-            {casesState.error ?? "Error de comunicación con la API FastAPI."}
-          </p>
-          <button
-            type="button"
-            onClick={() => void fetchFilteredCases(dificultad, estado)}
-            disabled={loadingCases}
-            className="mt-4 rounded-md border border-rose-300 bg-white px-3.5 py-1.5 text-sm font-medium text-rose-900 hover:bg-rose-100 disabled:opacity-50"
-          >
-            {loadingCases ? "Reintentando..." : "Reintentar"}
-          </button>
-        </section>
-      ) : items.length === 0 ? (
-        <section className="rounded-lg border border-slate-200 bg-white p-8 text-center">
-          <p className="text-sm font-medium text-slate-800">
-            No hay casos clínicos activos que coincidan con los filtros
-            seleccionados.
-          </p>
-          {(dificultad || estado) && (
+        <section className="rounded-2xl border border-[#BE123C]/30 bg-white p-6">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF1F2] text-[#BE123C]">
+                <AlertCircle className="h-5 w-5" strokeWidth={1.75} />
+              </span>
+              <div>
+                <h2 className="text-base font-semibold text-[#0E2630]">
+                  No se pudo cargar el catálogo de expedientes
+                </h2>
+                <p className="mt-1 text-sm text-[#556C77]">
+                  {casesState.error ?? "Error de comunicación con la API FastAPI."}
+                </p>
+              </div>
+            </div>
             <button
               type="button"
-              onClick={() => {
-                setDificultad("");
-                setEstado("");
-                void fetchFilteredCases("", "");
-              }}
-              className="mt-3 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100"
+              onClick={() => void fetchFilteredCases(dificultad, estado)}
+              disabled={loadingCases}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#BE123C] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#9F1239] disabled:opacity-50"
             >
-              Limpiar filtros
+              <RotateCcw
+                className={`h-3.5 w-3.5 ${loadingCases ? "animate-spin" : ""}`}
+                strokeWidth={1.75}
+              />
+              <span>{loadingCases ? "Reintentando..." : "Reintentar"}</span>
+            </button>
+          </div>
+        </section>
+      ) : items.length === 0 ? (
+        <section className="rounded-2xl border border-[#E2E8EC] bg-white p-10 text-center">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F3F6F7] text-[#556C77]">
+            <Inbox className="h-6 w-6" strokeWidth={1.75} />
+          </span>
+          <h2 className="mt-4 text-base font-semibold text-[#0E2630]">
+            Sin coincidencias en el catálogo
+          </h2>
+          <p className="mx-auto mt-1 max-w-md text-sm text-[#556C77]">
+            No hay casos clínicos activos que coincidan con la combinación de
+            filtros seleccionada.
+          </p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] px-4 py-2 text-xs font-semibold text-[#0E2630] hover:bg-[#E7EEF1]"
+            >
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Limpiar filtros</span>
             </button>
           )}
         </section>
       ) : (
         <section
           aria-label="Listado de casos disponibles"
-          className="grid gap-4 md:grid-cols-2"
+          className={
+            items.length === 1
+              ? "grid gap-5 lg:grid-cols-12"
+              : "grid gap-5 md:grid-cols-2"
+          }
         >
           {items.map((caseItem) => {
             const meta = STATUS_META[caseItem.estado];
+            const diffBadge = formatDifficultyBadge(caseItem.dificultad_sugerida);
+
             return (
               <article
                 key={caseItem.id}
-                className="flex flex-col justify-between rounded-lg border border-slate-200 bg-white p-5"
+                className={`flex flex-col justify-between rounded-2xl border border-[#E2E8EC] bg-white p-6 ${
+                  items.length === 1 ? "lg:col-span-8" : ""
+                }`}
               >
                 <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <h2 className="text-base font-semibold text-slate-900">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-lg border border-[#E2E8EC] bg-[#F3F6F7] px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-[#3B525E]">
+                          {caseItem.id}
+                        </span>
+                        <span
+                          className={`rounded-lg border px-2.5 py-0.5 text-xs font-medium ${diffBadge.className}`}
+                        >
+                          {diffBadge.label}
+                        </span>
+                      </div>
+                      <h2 className="text-lg font-semibold text-[#0E2630]">
                         {caseItem.titulo}
                       </h2>
-                      <p className="mt-0.5 font-mono text-xs text-slate-500">
-                        {caseItem.id}
-                      </p>
                     </div>
+
                     <span
-                      className={`shrink-0 rounded border px-2 py-0.5 text-xs font-medium ${meta.badgeClass}`}
+                      className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${meta.badgeClass}`}
                     >
-                      {meta.label}
+                      <span
+                        className={`h-2 w-2 rounded-full ${meta.dotClass}`}
+                        aria-hidden="true"
+                      />
+                      <span>{meta.label}</span>
                     </span>
                   </div>
 
-                  <p className="mt-3 text-xs text-slate-500">
-                    Dificultad sugerida:{" "}
-                    <span className="font-medium text-slate-700">
-                      {formatDifficultyLabel(caseItem.dificultad_sugerida)}
-                    </span>
-                  </p>
-
-                  <p className="mt-2 text-sm leading-relaxed text-slate-700">
-                    {caseItem.motivo_consulta}
-                  </p>
+                  <div className="mt-4 rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-4">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-[#556C77]">
+                      Motivo de consulta inicial
+                    </p>
+                    <p className="mt-1.5 text-sm leading-relaxed text-[#0E2630]">
+                      {caseItem.motivo_consulta}
+                    </p>
+                  </div>
                 </div>
 
-                <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4">
-                  {caseItem.estado === "sin_iniciar" && (
-                    <button
-                      type="button"
-                      onClick={() => handleOpenStartModal(caseItem)}
-                      className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
-                    >
-                      Configurar e Iniciar
-                    </button>
-                  )}
+                <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#EDF2F4] pt-4">
+                  <span className="text-xs text-[#556C77]">
+                    Sesión aislada · Evidencias reveladas bajo demanda
+                  </span>
 
-                  {caseItem.estado === "en_progreso" && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setActionNotice(
-                          `Sesión activa detectada (${caseItem.active_session_id}). La vista de consulta progresiva (/consulta/[sessionId]) se conecta en #13.`
-                        )
-                      }
-                      className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
-                    >
-                      Reanudar Sesión
-                    </button>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    {caseItem.estado === "sin_iniciar" && (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenStartModal(caseItem)}
+                        className="inline-flex items-center gap-2.5 rounded-xl bg-[#104B5A] py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945]"
+                      >
+                        <span>Configurar e Iniciar</span>
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15">
+                          <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+                        </span>
+                      </button>
+                    )}
 
-                  {caseItem.estado === "resuelto" && (
-                    <>
+                    {caseItem.estado === "en_progreso" && (
                       <button
                         type="button"
                         onClick={() =>
                           setActionNotice(
-                            `Último informe cerrado (${caseItem.last_closed_session_id}). El visor de informes se habilitará en M3 (#29).`
+                            `Sesión activa detectada (${caseItem.active_session_id}). La apertura directa de la sala de consulta progresiva se habilitará al activar el módulo de consulta.`
                           )
                         }
-                        className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                        className="inline-flex items-center gap-2.5 rounded-xl bg-[#104B5A] py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945]"
                       >
-                        Ver Informe
+                        <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
+                        <span>Reanudar Sesión</span>
+                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15">
+                          <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+                        </span>
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => handleOpenStartModal(caseItem)}
-                        className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
-                      >
-                        Nuevo
-                      </button>
-                    </>
-                  )}
+                    )}
+
+                    {caseItem.estado === "resuelto" && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActionNotice(
+                              `Último informe cerrado (${caseItem.last_closed_session_id}). El visor detallado de informes clínicos se habilitará al activar el módulo de resultados.`
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-3.5 py-2 text-xs font-semibold text-[#0E2630] hover:bg-[#F3F6F7]"
+                        >
+                          <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
+                          <span>Ver Informe</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenStartModal(caseItem)}
+                          className="inline-flex items-center gap-2.5 rounded-xl bg-[#104B5A] py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945]"
+                        >
+                          <span>Nuevo</span>
+                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15">
+                            <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
+                          </span>
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
               </article>
             );
           })}
+
+          {items.length === 1 && (
+            <aside className="flex flex-col justify-between rounded-2xl border border-[#E2E8EC] bg-white p-6 lg:col-span-4">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#556C77]">
+                  Protocolo de investigación
+                </p>
+                <h3 className="mt-1.5 text-base font-semibold text-[#0E2630]">
+                  Qué ocurre al iniciar la sesión
+                </h3>
+                <ul className="mt-4 space-y-3 text-xs leading-relaxed text-[#3B525E]">
+                  <li className="flex items-start gap-2.5">
+                    <Clock
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#104B5A]"
+                      strokeWidth={1.75}
+                    />
+                    <span>
+                      El temporizador inicia al abrir el expediente y se
+                      congela al emitir el diagnóstico final.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Lock
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#104B5A]"
+                      strokeWidth={1.75}
+                    />
+                    <span>
+                      Las evidencias ocultas permanecen protegidas en el servidor
+                      hasta que solicites revelarlas.
+                    </span>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <Cpu
+                      className="mt-0.5 h-4 w-4 shrink-0 text-[#104B5A]"
+                      strokeWidth={1.75}
+                    />
+                    <span>
+                      Todas las hipótesis y tratamientos se evalúan de forma
+                      determinista en SWI-Prolog.
+                    </span>
+                  </li>
+                </ul>
+              </div>
+
+              <div className="mt-5 rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-3.5 text-xs text-[#3B525E]">
+                Ajusta la dificultad y el límite de pistas antes de confirmar la
+                apertura del caso.
+              </div>
+            </aside>
+          )}
         </section>
       )}
-
-      <details className="rounded-lg border border-slate-200 bg-white p-4 text-xs text-slate-600">
-        <summary className="cursor-pointer font-medium text-slate-800">
-          Diagnóstico técnico del entorno (API / PostgreSQL / SWI-Prolog)
-        </summary>
-        <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
-          {healthState.ok && healthState.data ? (
-            <div className="grid gap-3 sm:grid-cols-4">
-              <div className="rounded border border-slate-200 bg-slate-50 p-2.5">
-                <p className="text-[11px] uppercase text-slate-500">API</p>
-                <p className="mt-0.5 font-mono font-semibold text-slate-900">
-                  {healthState.data.status}
-                </p>
-              </div>
-              <div className="rounded border border-slate-200 bg-slate-50 p-2.5">
-                <p className="text-[11px] uppercase text-slate-500">
-                  PostgreSQL
-                </p>
-                <p className="mt-0.5 font-mono font-semibold text-slate-900">
-                  {healthState.data.database}
-                </p>
-              </div>
-              <div className="rounded border border-slate-200 bg-slate-50 p-2.5">
-                <p className="text-[11px] uppercase text-slate-500">Alembic</p>
-                <p className="mt-0.5 font-mono font-semibold text-slate-900">
-                  {healthState.data.alembic_revision ?? "sin_tabla"}
-                </p>
-              </div>
-              <div className="rounded border border-slate-200 bg-slate-50 p-2.5">
-                <p className="text-[11px] uppercase text-slate-500">
-                  SWI-Prolog
-                </p>
-                <p className="mt-0.5 font-mono font-semibold text-slate-900">
-                  {healthState.data.prolog}
-                </p>
-              </div>
-            </div>
-          ) : (
-            <p className="text-rose-700">
-              Backend no disponible:{" "}
-              {healthState.error ?? "sin conexión con FastAPI"}
-            </p>
-          )}
-          <button
-            type="button"
-            onClick={() => void refreshHealth()}
-            disabled={loadingHealth}
-            className="rounded border border-slate-300 bg-white px-3 py-1 font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-          >
-            {loadingHealth ? "Verificando..." : "Actualizar estado técnico"}
-          </button>
-        </div>
-      </details>
 
       {modalCase && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-session-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E2630]/55 p-4 backdrop-blur-[2px]"
         >
-          <div className="w-full max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-lg">
-            <h2
-              id="modal-session-title"
-              className="text-base font-semibold text-slate-900"
-            >
-              Configurar e Iniciar Sesión
-            </h2>
-            <p className="mt-1 text-sm text-slate-600">
-              {modalCase.titulo}{" "}
-              <span className="font-mono text-xs text-slate-500">
-                ({modalCase.id})
-              </span>
-            </p>
-
-            <fieldset className="mt-4 space-y-2">
-              <legend className="text-xs font-medium text-slate-700">
-                Nivel de dificultad
-              </legend>
-              {DIFFICULTY_OPTIONS.map((opt) => (
-                <label
-                  key={opt.value}
-                  className={`flex cursor-pointer items-center justify-between rounded-md border px-3 py-2 text-sm ${
-                    selectedDifficulty === opt.value
-                      ? "border-slate-900 bg-slate-50"
-                      : "border-slate-200 bg-white"
-                  }`}
+          <div className="w-full max-w-lg rounded-2xl border border-[#E2E8EC] bg-white p-6 shadow-xl">
+            <div className="flex items-start justify-between gap-4 border-b border-[#EDF2F4] pb-4">
+              <div>
+                <h2
+                  id="modal-session-title"
+                  className="text-base font-semibold text-[#0E2630]"
                 >
-                  <span className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name="difficulty"
-                      value={opt.value}
-                      checked={selectedDifficulty === opt.value}
-                      onChange={() => setSelectedDifficulty(opt.value)}
-                    />
-                    <span className="font-medium text-slate-900">
-                      {opt.label}
-                    </span>
+                  Configurar e Iniciar Sesión
+                </h2>
+                <p className="mt-1 text-sm text-[#3B525E]">
+                  {modalCase.titulo}{" "}
+                  <span className="rounded-md bg-[#F3F6F7] px-2 py-0.5 font-mono text-xs tabular-nums text-[#556C77]">
+                    {modalCase.id}
                   </span>
-                  <span className="text-xs text-slate-500">{opt.summary}</span>
-                </label>
-              ))}
-            </fieldset>
-
-            <p className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              El temporizador inicia al crear la sesión, sobrevive recargas de
-              página y se congela al emitir el diagnóstico final.
-            </p>
-
-            <div className="mt-5 flex justify-end gap-2">
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={() => setModalCase(null)}
-                className="rounded-md border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                aria-label="Cerrar modal"
+                className="rounded-lg p-1.5 text-[#556C77] hover:bg-[#F3F6F7] hover:text-[#0E2630]"
+              >
+                <X className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <fieldset className="mt-4 space-y-2.5">
+              <legend className="text-xs font-semibold uppercase tracking-wider text-[#556C77]">
+                Nivel de dificultad y pistas
+              </legend>
+              {DIFFICULTY_OPTIONS.map((opt) => {
+                const selected = selectedDifficulty === opt.value;
+                return (
+                  <label
+                    key={opt.value}
+                    className={`flex cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-3 text-sm transition-colors ${
+                      selected
+                        ? "border-[#104B5A] bg-[#EDF5F7]"
+                        : "border-[#E2E8EC] bg-white hover:bg-[#F3F6F7]"
+                    }`}
+                  >
+                    <span className="flex items-center gap-3">
+                      <input
+                        type="radio"
+                        name="difficulty"
+                        value={opt.value}
+                        checked={selected}
+                        onChange={() => setSelectedDifficulty(opt.value)}
+                        className="accent-[#104B5A]"
+                      />
+                      <span>
+                        <span className="block font-semibold text-[#0E2630]">
+                          {opt.label}{" "}
+                          <span
+                            className={`ml-1 rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                              opt.value === "dificil"
+                                ? "bg-[#FFF1F2] text-[#BE123C]"
+                                : "bg-white text-[#3B525E]"
+                            }`}
+                          >
+                            {opt.hintsTag}
+                          </span>
+                        </span>
+                        <span className="mt-0.5 block text-xs text-[#556C77]">
+                          {opt.summary}
+                        </span>
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+
+            <div className="mt-4 space-y-2 rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-3.5 text-xs text-[#3B525E]">
+              <p className="flex items-center gap-2 font-medium text-[#0E2630]">
+                <Clock className="h-3.5 w-3.5 text-[#104B5A]" strokeWidth={1.75} />
+                <span>
+                  El temporizador inicia al crear la sesión, sobrevive recargas
+                  de página y se congela al cerrar el caso.
+                </span>
+              </p>
+              <p className="flex items-center gap-2 text-[#556C77]">
+                <Lock className="h-3.5 w-3.5 text-[#104B5A]" strokeWidth={1.75} />
+                <span>
+                  Cada sesión mantiene su propia bitácora e historial aislado.
+                </span>
+              </p>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2.5 border-t border-[#EDF2F4] pt-4">
+              <button
+                type="button"
+                onClick={() => setModalCase(null)}
+                className="rounded-xl border border-[#E2E8EC] bg-white px-4 py-2 text-xs font-semibold text-[#3B525E] hover:bg-[#F3F6F7]"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 onClick={handleConfirmStart}
-                className="rounded-md bg-slate-900 px-3.5 py-2 text-xs font-medium text-white hover:bg-slate-800"
+                className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B3945]"
               >
-                Iniciar Sesión
+                <span>Iniciar Sesión</span>
+                <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
               </button>
             </div>
           </div>

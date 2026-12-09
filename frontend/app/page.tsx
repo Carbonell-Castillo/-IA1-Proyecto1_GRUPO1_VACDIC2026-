@@ -15,11 +15,8 @@ export default async function HomePage() {
       ?.active_session_id ?? null;
 
   return (
-    <AppShell activeSessionId={activeSessionId}>
-      <CaseSelectorClient
-        initialCases={casesResult}
-        initialHealth={healthResult}
-      />
+    <AppShell activeSessionId={activeSessionId} initialHealth={healthResult}>
+      <CaseSelectorClient initialCases={casesResult} />
     </AppShell>
   );
 }
