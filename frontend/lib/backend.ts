@@ -1,8 +1,27 @@
+export type CaseStatus = "sin_iniciar" | "en_progreso" | "resuelto";
+export type DifficultyFilter = "facil" | "normal" | "dificil";
+
 export interface HealthResponse {
   status: string;
   database: string;
   prolog: string;
   alembic_revision: string | null;
+}
+
+export interface CaseListItem {
+  id: string;
+  titulo: string;
+  motivo_consulta: string;
+  dificultad_sugerida: string;
+  activo: boolean;
+  estado: CaseStatus;
+  active_session_id: string | null;
+  last_closed_session_id: string | null;
+}
+
+export interface CaseListResponse {
+  items: CaseListItem[];
+  total: number;
 }
 
 export interface EvidenciaItem {
@@ -28,6 +47,7 @@ export interface EvaluarResponse {
 
 export interface BackendResult<T> {
   ok: boolean;
+  status?: number;
   data?: T;
   error?: string;
 }
@@ -47,18 +67,60 @@ export async function fetchBackendHealth(): Promise<
     if (!response.ok) {
       return {
         ok: false,
+        status: response.status,
         error: `FastAPI /health respondió HTTP ${response.status}`,
       };
     }
     const data = (await response.json()) as HealthResponse;
-    return { ok: true, data };
+    return { ok: true, status: response.status, data };
   } catch (error) {
     return {
       ok: false,
+      status: 503,
       error:
         error instanceof Error
           ? error.message
           : "No se pudo conectar con FastAPI",
+    };
+  }
+}
+
+export async function fetchCases(filters?: {
+  dificultad?: string;
+  estado?: string;
+}): Promise<BackendResult<CaseListResponse>> {
+  const params = new URLSearchParams();
+  if (filters?.dificultad) {
+    params.set("dificultad", filters.dificultad);
+  }
+  if (filters?.estado) {
+    params.set("estado", filters.estado);
+  }
+  const queryString = params.toString();
+  const targetUrl = `${getApiUrl()}/cases${queryString ? `?${queryString}` : ""}`;
+
+  try {
+    const response = await fetch(targetUrl, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        error: `No fue posible obtener los casos (HTTP ${response.status}).`,
+      };
+    }
+    const data = (await response.json()) as CaseListResponse;
+    return { ok: true, status: response.status, data };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        error instanceof Error
+          ? `Backend no disponible (${error.message})`
+          : "Backend no disponible al consultar casos.",
     };
   }
 }
@@ -78,14 +140,16 @@ export async function evaluatePrologCase(
       const detail = await response.text();
       return {
         ok: false,
+        status: response.status,
         error: `FastAPI /api/prolog/evaluar respondió HTTP ${response.status}: ${detail}`,
       };
     }
     const data = (await response.json()) as EvaluarResponse;
-    return { ok: true, data };
+    return { ok: true, status: response.status, data };
   } catch (error) {
     return {
       ok: false,
+      status: 503,
       error:
         error instanceof Error
           ? error.message
