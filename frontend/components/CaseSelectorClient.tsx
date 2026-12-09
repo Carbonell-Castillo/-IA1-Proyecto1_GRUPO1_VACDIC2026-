@@ -271,7 +271,13 @@ export function CaseSelectorClient({
     router.push(`/consulta?caseId=${encodeURIComponent(caseItem.id)}`);
   }
 
-  function handleViewReport() {
+  function handleViewReport(caseItem: CaseListItem) {
+    if (caseItem.last_closed_session_id) {
+      router.push(
+        `/consulta/${encodeURIComponent(caseItem.last_closed_session_id)}/informe`
+      );
+      return;
+    }
     router.push("/historial");
   }
 

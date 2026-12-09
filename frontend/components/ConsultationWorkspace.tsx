@@ -8,10 +8,12 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Cpu,
   Eye,
   FileSearch,
+  FileText,
   FlaskConical,
   History,
   Loader2,
@@ -20,9 +22,11 @@ import {
   ShieldAlert,
   Stethoscope,
   UserRound,
+  X,
   XCircle,
 } from "lucide-react";
 import {
+  finishSessionFromClient,
   revealSessionActionFromClient,
   type ActionCategory,
   type ActionInputType,
@@ -52,6 +56,32 @@ const DIFFICULTY_LABELS: Record<string, string> = {
   facil: "Fácil",
   normal: "Normal",
   dificil: "Difícil",
+};
+
+const OUTCOME_META: Record<
+  string,
+  { label: string; badgeClass: string; borderClass: string }
+> = {
+  acierto: {
+    label: "Acierto",
+    badgeClass: "border-[#0F766E]/30 bg-[#F0FDFA] text-[#0F766E]",
+    borderClass: "border-[#DCE5E9] border-l-4 border-l-[#0F766E] bg-white",
+  },
+  parcial: {
+    label: "Parcial · Evidencia incompleta",
+    badgeClass: "border-amber-300 bg-amber-50 text-amber-800",
+    borderClass: "border-[#DCE5E9] border-l-4 border-l-amber-500 bg-white",
+  },
+  desacierto: {
+    label: "Desacierto",
+    badgeClass: "border-[#BE123C]/30 bg-[#FFF1F2] text-[#BE123C]",
+    borderClass: "border-[#DCE5E9] border-l-4 border-l-[#BE123C] bg-white",
+  },
+  evidencia_insuficiente: {
+    label: "Evidencia insuficiente",
+    badgeClass: "border-[#DCE5E9] bg-[#F7FAFB] text-[#3B525E]",
+    borderClass: "border-[#DCE5E9] border-l-4 border-l-slate-400 bg-white",
+  },
 };
 
 const CANDIDATE_STATUS_META: Record<
@@ -141,6 +171,17 @@ export function ConsultationWorkspace({
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const [showFinishModal, setShowFinishModal] = useState(false);
+  const [selectedDiagnosis, setSelectedDiagnosis] = useState<string>(
+    () => initialSession.evaluacion_prolog[0]?.id ?? ""
+  );
+  const [clinicalNotes, setClinicalNotes] = useState("");
+  const [submittingFinish, setSubmittingFinish] = useState(false);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const [finishIdempotencyKey] = useState(
+    () => `finish:${initialSession.id}:${Date.now()}`
+  );
+
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => {
     if (session.status === "closed") {
       if (typeof session.duration_seconds === "number") {
@@ -200,6 +241,57 @@ export function ConsultationWorkspace({
 
     setSession(result.data.session);
     setPendingTargetId(null);
+  }
+
+  async function handleConfirmFinish(e: React.FormEvent) {
+    e.preventDefault();
+    if (submittingFinish || session.status !== "open" || !selectedDiagnosis) {
+      return;
+    }
+
+    setSubmittingFinish(true);
+    setFinishError(null);
+
+    const result = await finishSessionFromClient(session.id, {
+      user_diagnosis: selectedDiagnosis,
+      clinical_notes: clinicalNotes.trim() || undefined,
+      idempotency_key: finishIdempotencyKey,
+    });
+
+    if (!result.ok || !result.data) {
+      setFinishError(
+        result.error ?? "No se pudo cerrar la sesión clínica en el servidor."
+      );
+      setSubmittingFinish(false);
+      return;
+    }
+
+    const report = result.data.report;
+    setElapsedSeconds(report.duration_seconds);
+    setSession((prev) => ({
+      ...prev,
+      status: "closed",
+      finished_at: report.finished_at,
+      duration_seconds: report.duration_seconds,
+      actions_count: report.actions_count,
+      has_report: true,
+      evaluacion_prolog: report.evaluacion_prolog,
+      bitacora: report.bitacora,
+      resumen_cierre: {
+        user_diagnosis: report.user_diagnosis,
+        user_diagnosis_name: report.user_diagnosis_name,
+        engine_diagnosis: report.engine_diagnosis,
+        engine_diagnosis_name: report.engine_diagnosis_name,
+        reference_diagnosis: report.reference_diagnosis,
+        reference_diagnosis_name: report.reference_diagnosis_name,
+        outcome: report.outcome,
+        clinical_notes: report.clinical_notes,
+        referral_required: report.referral_required,
+        report_created_at: report.created_at,
+      },
+    }));
+    setSubmittingFinish(false);
+    setShowFinishModal(false);
   }
 
   const allGroups = session.acciones_disponibles;
@@ -285,9 +377,97 @@ export function ConsultationWorkspace({
               <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Cambiar de caso</span>
             </Link>
+
+            {session.status === "open" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setFinishError(null);
+                  setShowFinishModal(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0D9488]"
+              >
+                <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Finalizar y emitir diagnóstico</span>
+              </button>
+            ) : (
+              <Link
+                href={`/consulta/${encodeURIComponent(session.id)}/informe`}
+                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-[#0E2630] transition-colors hover:bg-[#EDF5F7]"
+              >
+                <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Ver resolución completa</span>
+              </Link>
+            )}
           </div>
         </div>
       </section>
+
+      {session.status === "closed" && session.resumen_cierre && (
+        <section
+          className={`rounded-2xl border p-5 ${
+            (OUTCOME_META[session.resumen_cierre.outcome] ?? OUTCOME_META.parcial)
+              .borderClass
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0E2630]">
+                  <Lock className="h-3.5 w-3.5 text-[#104B5A]" strokeWidth={1.75} />
+                  <span>Sesión cerrada y resolución guardada</span>
+                </span>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    (
+                      OUTCOME_META[session.resumen_cierre.outcome] ??
+                      OUTCOME_META.parcial
+                    ).badgeClass
+                  }`}
+                >
+                  {
+                    (
+                      OUTCOME_META[session.resumen_cierre.outcome] ??
+                      OUTCOME_META.parcial
+                    ).label
+                  }
+                </span>
+              </div>
+              <p className="text-xs text-[#3B525E]">
+                Diagnóstico emitido:{" "}
+                <strong className="text-[#0E2630]">
+                  {session.resumen_cierre.user_diagnosis_name}
+                </strong>{" "}
+                · Motor SWI-Prolog:{" "}
+                <strong className="text-[#0E2630]">
+                  {session.resumen_cierre.engine_diagnosis_name}
+                </strong>{" "}
+                · Duración:{" "}
+                <span className="font-mono font-semibold tabular-nums text-[#0E2630]">
+                  {formatDurationMMSS(session.duration_seconds ?? elapsedSeconds)}
+                </span>{" "}
+                · Acciones:{" "}
+                <span className="font-mono font-semibold tabular-nums text-[#0E2630]">
+                  {session.actions_count ?? session.bitacora.length}
+                </span>
+              </p>
+              {session.resumen_cierre.clinical_notes && (
+                <p className="text-xs italic text-[#556C77]">
+                  Nota clínica: &ldquo;{session.resumen_cierre.clinical_notes}&rdquo;
+                </p>
+              )}
+            </div>
+
+            <Link
+              href={`/consulta/${encodeURIComponent(session.id)}/informe`}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945]"
+            >
+              <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Ver resolución completa</span>
+            </Link>
+          </div>
+        </section>
+      )}
 
       {actionError && (
         <div
@@ -363,12 +543,20 @@ export function ConsultationWorkspace({
                   SWI-Prolog.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-3 py-1 text-[11px] font-medium text-[#3B525E]">
-                <Lock className="h-3 w-3 text-[#104B5A]" strokeWidth={1.75} />
-                <span>
-                  Pistas: {session.hints_used}/{session.hints_limit}
+              <div className="flex items-center gap-2">
+                {session.status === "closed" && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-2.5 py-1 text-[11px] font-medium text-[#556C77]">
+                    <Lock className="h-3 w-3" strokeWidth={1.75} />
+                    <span>Solo lectura</span>
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-3 py-1 text-[11px] font-medium text-[#3B525E]">
+                  <Lock className="h-3 w-3 text-[#104B5A]" strokeWidth={1.75} />
+                  <span>
+                    Pistas: {session.hints_used}/{session.hints_limit}
+                  </span>
                 </span>
-              </span>
+              </div>
             </div>
 
             <div
@@ -462,6 +650,11 @@ export function ConsultationWorkspace({
                                 strokeWidth={2}
                               />
                               <span>Consultando...</span>
+                            </>
+                          ) : session.status !== "open" ? (
+                            <>
+                              <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              <span>Bloqueado</span>
                             </>
                           ) : (
                             <>
@@ -730,7 +923,7 @@ export function ConsultationWorkspace({
                 </h2>
               </div>
               <span className="font-mono text-xs tabular-nums text-[#556C77]">
-                {session.bitacora.length} registro(s)
+                {session.actions_count ?? session.bitacora.length} registro(s)
               </span>
             </div>
 
@@ -775,6 +968,157 @@ export function ConsultationWorkspace({
           </section>
         </aside>
       </div>
+
+      {showFinishModal && session.status === "open" && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="finish-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E2630]/60 p-4 backdrop-blur-[1px]"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-[#DCE5E9] bg-white p-6">
+            <div className="flex items-start justify-between gap-4 border-b border-[#EDF2F4] pb-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#104B5A]">
+                  Cierre de sesión clínica
+                </p>
+                <h2
+                  id="finish-modal-title"
+                  className="mt-1 text-lg font-semibold text-[#0E2630]"
+                >
+                  Finalizar y emitir diagnóstico
+                </h2>
+                <p className="mt-0.5 text-xs text-[#556C77]">
+                  Al confirmar, el reloj se detendrá, se congelará la bitácora y
+                  SWI-Prolog registrará el informe final inmutable.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={submittingFinish}
+                onClick={() => setShowFinishModal(false)}
+                aria-label="Cerrar modal"
+                className="rounded-lg border border-[#DCE5E9] p-1.5 text-[#556C77] hover:bg-[#F7FAFB] hover:text-[#0E2630] disabled:opacity-50"
+              >
+                <X className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleConfirmFinish(e)} className="mt-4 space-y-4">
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-3.5 text-xs">
+                <div>
+                  <span className="text-[#556C77]">Acciones registradas</span>
+                  <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#0E2630]">
+                    {session.actions_count ?? session.bitacora.length} hallazgo(s)
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#556C77]">Tiempo transcurrido</span>
+                  <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#0E2630]">
+                    {formatDurationMMSS(elapsedSeconds)}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold text-[#0E2630]">
+                  Diagnóstico principal propuesto
+                </p>
+                <div className="mt-2 grid gap-2">
+                  {session.evaluacion_prolog.map((cand) => {
+                    const checked = selectedDiagnosis === cand.id;
+                    return (
+                      <label
+                        key={cand.id}
+                        className={`flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs transition-colors ${
+                          checked
+                            ? "border-[#104B5A] bg-[#EDF5F7] text-[#0E2630]"
+                            : "border-[#DCE5E9] bg-white text-[#3B525E] hover:bg-[#F7FAFB]"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <input
+                            type="radio"
+                            name="user_diagnosis"
+                            value={cand.id}
+                            checked={checked}
+                            disabled={submittingFinish}
+                            onChange={() => setSelectedDiagnosis(cand.id)}
+                            className="h-3.5 w-3.5 accent-[#104B5A]"
+                          />
+                          <span className="font-semibold text-[#0E2630]">
+                            {cand.nombre}
+                          </span>
+                        </span>
+                        <span className="font-mono text-[11px] text-[#556C77]">
+                          {cand.id}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="clinical-notes-input"
+                  className="block text-xs font-semibold text-[#0E2630]"
+                >
+                  Nota clínica breve (opcional)
+                </label>
+                <textarea
+                  id="clinical-notes-input"
+                  rows={3}
+                  maxLength={2000}
+                  disabled={submittingFinish}
+                  value={clinicalNotes}
+                  onChange={(e) => setClinicalNotes(e.target.value)}
+                  placeholder="Resume brevemente los hallazgos que respaldan tu diagnóstico..."
+                  className="mt-1.5 w-full rounded-xl border border-[#DCE5E9] bg-white px-3 py-2 text-xs text-[#0E2630] placeholder:text-[#8CA0AA] focus:border-[#104B5A] focus:outline-none"
+                />
+              </div>
+
+              {finishError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-[#BE123C]/30 bg-[#FFF1F2] p-3 text-xs text-[#9F1239]"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span>{finishError}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#EDF2F4] pt-4">
+                <button
+                  type="button"
+                  disabled={submittingFinish}
+                  onClick={() => setShowFinishModal(false)}
+                  className="rounded-xl border border-[#DCE5E9] bg-white px-4 py-2 text-xs font-semibold text-[#0E2630] hover:bg-[#F7FAFB] disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={submittingFinish || !selectedDiagnosis}
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {submittingFinish ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+                      <span>Guardando resolución...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>Confirmar cierre</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
