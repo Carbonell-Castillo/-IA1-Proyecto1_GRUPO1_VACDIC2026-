@@ -138,7 +138,7 @@ export function AppShell({
         };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#F3F6F7] text-[#0E2630]">
+    <div className="flex min-h-screen flex-col bg-[#EEF3F5] text-[#0E2630]">
       <div className="border-b border-[#D8E2E7] bg-[#E8EFF2] px-4 py-1.5 text-xs text-[#1E3A46]">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 sm:px-2 lg:px-4">
           <p className="flex items-center gap-1.5 font-medium">
