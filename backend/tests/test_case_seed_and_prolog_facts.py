@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from pydantic import ValidationError
+from pyswip.prolog import PrologError
 import pytest
 from sqlalchemy import select
 
@@ -172,5 +173,107 @@ def test_prolog_fact_escaping_handles_apostrophes_and_special_chars() -> None:
         if obj is not None:
             db.delete(obj)
             db.commit()
+        prolog_engine.sync_facts_from_db(db)
+        db.close()
+
+
+def test_startup_seed_preserves_admin_edits_and_new_evidences() -> None:
+    """Re-ejecutar seed_default_cases en arranque conserva ediciones y nuevas evidencias."""
+    db = SessionLocal()
+    extra_ev_id = "ev_admin_extra_01"
+    try:
+        seed_default_cases(db)
+        case_obj = db.get(Case, "caso_fiebre_01")
+        assert case_obj is not None
+        ev_existing = db.get(Evidence, ("caso_fiebre_01", "ev_fiebre_alta"))
+        assert ev_existing is not None
+
+        # Simula edición y alta desde el panel administrativo
+        case_obj.titulo = "Fiebre editada desde administracion"
+        ev_existing.descripcion = "Temperatura editada por admin"
+        db.add(
+            Evidence(
+                case_id="caso_fiebre_01",
+                id=extra_ev_id,
+                tipo="signo",
+                descripcion="Evidencia agregada manualmente por administrador",
+                resultado="positivo",
+                orden_temporal=99,
+                visible_inicio=False,
+                es_alarma=False,
+            )
+        )
+        db.commit()
+
+        # Simula reinicio ejecutando el seed automático de arranque (overwrite_existing=False)
+        seeded_ids = seed_default_cases(db)
+        assert "caso_fiebre_01" in seeded_ids
+
+        db.expire_all()
+        case_after = db.get(Case, "caso_fiebre_01")
+        ev_after = db.get(Evidence, ("caso_fiebre_01", "ev_fiebre_alta"))
+        extra_after = db.get(Evidence, ("caso_fiebre_01", extra_ev_id))
+        all_evidences = db.scalars(
+            select(Evidence).where(Evidence.case_id == "caso_fiebre_01")
+        ).all()
+
+        assert case_after is not None
+        assert case_after.titulo == "Fiebre editada desde administracion"
+        assert ev_after is not None
+        assert ev_after.descripcion == "Temperatura editada por admin"
+        assert extra_after is not None
+        assert len(all_evidences) == 16
+    finally:
+        load_case_file(db, FEVER_JSON_PATH, overwrite_existing=True)
+        prolog_engine.sync_facts_from_db(db)
+        db.close()
+
+
+def test_failed_prolog_reload_preserves_previous_facts() -> None:
+    """Si falla la recarga de Prolog (pre-validación o assertz), conserva hechos previos."""
+    db = SessionLocal()
+    try:
+        seed_default_cases(db)
+        prolog_engine.sync_facts_from_db(db)
+        summary_before = prolog_engine.get_loaded_case_summary("caso_fiebre_01")
+        assert summary_before is not None
+        assert len(summary_before["evidencias"]) == 15
+
+        # 1. Fallo de sintaxis en la segunda cláusula -> rechazado antes de borrar previos
+        with pytest.raises(PrologError):
+            prolog_engine.load_dynamic_facts(
+                [
+                    "db_caso(caso_temporal_fallido, 'Temp', 'Motivo', basico)",
+                    "db_caso(sintaxis_invalida",
+                ]
+            )
+
+        assert all(
+            c["caso_id"] != "caso_temporal_fallido"
+            for c in prolog_engine.list_loaded_cases()
+        )
+        summary_after_syntax = prolog_engine.get_loaded_case_summary(
+            "caso_fiebre_01"
+        )
+        assert summary_after_syntax == summary_before
+
+        # 2. Fallo a mitad de assertz en segunda cláusula (predicado estático no modificable)
+        with pytest.raises(PrologError):
+            prolog_engine.load_dynamic_facts(
+                [
+                    "db_caso(caso_temporal_fallido, 'Temp', 'Motivo', basico)",
+                    "ping_motor(intento_fallido)",
+                ]
+            )
+
+        assert all(
+            c["caso_id"] != "caso_temporal_fallido"
+            for c in prolog_engine.list_loaded_cases()
+        )
+        summary_after_rollback = prolog_engine.get_loaded_case_summary(
+            "caso_fiebre_01"
+        )
+        assert summary_after_rollback == summary_before
+    finally:
         prolog_engine.sync_facts_from_db(db)
         db.close()

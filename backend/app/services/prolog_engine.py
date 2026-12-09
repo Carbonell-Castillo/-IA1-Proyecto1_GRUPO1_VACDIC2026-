@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.services.prolog_facts import (
     DYNAMIC_PREDICATES,
     collect_dynamic_clauses_from_db,
+    prolog_quote,
 )
 
 SAFE_ATOM_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -50,6 +51,7 @@ class PrologEngine:
         self._prolog = Prolog()
         self._loaded = False
         self._dynamic_declared = False
+        self._last_good_clauses: list[str] = []
 
     def _ensure_loaded_locked(self) -> None:
         """Carga contrato.pl una sola vez (debe llamarse bajo self._lock)."""
@@ -70,6 +72,30 @@ class PrologEngine:
             list(self._prolog.query(f"dynamic({pred}/{arity})"))
         self._dynamic_declared = True
 
+    def _prevalidate_clauses_locked(self, clauses: Sequence[str]) -> None:
+        """Valida sintaxis Prolog de todas las cláusulas antes de mutar hechos."""
+        for clause in clauses:
+            quoted_clause = prolog_quote(clause)
+            list(
+                self._prolog.query(
+                    f"read_term_from_atom({quoted_clause}, _Term, [])"
+                )
+            )
+
+    def _retract_dynamic_facts_locked(self) -> None:
+        """Elimina todos los hechos de los predicados dinámicos db_*."""
+        for pred, arity in DYNAMIC_PREDICATES:
+            list(
+                self._prolog.query(
+                    f"functor(Term, {pred}, {arity}), retractall(Term)"
+                )
+            )
+
+    def _assert_clauses_locked(self, clauses: Sequence[str]) -> None:
+        """Inserta una secuencia de cláusulas ya normalizadas en SWI-Prolog."""
+        for clause in clauses:
+            list(self._prolog.query(f"assertz(({clause}))"))
+
     def ping(self) -> str:
         """Ejecuta ping_motor(-Estado) y devuelve el átomo de respuesta."""
         with self._lock:
@@ -80,22 +106,29 @@ class PrologEngine:
         return str(results[0]["Estado"])
 
     def load_dynamic_facts(self, fact_clauses: Sequence[str]) -> int:
-        """Limpia los hechos dinámicos db_* previos y carga los nuevos de forma atómica."""
+        """Recarga atómicamente los hechos dinámicos db_* con rollback ante fallos."""
+        cleaned_clauses = [
+            raw.strip().rstrip(".")
+            for raw in fact_clauses
+            if raw and raw.strip().rstrip(".")
+        ]
+
         with self._lock:
             self._ensure_loaded_locked()
             self._ensure_dynamic_declared_locked()
-            for pred, arity in DYNAMIC_PREDICATES:
-                list(
-                    self._prolog.query(
-                        f"functor(Term, {pred}, {arity}), retractall(Term)"
-                    )
-                )
-            for raw_clause in fact_clauses:
-                clause = raw_clause.strip().rstrip(".")
-                if not clause:
-                    continue
-                list(self._prolog.query(f"assertz(({clause}))"))
-            return len(fact_clauses)
+            self._prevalidate_clauses_locked(cleaned_clauses)
+
+            previous_clauses = list(self._last_good_clauses)
+            try:
+                self._retract_dynamic_facts_locked()
+                self._assert_clauses_locked(cleaned_clauses)
+            except Exception:
+                self._retract_dynamic_facts_locked()
+                self._assert_clauses_locked(previous_clauses)
+                raise
+
+            self._last_good_clauses = cleaned_clauses
+            return len(cleaned_clauses)
 
     def sync_facts_from_db(self, db: Session, only_active: bool = True) -> int:
         """Genera y recarga en SWI-Prolog los hechos vigentes desde PostgreSQL."""

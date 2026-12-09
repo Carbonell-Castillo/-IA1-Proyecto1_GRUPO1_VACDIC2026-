@@ -54,13 +54,22 @@ def _upsert_case_children(
         db.execute(delete(model_cls).where(model_cls.case_id == case_id))
 
 
-def load_case_dict(db: Session, payload: dict[str, Any]) -> Case:
-    """Valida e inserta/actualiza un caso clínico completo en forma transaccional."""
+def load_case_dict(
+    db: Session,
+    payload: dict[str, Any],
+    *,
+    overwrite_existing: bool = True,
+) -> Case:
+    """Valida e inserta un caso clínico; solo sobrescribe existentes si overwrite_existing=True."""
     data = CaseSeedPayload.model_validate(payload)
     case_id = data.case.id
 
+    existing_case = db.get(Case, case_id)
+    if existing_case is not None and not overwrite_existing:
+        return existing_case
+
     try:
-        case_obj = db.get(Case, case_id)
+        case_obj = existing_case
         if case_obj is None:
             case_obj = Case(
                 id=case_id,
@@ -180,23 +189,33 @@ def load_case_dict(db: Session, payload: dict[str, Any]) -> Case:
     return case_obj
 
 
-def load_case_file(db: Session, path: str | Path) -> Case:
-    """Lee un archivo JSON de caso clínico y lo persiste idempotente en PostgreSQL."""
+def load_case_file(
+    db: Session,
+    path: str | Path,
+    *,
+    overwrite_existing: bool = True,
+) -> Case:
+    """Lee un archivo JSON de caso clínico y lo carga en PostgreSQL."""
     file_path = Path(path)
     payload = json.loads(file_path.read_text(encoding="utf-8"))
-    return load_case_dict(db, payload)
+    return load_case_dict(db, payload, overwrite_existing=overwrite_existing)
 
 
 def seed_default_cases(
-    db: Session, data_dir: str | Path | None = None
+    db: Session,
+    data_dir: str | Path | None = None,
+    *,
+    overwrite_existing: bool = False,
 ) -> list[str]:
-    """Carga todos los archivos *.json de casos iniciales en orden determinista."""
+    """Carga los JSON semilla preservando por defecto casos ya existentes en PostgreSQL."""
     target_dir = Path(data_dir or settings.seed_data_dir)
     if not target_dir.is_dir():
         return []
 
     loaded_ids: list[str] = []
     for json_file in sorted(target_dir.glob("*.json")):
-        case_obj = load_case_file(db, json_file)
+        case_obj = load_case_file(
+            db, json_file, overwrite_existing=overwrite_existing
+        )
         loaded_ids.append(case_obj.id)
     return loaded_ids
