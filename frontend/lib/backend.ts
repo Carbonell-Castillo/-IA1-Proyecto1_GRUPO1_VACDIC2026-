@@ -132,12 +132,26 @@ export interface CandidateEvaluationItem {
 }
 
 export interface SessionActionLogItem {
+  id: string;
   sequence_order: number;
   action_type: ActionInputType;
   target_id: string;
   categoria: ActionCategory;
   resumen: string;
   created_at: string;
+}
+
+export interface SessionClosureSummary {
+  user_diagnosis: string;
+  user_diagnosis_name: string;
+  engine_diagnosis: string;
+  engine_diagnosis_name: string;
+  reference_diagnosis: string | null;
+  reference_diagnosis_name: string | null;
+  outcome: string;
+  clinical_notes: string | null;
+  referral_required: boolean;
+  report_created_at: string;
 }
 
 export interface SessionDetailResponse {
@@ -149,6 +163,8 @@ export interface SessionDetailResponse {
   difficulty: CaseDifficulty;
   hints_limit: number;
   hints_used: number;
+  actions_count: number;
+  has_report: boolean;
   started_at: string;
   finished_at: string | null;
   duration_seconds: number | null;
@@ -156,12 +172,87 @@ export interface SessionDetailResponse {
   acciones_disponibles: GroupedActionsCatalog;
   evaluacion_prolog: CandidateEvaluationItem[];
   bitacora: SessionActionLogItem[];
+  resumen_cierre: SessionClosureSummary | null;
 }
 
 export interface SessionActionExecutionResponse {
   already_revealed: boolean;
   action: SessionActionLogItem;
   session: SessionDetailResponse;
+}
+
+export interface SessionActionsListResponse {
+  session_id: string;
+  case_id: string;
+  status: SessionStatus;
+  started_at: string;
+  finished_at: string | null;
+  duration_seconds: number | null;
+  actions_count: number;
+  actions: SessionActionLogItem[];
+}
+
+export interface SessionListItem {
+  id: string;
+  case_id: string;
+  case_title: string;
+  status: SessionStatus;
+  difficulty: CaseDifficulty;
+  started_at: string;
+  finished_at: string | null;
+  duration_seconds: number | null;
+  actions_count: number;
+  hints_used: number;
+  hints_limit: number;
+  has_report: boolean;
+  user_diagnosis: string | null;
+  user_diagnosis_name: string | null;
+  engine_diagnosis: string | null;
+  engine_diagnosis_name: string | null;
+  outcome: string | null;
+  clinical_notes: string | null;
+}
+
+export interface SessionListResponse {
+  items: SessionListItem[];
+  total: number;
+}
+
+export interface SessionReportResponse {
+  report_id: string;
+  session_id: string;
+  case_id: string;
+  case_title: string;
+  motivo_consulta: string;
+  status: "closed";
+  difficulty: CaseDifficulty;
+  hints_limit: number;
+  hints_used: number;
+  started_at: string;
+  finished_at: string;
+  duration_seconds: number;
+  actions_count: number;
+  user_diagnosis: string;
+  user_diagnosis_name: string;
+  engine_diagnosis: string;
+  engine_diagnosis_name: string;
+  reference_diagnosis: string | null;
+  reference_diagnosis_name: string | null;
+  outcome: string;
+  clinical_notes: string | null;
+  referral_required: boolean;
+  activated_rules: string[];
+  probability_breakdown: Record<string, unknown>;
+  recommended_treatments: unknown[];
+  discarded_medications: unknown[];
+  evaluacion_prolog: CandidateEvaluationItem[];
+  bitacora: SessionActionLogItem[];
+  created_at: string;
+}
+
+export interface FinishSessionResponse {
+  already_closed: boolean;
+  report: SessionReportResponse;
 }
 
 export interface EvidenciaItem {
@@ -466,7 +557,8 @@ export async function revealSessionActionFromClient(
     action_type: ActionInputType;
     target_id: string;
     idempotency_key?: string;
-  }
+  },
+  options?: { signal?: AbortSignal }
 ): Promise<BackendResult<SessionActionExecutionResponse>> {
   try {
     const response = await fetch(
@@ -476,6 +568,7 @@ export async function revealSessionActionFromClient(
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
         cache: "no-store",
+        signal: options?.signal,
       }
     );
     const text = await response.text();
@@ -511,6 +604,205 @@ export async function revealSessionActionFromClient(
         error instanceof Error
           ? `No se pudo contactar el servicio (${error.message}).`
           : "No se pudo contactar el servicio al revelar el hallazgo.",
+    };
+  }
+}
+
+export async function fetchSessionsList(filters?: {
+  case_id?: string;
+  status?: SessionStatus;
+}): Promise<BackendResult<SessionListResponse>> {
+  const params = new URLSearchParams();
+  if (filters?.case_id) {
+    params.set("case_id", filters.case_id);
+  }
+  if (filters?.status) {
+    params.set("status", filters.status);
+  }
+  const qs = params.toString();
+
+  try {
+    const response = await fetch(`${getApiUrl()}/sessions${qs ? `?${qs}` : ""}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    const text = await response.text();
+    let payload: Record<string, unknown> | null = null;
+    try {
+      payload = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      const errorMessage =
+        typeof payload?.detail === "string"
+          ? payload.detail
+          : `No fue posible obtener el historial (HTTP ${response.status}).`;
+      return {
+        ok: false,
+        status: response.status,
+        error: errorMessage,
+      };
+    }
+    return {
+      ok: true,
+      status: response.status,
+      data: payload as unknown as SessionListResponse,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        error instanceof Error
+          ? `Backend no disponible (${error.message})`
+          : "Backend no disponible al consultar el historial.",
+    };
+  }
+}
+
+export async function fetchSessionReport(
+  sessionId: string
+): Promise<BackendResult<SessionReportResponse>> {
+  try {
+    const response = await fetch(
+      `${getApiUrl()}/sessions/${encodeURIComponent(sessionId)}/report`,
+      {
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      }
+    );
+    const text = await response.text();
+    let payload: Record<string, unknown> | null = null;
+    try {
+      payload = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      const errorMessage =
+        typeof payload?.detail === "string"
+          ? payload.detail
+          : `No fue posible obtener el informe (HTTP ${response.status}).`;
+      return {
+        ok: false,
+        status: response.status,
+        error: errorMessage,
+      };
+    }
+    return {
+      ok: true,
+      status: response.status,
+      data: payload as unknown as SessionReportResponse,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        error instanceof Error
+          ? `Backend no disponible (${error.message})`
+          : "Backend no disponible al consultar el informe.",
+    };
+  }
+}
+
+export async function finishSessionFromClient(
+  sessionId: string,
+  payload: {
+    user_diagnosis: string;
+    clinical_notes?: string;
+    idempotency_key?: string;
+  }
+): Promise<BackendResult<FinishSessionResponse>> {
+  try {
+    const response = await fetch(
+      `/api/sessions/${encodeURIComponent(sessionId)}/finish`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+        cache: "no-store",
+      }
+    );
+    const text = await response.text();
+    let data: Record<string, unknown> | null = null;
+    try {
+      data = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      data = null;
+    }
+    if (!response.ok) {
+      const errorMessage =
+        typeof data?.error === "string"
+          ? data.error
+          : typeof data?.detail === "string"
+            ? data.detail
+            : `No se pudo finalizar la sesión (HTTP ${response.status}).`;
+      return {
+        ok: false,
+        status: response.status,
+        error: errorMessage,
+      };
+    }
+    return {
+      ok: true,
+      status: response.status,
+      data: data as unknown as FinishSessionResponse,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        error instanceof Error
+          ? `No se pudo contactar el servicio (${error.message}).`
+          : "No se pudo contactar el servicio al finalizar la sesión.",
+    };
+  }
+}
+
+export async function fetchSessionActionsFromClient(
+  sessionId: string
+): Promise<BackendResult<SessionActionsListResponse>> {
+  try {
+    const response = await fetch(
+      `/api/sessions/${encodeURIComponent(sessionId)}/actions`,
+      { cache: "no-store" }
+    );
+    const text = await response.text();
+    let data: Record<string, unknown> | null = null;
+    try {
+      data = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      data = null;
+    }
+    if (!response.ok) {
+      const errorMessage =
+        typeof data?.error === "string"
+          ? data.error
+          : typeof data?.detail === "string"
+            ? data.detail
+            : `No se pudo recuperar la bitácora (HTTP ${response.status}).`;
+      return {
+        ok: false,
+        status: response.status,
+        error: errorMessage,
+      };
+    }
+    return {
+      ok: true,
+      status: response.status,
+      data: data as unknown as SessionActionsListResponse,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        error instanceof Error
+          ? `No se pudo contactar el servicio (${error.message}).`
+          : "No se pudo contactar el servicio al consultar la bitácora.",
     };
   }
 }

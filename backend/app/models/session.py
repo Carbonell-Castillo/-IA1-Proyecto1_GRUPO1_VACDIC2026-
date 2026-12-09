@@ -13,6 +13,7 @@ from sqlalchemy import (
     Integer,
     Numeric,
     String,
+    Text,
     UniqueConstraint,
     func,
     text,
@@ -152,12 +153,18 @@ class SessionReport(Base):
     )
     user_diagnosis: Mapped[str] = mapped_column(String(100), nullable=False)
     engine_diagnosis: Mapped[str] = mapped_column(String(100), nullable=False)
+    reference_diagnosis: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    outcome: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    clinical_notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     probability_breakdown: Mapped[dict[str, Any] | list[Any]] = mapped_column(
         JSONB, nullable=False
     )
     activated_rules: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
     recommended_treatments: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
     discarded_medications: Mapped[list[Any]] = mapped_column(JSONB, nullable=False)
+    closure_snapshot: Mapped[dict[str, Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'{}'::jsonb")
+    )
     referral_required: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("false")
     )

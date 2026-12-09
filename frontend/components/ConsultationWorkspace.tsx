@@ -1,17 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertCircle,
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ClipboardCheck,
   Clock,
   Cpu,
   Eye,
   FileSearch,
+  FileText,
   FlaskConical,
   History,
   Loader2,
@@ -20,9 +22,12 @@ import {
   ShieldAlert,
   Stethoscope,
   UserRound,
+  X,
   XCircle,
 } from "lucide-react";
 import {
+  fetchSessionFromClient,
+  finishSessionFromClient,
   revealSessionActionFromClient,
   type ActionCategory,
   type ActionInputType,
@@ -31,6 +36,7 @@ import {
   type SessionDetailResponse,
   type StatementCatalogItem,
 } from "@/lib/backend";
+import { formatDurationMMSS, formatTimeOnlyGT } from "@/lib/formatters";
 
 interface ConsultationWorkspaceProps {
   initialSession: SessionDetailResponse;
@@ -52,6 +58,32 @@ const DIFFICULTY_LABELS: Record<string, string> = {
   facil: "Fácil",
   normal: "Normal",
   dificil: "Difícil",
+};
+
+const OUTCOME_META: Record<
+  string,
+  { label: string; badgeClass: string; borderClass: string }
+> = {
+  acierto: {
+    label: "Acierto",
+    badgeClass: "border-[#0F766E]/30 bg-[#F0FDFA] text-[#0F766E]",
+    borderClass: "border-[#DCE5E9] border-l-4 border-l-[#0F766E] bg-white",
+  },
+  parcial: {
+    label: "Parcial · Evidencia incompleta",
+    badgeClass: "border-amber-300 bg-amber-50 text-amber-800",
+    borderClass: "border-[#DCE5E9] border-l-4 border-l-amber-500 bg-white",
+  },
+  desacierto: {
+    label: "Desacierto",
+    badgeClass: "border-[#BE123C]/30 bg-[#FFF1F2] text-[#BE123C]",
+    borderClass: "border-[#DCE5E9] border-l-4 border-l-[#BE123C] bg-white",
+  },
+  evidencia_insuficiente: {
+    label: "Evidencia insuficiente",
+    badgeClass: "border-[#DCE5E9] bg-[#F7FAFB] text-[#3B525E]",
+    borderClass: "border-[#DCE5E9] border-l-4 border-l-slate-400 bg-white",
+  },
 };
 
 const CANDIDATE_STATUS_META: Record<
@@ -85,13 +117,6 @@ const CANDIDATE_STATUS_META: Record<
   },
 };
 
-function formatDurationMMSS(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
-}
-
 function formatMetricNumber(value: number | string): string {
   const numeric = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(numeric)) {
@@ -123,16 +148,6 @@ function getRevealedAccentClass(value: string, isAlarm = false): string {
   return "border-[#DCE5E9] border-l-4 border-l-slate-400 bg-white";
 }
 
-function formatDateTime(iso: string): string {
-  const parsed = new Date(iso);
-  if (Number.isNaN(parsed.getTime())) return iso;
-  return parsed.toLocaleTimeString("es-GT", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
 export function ConsultationWorkspace({
   initialSession,
 }: ConsultationWorkspaceProps) {
@@ -140,6 +155,36 @@ export function ConsultationWorkspace({
   const [activeTab, setActiveTab] = useState<ActionCategory>("sintoma");
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const [showFinishModal, setShowFinishModal] = useState(false);
+  const [selectedDiagnosis, setSelectedDiagnosis] = useState<string>(
+    () => initialSession.evaluacion_prolog[0]?.id ?? ""
+  );
+  const [clinicalNotes, setClinicalNotes] = useState("");
+  const [submittingFinish, setSubmittingFinish] = useState(false);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const [finishIdempotencyKey] = useState(
+    () => `finish:${initialSession.id}:${Date.now()}`
+  );
+
+  const isClosedRef = useRef<boolean>(initialSession.status === "closed");
+  const pendingRevealsRef = useRef<number>(0);
+  const isFinishingRef = useRef<boolean>(false);
+  const revealAbortRef = useRef<AbortController | null>(null);
+
+  const hasPendingReveal = pendingTargetId !== null;
+
+  useEffect(() => {
+    if (session.status === "closed") {
+      isClosedRef.current = true;
+    }
+  }, [session.status]);
+
+  useEffect(() => {
+    return () => {
+      revealAbortRef.current?.abort();
+    };
+  }, []);
 
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => {
     if (session.status === "closed") {
@@ -180,26 +225,153 @@ export function ConsultationWorkspace({
   }, [session.status, session.started_at, session.duration_seconds]);
 
   async function handleReveal(actionType: ActionInputType, targetId: string) {
-    if (pendingTargetId || session.status !== "open") return;
-    setPendingTargetId(targetId);
-    setActionError(null);
-
-    const result = await revealSessionActionFromClient(session.id, {
-      action_type: actionType,
-      target_id: targetId,
-      idempotency_key: `${session.id}:${actionType}:${targetId}`,
-    });
-
-    if (!result.ok || !result.data) {
-      setActionError(
-        result.error ?? "No se pudo consultar este hallazgo en el servidor."
-      );
-      setPendingTargetId(null);
+    if (
+      pendingRevealsRef.current > 0 ||
+      isFinishingRef.current ||
+      isClosedRef.current ||
+      session.status !== "open"
+    ) {
       return;
     }
 
-    setSession(result.data.session);
-    setPendingTargetId(null);
+    pendingRevealsRef.current += 1;
+    const controller = new AbortController();
+    revealAbortRef.current = controller;
+    setPendingTargetId(targetId);
+    setActionError(null);
+
+    try {
+      const result = await revealSessionActionFromClient(
+        session.id,
+        {
+          action_type: actionType,
+          target_id: targetId,
+          idempotency_key: `${session.id}:${actionType}:${targetId}`,
+        },
+        { signal: controller.signal }
+      );
+
+      if (controller.signal.aborted || isClosedRef.current) {
+        return;
+      }
+
+      if (!result.ok || !result.data) {
+        if (result.status === 409) {
+          isClosedRef.current = true;
+          const latest = await fetchSessionFromClient(session.id);
+          setSession((prev) => {
+            if (latest.ok && latest.data && latest.data.status === "closed") {
+              return latest.data;
+            }
+            return prev.status === "closed"
+              ? prev
+              : { ...prev, status: "closed" };
+          });
+          setShowFinishModal(false);
+          setActionError(
+            "La sesión ya se encontraba cerrada en el servidor y permanece en solo lectura."
+          );
+          return;
+        }
+
+        setActionError(
+          result.error ?? "No se pudo consultar este hallazgo en el servidor."
+        );
+        return;
+      }
+
+      const nextSession = result.data.session;
+      setSession((prev) => {
+        if (prev.status === "closed" || isClosedRef.current) {
+          return prev;
+        }
+        return nextSession;
+      });
+    } finally {
+      pendingRevealsRef.current = Math.max(0, pendingRevealsRef.current - 1);
+      if (revealAbortRef.current === controller) {
+        revealAbortRef.current = null;
+      }
+      setPendingTargetId(null);
+    }
+  }
+
+  function handleOpenFinishModal() {
+    if (
+      pendingRevealsRef.current > 0 ||
+      isFinishingRef.current ||
+      isClosedRef.current ||
+      session.status !== "open"
+    ) {
+      return;
+    }
+    setFinishError(null);
+    setShowFinishModal(true);
+  }
+
+  async function handleConfirmFinish(e: React.FormEvent) {
+    e.preventDefault();
+    if (
+      pendingRevealsRef.current > 0 ||
+      isFinishingRef.current ||
+      isClosedRef.current ||
+      submittingFinish ||
+      session.status !== "open" ||
+      !selectedDiagnosis
+    ) {
+      return;
+    }
+
+    isFinishingRef.current = true;
+    revealAbortRef.current?.abort();
+    setSubmittingFinish(true);
+    setFinishError(null);
+
+    try {
+      const result = await finishSessionFromClient(session.id, {
+        user_diagnosis: selectedDiagnosis,
+        clinical_notes: clinicalNotes.trim() || undefined,
+        idempotency_key: finishIdempotencyKey,
+      });
+
+      if (!result.ok || !result.data) {
+        setFinishError(
+          result.error ?? "No se pudo cerrar la sesión clínica en el servidor."
+        );
+        return;
+      }
+
+      isClosedRef.current = true;
+      const report = result.data.report;
+      setActionError(null);
+      setElapsedSeconds(report.duration_seconds);
+      setSession((prev) => ({
+        ...prev,
+        status: "closed",
+        finished_at: report.finished_at,
+        duration_seconds: report.duration_seconds,
+        actions_count: report.actions_count,
+        has_report: true,
+        evaluacion_prolog: report.evaluacion_prolog,
+        bitacora: report.bitacora,
+        resumen_cierre: {
+          user_diagnosis: report.user_diagnosis,
+          user_diagnosis_name: report.user_diagnosis_name,
+          engine_diagnosis: report.engine_diagnosis,
+          engine_diagnosis_name: report.engine_diagnosis_name,
+          reference_diagnosis: report.reference_diagnosis,
+          reference_diagnosis_name: report.reference_diagnosis_name,
+          outcome: report.outcome,
+          clinical_notes: report.clinical_notes,
+          referral_required: report.referral_required,
+          report_created_at: report.created_at,
+        },
+      }));
+      setShowFinishModal(false);
+    } finally {
+      isFinishingRef.current = false;
+      setSubmittingFinish(false);
+    }
   }
 
   const allGroups = session.acciones_disponibles;
@@ -285,9 +457,104 @@ export function ConsultationWorkspace({
               <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Cambiar de caso</span>
             </Link>
+
+            {session.status === "open" ? (
+              <button
+                type="button"
+                disabled={hasPendingReveal || submittingFinish}
+                title={
+                  hasPendingReveal
+                    ? "Espera a que finalice la consulta de hallazgo en curso"
+                    : undefined
+                }
+                onClick={handleOpenFinishModal}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0D9488] disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>
+                  {hasPendingReveal
+                    ? "Consulta en curso..."
+                    : "Finalizar y emitir diagnóstico"}
+                </span>
+              </button>
+            ) : (
+              <Link
+                href={`/consulta/${encodeURIComponent(session.id)}/informe`}
+                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-[#0E2630] transition-colors hover:bg-[#EDF5F7]"
+              >
+                <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Ver resolución completa</span>
+              </Link>
+            )}
           </div>
         </div>
       </section>
+
+      {session.status === "closed" && session.resumen_cierre && (
+        <section
+          className={`rounded-2xl border p-5 ${
+            (OUTCOME_META[session.resumen_cierre.outcome] ?? OUTCOME_META.parcial)
+              .borderClass
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0E2630]">
+                  <Lock className="h-3.5 w-3.5 text-[#104B5A]" strokeWidth={1.75} />
+                  <span>Sesión cerrada y resolución guardada</span>
+                </span>
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                    (
+                      OUTCOME_META[session.resumen_cierre.outcome] ??
+                      OUTCOME_META.parcial
+                    ).badgeClass
+                  }`}
+                >
+                  {
+                    (
+                      OUTCOME_META[session.resumen_cierre.outcome] ??
+                      OUTCOME_META.parcial
+                    ).label
+                  }
+                </span>
+              </div>
+              <p className="text-xs text-[#3B525E]">
+                Diagnóstico emitido:{" "}
+                <strong className="text-[#0E2630]">
+                  {session.resumen_cierre.user_diagnosis_name}
+                </strong>{" "}
+                · Motor SWI-Prolog:{" "}
+                <strong className="text-[#0E2630]">
+                  {session.resumen_cierre.engine_diagnosis_name}
+                </strong>{" "}
+                · Duración:{" "}
+                <span className="font-mono font-semibold tabular-nums text-[#0E2630]">
+                  {formatDurationMMSS(session.duration_seconds ?? elapsedSeconds)}
+                </span>{" "}
+                · Acciones:{" "}
+                <span className="font-mono font-semibold tabular-nums text-[#0E2630]">
+                  {session.actions_count ?? session.bitacora.length}
+                </span>
+              </p>
+              {session.resumen_cierre.clinical_notes && (
+                <p className="text-xs italic text-[#556C77]">
+                  Nota clínica: &ldquo;{session.resumen_cierre.clinical_notes}&rdquo;
+                </p>
+              )}
+            </div>
+
+            <Link
+              href={`/consulta/${encodeURIComponent(session.id)}/informe`}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945]"
+            >
+              <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Ver resolución completa</span>
+            </Link>
+          </div>
+        </section>
+      )}
 
       {actionError && (
         <div
@@ -363,18 +630,26 @@ export function ConsultationWorkspace({
                   SWI-Prolog.
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-3 py-1 text-[11px] font-medium text-[#3B525E]">
-                <Lock className="h-3 w-3 text-[#104B5A]" strokeWidth={1.75} />
-                <span>
-                  Pistas: {session.hints_used}/{session.hints_limit}
+              <div className="flex items-center gap-2">
+                {session.status === "closed" && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-2.5 py-1 text-[11px] font-medium text-[#556C77]">
+                    <Lock className="h-3 w-3" strokeWidth={1.75} />
+                    <span>Solo lectura</span>
+                  </span>
+                )}
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-3 py-1 text-[11px] font-medium text-[#3B525E]">
+                  <Lock className="h-3 w-3 text-[#104B5A]" strokeWidth={1.75} />
+                  <span>
+                    Pistas: {session.hints_used}/{session.hints_limit}
+                  </span>
                 </span>
-              </span>
+              </div>
             </div>
 
             <div
               role="tablist"
               aria-label="Categorías clínicas"
-              className="mt-4 flex flex-wrap gap-1 rounded-2xl border border-[#DCE5E9] bg-[#EEF3F5] p-1 lg:flex-nowrap"
+              className="mt-4 flex flex-wrap gap-1 rounded-2xl border border-[#DCE5E9] bg-[#EEF3F5] p-1"
             >
               {TABS.map((tab) => {
                 const Icon = tab.icon;
@@ -391,7 +666,7 @@ export function ConsultationWorkspace({
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => setActiveTab(tab.key)}
-                    className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-[11px] font-medium transition-colors lg:flex-1 ${
+                    className={`inline-flex min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 py-2 text-[11px] font-medium transition-colors ${
                       isActive
                         ? "bg-[#0E2630] text-white"
                         : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
@@ -447,7 +722,8 @@ export function ConsultationWorkspace({
                         <button
                           type="button"
                           disabled={
-                            pendingTargetId !== null ||
+                            hasPendingReveal ||
+                            submittingFinish ||
                             session.status !== "open"
                           }
                           onClick={() =>
@@ -462,6 +738,11 @@ export function ConsultationWorkspace({
                                 strokeWidth={2}
                               />
                               <span>Consultando...</span>
+                            </>
+                          ) : session.status !== "open" ? (
+                            <>
+                              <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
+                              <span>Bloqueado</span>
                             </>
                           ) : (
                             <>
@@ -632,8 +913,14 @@ export function ConsultationWorkspace({
                   Hipótesis y Explicación (SWI-Prolog)
                 </h2>
               </div>
-              <span className="rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#556C77]">
-                En vivo
+              <span
+                className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium ${
+                  session.status === "open"
+                    ? "border-[#DCE5E9] bg-[#F7FAFB] text-[#556C77]"
+                    : "border-[#104B5A]/25 bg-[#EDF5F7] text-[#104B5A]"
+                }`}
+              >
+                {session.status === "open" ? "En vivo" : "Congelada"}
               </span>
             </div>
 
@@ -730,7 +1017,7 @@ export function ConsultationWorkspace({
                 </h2>
               </div>
               <span className="font-mono text-xs tabular-nums text-[#556C77]">
-                {session.bitacora.length} registro(s)
+                {session.actions_count ?? session.bitacora.length} registro(s)
               </span>
             </div>
 
@@ -766,7 +1053,7 @@ export function ConsultationWorkspace({
                       </div>
                     </div>
                     <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#556C77]">
-                      {formatDateTime(entry.created_at)}
+                      {formatTimeOnlyGT(entry.created_at)}
                     </span>
                   </li>
                 ))}
@@ -775,6 +1062,159 @@ export function ConsultationWorkspace({
           </section>
         </aside>
       </div>
+
+      {showFinishModal && session.status === "open" && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="finish-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E2630]/60 p-4 backdrop-blur-[1px]"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-[#DCE5E9] bg-white p-6">
+            <div className="flex items-start justify-between gap-4 border-b border-[#EDF2F4] pb-4">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#104B5A]">
+                  Cierre de sesión clínica
+                </p>
+                <h2
+                  id="finish-modal-title"
+                  className="mt-1 text-lg font-semibold text-[#0E2630]"
+                >
+                  Finalizar y emitir diagnóstico
+                </h2>
+                <p className="mt-0.5 text-xs text-[#556C77]">
+                  Al confirmar, el reloj se detendrá, se congelará la bitácora y
+                  SWI-Prolog registrará el informe final inmutable.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={submittingFinish}
+                onClick={() => setShowFinishModal(false)}
+                aria-label="Cerrar modal"
+                className="rounded-lg border border-[#DCE5E9] p-1.5 text-[#556C77] hover:bg-[#F7FAFB] hover:text-[#0E2630] disabled:opacity-50"
+              >
+                <X className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleConfirmFinish(e)} className="mt-4 space-y-4">
+              <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-3.5 text-xs">
+                <div>
+                  <span className="text-[#556C77]">Acciones registradas</span>
+                  <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#0E2630]">
+                    {session.actions_count ?? session.bitacora.length} hallazgo(s)
+                  </p>
+                </div>
+                <div>
+                  <span className="text-[#556C77]">Tiempo transcurrido</span>
+                  <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#0E2630]">
+                    {formatDurationMMSS(elapsedSeconds)}
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold text-[#0E2630]">
+                  Diagnóstico principal propuesto
+                </p>
+                <div className="mt-2 grid gap-2">
+                  {session.evaluacion_prolog.map((cand) => {
+                    const checked = selectedDiagnosis === cand.id;
+                    return (
+                      <label
+                        key={cand.id}
+                        className={`flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs transition-colors ${
+                          checked
+                            ? "border-[#104B5A] bg-[#EDF5F7] text-[#0E2630]"
+                            : "border-[#DCE5E9] bg-white text-[#3B525E] hover:bg-[#F7FAFB]"
+                        }`}
+                      >
+                        <span className="flex items-center gap-2.5">
+                          <input
+                            type="radio"
+                            name="user_diagnosis"
+                            value={cand.id}
+                            checked={checked}
+                            disabled={submittingFinish}
+                            onChange={() => setSelectedDiagnosis(cand.id)}
+                            className="h-3.5 w-3.5 accent-[#104B5A]"
+                          />
+                          <span className="font-semibold text-[#0E2630]">
+                            {cand.nombre}
+                          </span>
+                        </span>
+                        <span className="font-mono text-[11px] text-[#556C77]">
+                          {cand.id}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="clinical-notes-input"
+                  className="block text-xs font-semibold text-[#0E2630]"
+                >
+                  Nota clínica breve (opcional)
+                </label>
+                <textarea
+                  id="clinical-notes-input"
+                  rows={3}
+                  maxLength={2000}
+                  disabled={submittingFinish}
+                  value={clinicalNotes}
+                  onChange={(e) => setClinicalNotes(e.target.value)}
+                  placeholder="Resume brevemente los hallazgos que respaldan tu diagnóstico..."
+                  className="mt-1.5 w-full rounded-xl border border-[#DCE5E9] bg-white px-3 py-2 text-xs text-[#0E2630] placeholder:text-[#8CA0AA] focus:border-[#104B5A] focus:outline-none"
+                />
+              </div>
+
+              {finishError && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2 rounded-xl border border-[#BE123C]/30 bg-[#FFF1F2] p-3 text-xs text-[#9F1239]"
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+                  <span>{finishError}</span>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#EDF2F4] pt-4">
+                <button
+                  type="button"
+                  disabled={submittingFinish}
+                  onClick={() => setShowFinishModal(false)}
+                  className="rounded-xl border border-[#DCE5E9] bg-white px-4 py-2 text-xs font-semibold text-[#0E2630] hover:bg-[#F7FAFB] disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={
+                    submittingFinish || hasPendingReveal || !selectedDiagnosis
+                  }
+                  className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {submittingFinish ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+                      <span>Guardando resolución...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                      <span>Confirmar cierre</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
