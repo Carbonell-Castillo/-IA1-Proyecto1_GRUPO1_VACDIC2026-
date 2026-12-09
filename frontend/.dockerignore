@@ -6,7 +6,9 @@ coverage/
 *.tsbuildinfo
 next-env.d.ts
 
-# Reportes de Playwright
+# Pruebas E2E y reportes de Playwright (fuera de la imagen)
+e2e/
+playwright.config.ts
 playwright-report/
 test-results/
 blob-report/

@@ -132,6 +132,20 @@ docker build --target test -t logic-detective/backend:test ./backend
 docker run --rm logic-detective/backend:test
 ```
 
+### Pruebas E2E (Playwright)
+
+Corren contra el stack levantado con Compose. Requieren Node.js 22:
+
+```bash
+docker compose up -d --build --wait
+cd frontend
+npm ci
+npx playwright install chromium
+npm run test:e2e
+```
+
+El reporte queda en `frontend/playwright-report/` (`npx playwright show-report`). Para otra URL, usar `E2E_BASE_URL`. El recorrido del caso de fiebre espera el caso sin una sesión abierta; si una corrida fallida dejó una, reiniciar con `docker compose down -v`. Evidencia: [docs/qa/recorrido-caso-fiebre.md](docs/qa/recorrido-caso-fiebre.md).
+
 ### Estructura que esperan las imágenes
 
 Los Dockerfiles copian rutas concretas. Si alguna cambia, hay que actualizar el Dockerfile en el mismo PR.
