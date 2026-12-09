@@ -1,0 +1,555 @@
+{
+  "contract_version": "1.0.0",
+  "case": {
+    "id": "caso_respiratorio_01",
+    "titulo": "Congestión nasal persistente y dolor facial tras cuadro gripal",
+    "motivo_consulta": "Paciente femenina de 34 años que consulta por congestión nasal de 9 días de evolución, secreción nasal espesa, dolor facial maxilar y empeoramiento tras mejoría inicial.",
+    "dificultad_sugerida": "intermedio",
+    "activo": true
+  },
+  "patient": {
+    "id": "pac_respiratorio_01",
+    "case_id": "caso_respiratorio_01",
+    "edad_anios": 34,
+    "edad_unidad": "anios",
+    "peso_kg": 64.0,
+    "peso_unidad": "kg",
+    "sexo": "femenino",
+    "embarazo": "negativo",
+    "alergias": [
+      {
+        "id": "penicilina",
+        "tipo": "principio_activo",
+        "estado": "positivo"
+      },
+      {
+        "id": "amoxicilina",
+        "tipo": "principio_activo",
+        "estado": "positivo"
+      },
+      {
+        "id": "acetaminofen",
+        "tipo": "principio_activo",
+        "estado": "negativo"
+      },
+      {
+        "id": "macrolidos",
+        "tipo": "clase_farmacologica",
+        "estado": "desconocido"
+      }
+    ],
+    "enfermedades_cronicas": [
+      {
+        "id": "hipertension_arterial",
+        "estado": "positivo"
+      },
+      {
+        "id": "asma_bronquial",
+        "estado": "negativo"
+      }
+    ],
+    "medicamentos_actuales": [
+      {
+        "id": "losartan",
+        "estado": "positivo",
+        "dosis": 50,
+        "unidad": "mg",
+        "frecuencia_horas": 24
+      },
+      {
+        "id": "pseudoefedrina",
+        "estado": "negativo"
+      }
+    ]
+  },
+  "candidates": [
+    {
+      "id": "sinusitis",
+      "nombre": "Sinusitis aguda",
+      "complicaciones_asociadas": [
+        "celulitis_periorbitaria",
+        "absceso_orbitario",
+        "meningitis_bacteriana_secundaria"
+      ]
+    },
+    {
+      "id": "resfriado_comun",
+      "nombre": "Resfriado común",
+      "complicaciones_asociadas": [
+        "sinusitis_aguda_secundaria",
+        "otitis_media_aguda"
+      ]
+    },
+    {
+      "id": "rinitis_alergica",
+      "nombre": "Rinitis alérgica",
+      "complicaciones_asociadas": [
+        "rinosinusitis_cronica",
+        "exacerbacion_hiperreactividad_bronquial"
+      ]
+    },
+    {
+      "id": "bronquitis",
+      "nombre": "Bronquitis aguda",
+      "complicaciones_asociadas": [
+        "neumonia_secundaria",
+        "broncoespasmo_prolongado"
+      ]
+    }
+  ],
+  "evidences": [
+    {
+      "id": "ev_congestion_nasal",
+      "tipo": "sintoma",
+      "descripcion": "Congestión y obstrucción nasal bilateral persistente desde el primer día",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 1,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_rinorrea_purulenta",
+      "tipo": "signo",
+      "descripcion": "Secreción nasal espesa amarillo-verdosa observada en rinoscopia anterior",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 3,
+      "orden_temporal": 2,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_dolor_facial_maxilar",
+      "tipo": "sintoma",
+      "descripcion": "Dolor y presión facial sobre senos maxilares que empeora al inclinar la cabeza",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 4,
+      "orden_temporal": 3,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_fiebre_moderada",
+      "tipo": "signo",
+      "descripcion": "Temperatura corporal elevada cuantificada durante el empeoramiento (38.3 °C)",
+      "resultado": "positivo",
+      "valor_medido": "38.3",
+      "unidad": "C",
+      "dia_inicio": 5,
+      "orden_temporal": 4,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_empeoramiento_tras_mejoria",
+      "tipo": "sintoma",
+      "descripcion": "Empeoramiento clínico bifásico tras aparente mejoría de cuadro gripal inicial",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 7,
+      "orden_temporal": 5,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_estornudos_salvas",
+      "tipo": "sintoma",
+      "descripcion": "Estornudos frecuentes en salvas desencadenados por exposición ambiental",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 6,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_prurito_ocular_nasal",
+      "tipo": "sintoma",
+      "descripcion": "Prurito ocular y nasal intenso con lagrimeo claro",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 7,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_prueba_ige_especifica",
+      "tipo": "prueba",
+      "descripcion": "Panel serológico de IgE específica para aeroalérgenos comunes",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 6,
+      "orden_temporal": 8,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_tos_productiva_prolongada",
+      "tipo": "sintoma",
+      "descripcion": "Tos profunda predominante con expectoración bronquial persistente",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 5,
+      "orden_temporal": 9,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_sibilancias_auscultacion",
+      "tipo": "signo",
+      "descripcion": "Sibilancias o roncus difusos a la auscultación pulmonar",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 6,
+      "orden_temporal": 10,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_radiografia_torax",
+      "tipo": "prueba",
+      "descripcion": "Radiografía de tórax sin consolidaciones ni compromiso bronquial agudo",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 7,
+      "orden_temporal": 11,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_prueba_rapida_viral_respiratoria",
+      "tipo": "prueba",
+      "descripcion": "Panel rápido viral respiratorio (rinovirus/influenza/VSR)",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 7,
+      "orden_temporal": 12,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_endoscopia_transiluminacion_sinusal",
+      "tipo": "prueba",
+      "descripcion": "Evaluación sinusal con ocupación mucopurulenta de seno maxilar",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 8,
+      "orden_temporal": 13,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_edema_periorbitario_alarma",
+      "tipo": "signo",
+      "descripcion": "Edema e eritema periorbitario unilateral con dolor a la movilización ocular",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 8,
+      "orden_temporal": 14,
+      "visible_inicio": false,
+      "es_alarma": true
+    },
+    {
+      "id": "ev_cultivo_exudado_nasal",
+      "tipo": "prueba",
+      "descripcion": "Hisopado nasal superficial con flora mixta no concluyente",
+      "resultado": "inconcluso",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 6,
+      "orden_temporal": 15,
+      "visible_inicio": false,
+      "es_alarma": false
+    }
+  ],
+  "risk_factors": [
+    {
+      "id": "ant_infeccion_viral_previa",
+      "categoria": "patologico",
+      "descripcion": "Infección viral respiratoria leve hace 10 días con mejoría parcial previa al repunte actual",
+      "valor": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_exposicion_alergenos_estacionales",
+      "categoria": "ambiental",
+      "descripcion": "Exposición reciente a polen, polvo doméstico o cambios estacionales marcados",
+      "valor": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_tabaquismo_activo",
+      "categoria": "ambiental",
+      "descripcion": "Tabaquismo activo o exposición crónica a humo irritante",
+      "valor": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_contacto_respiratorio_reciente",
+      "categoria": "epidemiologico",
+      "descripcion": "Convivencia con familiares con resfriado común en las últimas dos semanas",
+      "valor": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_desviacion_tabique_nasal",
+      "categoria": "patologico",
+      "descripcion": "Antecedente anatómico documentado de desviación del tabique nasal o pólipos",
+      "valor": "desconocido",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_asma_bronquial",
+      "categoria": "patologico",
+      "descripcion": "Antecedente personal de asma bronquial o hiperreactividad de vías aéreas",
+      "valor": "negativo",
+      "visible_inicio": false
+    }
+  ],
+  "statements": [
+    {
+      "id": "dec_niega_fiebre_reciente",
+      "fuente": "paciente",
+      "texto": "Aseguro que no he tenido fiebre en ningún momento durante esta semana.",
+      "momento_temporal": "dia_5",
+      "ref_concepto": "fiebre_moderada",
+      "valor_declarado": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_familiar_confirma_fiebre",
+      "fuente": "familiar",
+      "texto": "Su hermana refiere que ayer por la tarde presentó fiebre medida con termómetro.",
+      "momento_temporal": "dia_5",
+      "ref_concepto": "fiebre_moderada",
+      "valor_declarado": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_niega_alergia_penicilina",
+      "fuente": "paciente",
+      "texto": "No recuerdo ser alérgica a ningún antibiótico; pueden darme amoxicilina.",
+      "momento_temporal": "dia_6",
+      "ref_concepto": "alergia_penicilina",
+      "valor_declarado": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_familiar_reaccion_amoxicilina",
+      "fuente": "familiar",
+      "texto": "Su hermana recuerda un episodio previo de urticaria tras tomar amoxicilina.",
+      "momento_temporal": "dia_6",
+      "ref_concepto": "alergia_penicilina",
+      "valor_declarado": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_niega_empeoramiento",
+      "fuente": "paciente",
+      "texto": "Siento que voy mejorando igual que al principio, sin recaída.",
+      "momento_temporal": "dia_7",
+      "ref_concepto": "empeoramiento_tras_mejoria",
+      "valor_declarado": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_acepta_congestion_nasal",
+      "fuente": "paciente",
+      "texto": "Desde el primer día tengo la nariz completamente tapada.",
+      "momento_temporal": "dia_1",
+      "ref_concepto": "congestion_nasal",
+      "valor_declarado": "positivo",
+      "visible_inicio": false
+    }
+  ],
+  "rules": [
+    {
+      "regla_id": "r_comp_sinusitis_clinica",
+      "candidata_id": "sinusitis",
+      "tipo": "compatibilidad",
+      "criterio": "Congestión nasal + rinorrea purulenta + dolor facial maxilar + empeoramiento tras infección viral previa en ventana días 1-14",
+      "fuente_id": "medlineplus_sinusitis"
+    },
+    {
+      "regla_id": "r_comp_sinusitis_confirmatoria",
+      "candidata_id": "sinusitis",
+      "tipo": "compatibilidad_confirmatoria",
+      "criterio": "Dolor facial maxilar + evaluación sinusal con ocupación maxilar en ventana días 1-14",
+      "fuente_id": "medlineplus_sinusitis"
+    },
+    {
+      "regla_id": "r_comp_sinusitis_febril",
+      "candidata_id": "sinusitis",
+      "tipo": "compatibilidad",
+      "criterio": "Rinorrea purulenta + fiebre moderada + dolor facial maxilar en ventana días 1-14",
+      "fuente_id": "medlineplus_sinusitis"
+    },
+    {
+      "regla_id": "r_comp_sinusitis_persistente",
+      "candidata_id": "sinusitis",
+      "tipo": "compatibilidad",
+      "criterio": "Congestión nasal + empeoramiento bifásico tras mejoría + fiebre moderada en ventana días 1-14",
+      "fuente_id": "medlineplus_sinusitis"
+    },
+    {
+      "regla_id": "r_comp_resfriado_clinica",
+      "candidata_id": "resfriado_comun",
+      "tipo": "compatibilidad",
+      "criterio": "Congestión nasal + contacto respiratorio reciente en cuadro autolimitado días 1-5",
+      "fuente_id": "medlineplus_resfriado"
+    },
+    {
+      "regla_id": "r_comp_resfriado_rinorrea",
+      "candidata_id": "resfriado_comun",
+      "tipo": "compatibilidad",
+      "criterio": "Congestión nasal + rinorrea durante los primeros 5 días de evolución",
+      "fuente_id": "medlineplus_resfriado"
+    },
+    {
+      "regla_id": "r_comp_rinitis_clinica",
+      "candidata_id": "rinitis_alergica",
+      "tipo": "compatibilidad",
+      "criterio": "Congestión nasal + estornudos en salvas + prurito ocular/nasal + exposición a alérgenos",
+      "fuente_id": "medlineplus_rinitis"
+    },
+    {
+      "regla_id": "r_comp_rinitis_sintomatica",
+      "candidata_id": "rinitis_alergica",
+      "tipo": "compatibilidad",
+      "criterio": "Estornudos en salvas + prurito ocular/nasal en ventana días 1-14",
+      "fuente_id": "medlineplus_rinitis"
+    },
+    {
+      "regla_id": "r_comp_bronquitis_clinica",
+      "candidata_id": "bronquitis",
+      "tipo": "compatibilidad",
+      "criterio": "Tos productiva prolongada + sibilancias a la auscultación en ventana días 1-14",
+      "fuente_id": "medlineplus_bronquitis"
+    },
+    {
+      "regla_id": "r_comp_bronquitis_tos_fiebre",
+      "candidata_id": "bronquitis",
+      "tipo": "compatibilidad",
+      "criterio": "Tos productiva prolongada + fiebre moderada en ventana días 1-14",
+      "fuente_id": "medlineplus_bronquitis"
+    },
+    {
+      "regla_id": "r_comp_bronquitis_tabaquismo",
+      "candidata_id": "bronquitis",
+      "tipo": "compatibilidad",
+      "criterio": "Tos productiva prolongada + antecedente de tabaquismo activo o humo irritante",
+      "fuente_id": "medlineplus_bronquitis"
+    }
+  ],
+  "demo_sequence": [
+    {
+      "paso": 0,
+      "descripcion": "Inicio de sesión sin evidencias ni antecedentes revelados",
+      "evidencias_reveladas": [],
+      "antecedentes_revelados": [],
+      "resultado_esperado": {
+        "sinusitis": "evidencia_insuficiente",
+        "resfriado_comun": "evidencia_insuficiente",
+        "rinitis_alergica": "evidencia_insuficiente",
+        "bronquitis": "evidencia_insuficiente"
+      }
+    },
+    {
+      "paso": 1,
+      "descripcion": "Se revela únicamente congestión nasal (un solo síntoma)",
+      "evidencias_reveladas": [
+        {"id": "ev_congestion_nasal", "valor": "positivo"}
+      ],
+      "antecedentes_revelados": [],
+      "resultado_esperado": {
+        "sinusitis": "evidencia_insuficiente",
+        "resfriado_comun": "evidencia_insuficiente",
+        "rinitis_alergica": "evidencia_insuficiente",
+        "bronquitis": "evidencia_insuficiente"
+      }
+    },
+    {
+      "paso": 2,
+      "descripcion": "Se revelan rinorrea purulenta, dolor facial maxilar, empeoramiento bifásico e infección viral previa",
+      "evidencias_reveladas": [
+        {"id": "ev_congestion_nasal", "valor": "positivo"},
+        {"id": "ev_rinorrea_purulenta", "valor": "positivo"},
+        {"id": "ev_dolor_facial_maxilar", "valor": "positivo"},
+        {"id": "ev_empeoramiento_tras_mejoria", "valor": "positivo"}
+      ],
+      "antecedentes_revelados": [
+        {"id": "ant_infeccion_viral_previa", "valor": "positivo"}
+      ],
+      "resultado_esperado": {
+        "sinusitis": "compatible",
+        "resfriado_comun": "compatible",
+        "rinitis_alergica": "evidencia_insuficiente",
+        "bronquitis": "evidencia_insuficiente"
+      }
+    },
+    {
+      "paso": 3,
+      "descripcion": "Se revelan pruebas negativas (IgE específica, radiografía de tórax y panel viral limitado); ninguna prueba aislada fuerza el descarte",
+      "evidencias_reveladas": [
+        {"id": "ev_congestion_nasal", "valor": "positivo"},
+        {"id": "ev_rinorrea_purulenta", "valor": "positivo"},
+        {"id": "ev_dolor_facial_maxilar", "valor": "positivo"},
+        {"id": "ev_empeoramiento_tras_mejoria", "valor": "positivo"},
+        {"id": "ev_prueba_rapida_viral_respiratoria", "valor": "negativo"},
+        {"id": "ev_prueba_ige_especifica", "valor": "negativo"},
+        {"id": "ev_radiografia_torax", "valor": "negativo"}
+      ],
+      "antecedentes_revelados": [
+        {"id": "ant_infeccion_viral_previa", "valor": "positivo"}
+      ],
+      "resultado_esperado": {
+        "sinusitis": "compatible",
+        "resfriado_comun": "compatible",
+        "rinitis_alergica": "evidencia_insuficiente",
+        "bronquitis": "evidencia_insuficiente"
+      }
+    },
+    {
+      "paso": 4,
+      "descripcion": "Confirmación sinusal positiva y fiebre moderada; sinusitis activa 4 reglas compatibles sin forzar el descarte de las otras candidatas",
+      "evidencias_reveladas": [
+        {"id": "ev_congestion_nasal", "valor": "positivo"},
+        {"id": "ev_rinorrea_purulenta", "valor": "positivo"},
+        {"id": "ev_dolor_facial_maxilar", "valor": "positivo"},
+        {"id": "ev_fiebre_moderada", "valor": "positivo"},
+        {"id": "ev_empeoramiento_tras_mejoria", "valor": "positivo"},
+        {"id": "ev_prueba_rapida_viral_respiratoria", "valor": "negativo"},
+        {"id": "ev_prueba_ige_especifica", "valor": "negativo"},
+        {"id": "ev_radiografia_torax", "valor": "negativo"},
+        {"id": "ev_endoscopia_transiluminacion_sinusal", "valor": "positivo"},
+        {"id": "ev_edema_periorbitario_alarma", "valor": "positivo"}
+      ],
+      "antecedentes_revelados": [
+        {"id": "ant_infeccion_viral_previa", "valor": "positivo"}
+      ],
+      "resultado_esperado": {
+        "sinusitis": "compatible",
+        "resfriado_comun": "compatible",
+        "rinitis_alergica": "evidencia_insuficiente",
+        "bronquitis": "evidencia_insuficiente"
+      }
+    }
+  ]
+}
