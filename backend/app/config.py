@@ -1,6 +1,10 @@
-"""Configuración de entorno para FastAPI, SQLAlchemy, Alembic y CORS."""
+"""Configuración de entorno para FastAPI, SQLAlchemy, Alembic, Seed y CORS."""
+
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEFAULT_SEED_DIR = Path(__file__).resolve().parents[1] / "data" / "casos"
 
 
 def normalize_database_url(raw_url: str) -> str:
@@ -21,6 +25,8 @@ class Settings(BaseSettings):
         "postgresql+psycopg://logic_detective:cambiar_esta_clave@db:5432/logic_detective"
     )
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    auto_seed_on_startup: bool = True
+    seed_data_dir: str = str(DEFAULT_SEED_DIR)
 
     @property
     def sqlalchemy_database_url(self) -> str:
