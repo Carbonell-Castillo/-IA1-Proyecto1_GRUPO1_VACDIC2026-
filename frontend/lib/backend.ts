@@ -124,6 +124,7 @@ export interface CandidateEvaluationItem {
   estado: "compatible" | "descartada" | "evidencia_insuficiente" | string;
   criterios_cumplidos: string[];
   criterios_faltantes: string[];
+  tiene_criterios_ocultos_pendientes?: boolean;
   evidencias_soporte: string[];
   reglas_activadas: string[];
   motivo: string;

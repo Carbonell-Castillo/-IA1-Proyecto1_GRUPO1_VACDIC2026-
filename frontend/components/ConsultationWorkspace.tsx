@@ -688,24 +688,12 @@ export function ConsultationWorkspace({
                       </div>
                     )}
 
-                    {cand.criterios_faltantes.length > 0 &&
-                      cand.estado !== "descartada" && (
-                        <div className="mt-2.5">
-                          <p className="text-[10px] font-semibold uppercase tracking-wider text-[#556C77]">
-                            Criterios faltantes
-                          </p>
-                          <div className="mt-1 flex flex-wrap gap-1">
-                            {cand.criterios_faltantes.map((crit) => (
-                              <span
-                                key={crit}
-                                className="rounded-md border border-[#DCE5E9] bg-white px-2 py-0.5 font-mono text-[10px] text-[#556C77]"
-                              >
-                                {crit}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                    {(cand.estado === "evidencia_insuficiente" ||
+                      cand.tiene_criterios_ocultos_pendientes) && (
+                      <p className="mt-2.5 text-[11px] font-medium text-[#556C77]">
+                        Requiere más hallazgos clínicos del expediente.
+                      </p>
+                    )}
 
                     {cand.reglas_activadas.length > 0 && (
                       <div className="mt-2.5 border-t border-[#DCE5E9]/70 pt-2">
