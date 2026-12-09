@@ -27,7 +27,7 @@ UNREVEALED_ACTION_IDS = (
 
 HIDDEN_CONTENT_SPOILERS = (
     "dengue_grave_fuga_plasmatica",
-    "dolor abdominal intenso",
+    "fase crítica",
     "suero",
     "92000",
 )
