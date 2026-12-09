@@ -255,6 +255,9 @@ def _build_session_detail(
             estado=row["estado"],
             criterios_cumplidos=row["criterios_cumplidos"],
             criterios_faltantes=row["criterios_faltantes"],
+            tiene_criterios_ocultos_pendientes=row[
+                "tiene_criterios_ocultos_pendientes"
+            ],
             evidencias_soporte=row["evidencias_soporte"],
             reglas_activadas=row["reglas_activadas"],
             motivo=row["motivo"],
@@ -423,16 +426,26 @@ def reveal_session_action(
     payload: SessionActionCreateRequest,
     db: OrmSession = Depends(get_db),
 ) -> SessionActionExecutionResponse:
-    """Revela un elemento clínico de forma atómica e idempotente y reevalúa en Prolog."""
+    """Revela un elemento clínico de forma atómica, serializada e idempotente."""
     db.expire_all()
-    session_obj, case_obj = _load_session_with_case(db, session_id)
+    locked_session = db.scalar(
+        select(SessionModel)
+        .where(SessionModel.id == session_id)
+        .with_for_update()
+    )
+    if locked_session is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Sesión clínica no encontrada.",
+        )
 
-    if session_obj.status != "open":
+    if locked_session.status != "open":
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="La sesión ya se encuentra cerrada y no admite nuevas acciones.",
         )
 
+    case_id = locked_session.case_id
     db_action_type = API_TO_DB_ACTION[payload.action_type]
     target_exists = False
     visible_by_default = False
@@ -440,7 +453,7 @@ def reveal_session_action(
     if db_action_type == "reveal_evidence":
         ev = db.scalar(
             select(Evidence).where(
-                Evidence.case_id == case_obj.id,
+                Evidence.case_id == case_id,
                 Evidence.id == payload.target_id,
             )
         )
@@ -450,7 +463,7 @@ def reveal_session_action(
     elif db_action_type == "reveal_risk":
         rf = db.scalar(
             select(RiskFactor).where(
-                RiskFactor.case_id == case_obj.id,
+                RiskFactor.case_id == case_id,
                 RiskFactor.id == payload.target_id,
             )
         )
@@ -460,7 +473,7 @@ def reveal_session_action(
     else:
         st = db.scalar(
             select(Statement).where(
-                Statement.case_id == case_obj.id,
+                Statement.case_id == case_id,
                 Statement.id == payload.target_id,
             )
         )
@@ -476,7 +489,7 @@ def reveal_session_action(
 
     existing_action = db.scalar(
         select(SessionAction).where(
-            SessionAction.session_id == session_obj.id,
+            SessionAction.session_id == locked_session.id,
             SessionAction.action_type == db_action_type,
             SessionAction.target_id == payload.target_id,
         )
@@ -486,12 +499,12 @@ def reveal_session_action(
     if existing_action is None:
         max_order = db.scalar(
             select(func.coalesce(func.max(SessionAction.sequence_order), 0)).where(
-                SessionAction.session_id == session_obj.id
+                SessionAction.session_id == locked_session.id
             )
         )
         next_order = int(max_order or 0) + 1
         new_action = SessionAction(
-            session_id=session_obj.id,
+            session_id=locked_session.id,
             action_type=db_action_type,
             target_id=payload.target_id,
             sequence_order=next_order,
@@ -505,7 +518,7 @@ def reveal_session_action(
             db.rollback()
             recorded_action = db.scalar(
                 select(SessionAction).where(
-                    SessionAction.session_id == session_obj.id,
+                    SessionAction.session_id == session_id,
                     SessionAction.action_type == db_action_type,
                     SessionAction.target_id == payload.target_id,
                 )
@@ -515,6 +528,7 @@ def reveal_session_action(
             already_revealed = True
     else:
         recorded_action = existing_action
+        db.commit()
 
     db.expire_all()
     session_obj, case_obj = _load_session_with_case(db, session_id)

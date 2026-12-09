@@ -159,6 +159,7 @@ class CandidateEvaluationItem(BaseModel):
     estado: str
     criterios_cumplidos: list[str]
     criterios_faltantes: list[str]
+    tiene_criterios_ocultos_pendientes: bool = False
     evidencias_soporte: list[str]
     reglas_activadas: list[str]
     motivo: str

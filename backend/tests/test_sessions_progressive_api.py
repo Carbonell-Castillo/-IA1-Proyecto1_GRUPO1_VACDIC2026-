@@ -1,16 +1,29 @@
-"""Pruebas exhaustivas de API, PySwip, concurrencia, borde y anti-fuga para sesiones (#13)."""
+"""Pruebas exhaustivas de API, PySwip, concurrencia real, borde y anti-spoiler para sesiones (#13)."""
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import json
 from uuid import UUID
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.db import SessionLocal
 from app.main import app
 from app.models import Case, Evidence, Patient, Session, SessionAction
 from app.services.prolog_engine import RevealedEvidence, prolog_engine
+
+UNREVEALED_SPOILER_IDS = (
+    "ev_ns1_dengue",
+    "ev_dolor_retroocular",
+    "ev_mialgias_artralgias",
+    "ev_tos_seca",
+    "ev_anosmia",
+    "ev_odinofagia_sin_tos",
+    "ev_exudado_amigdalino",
+    "ant_viaje_zona_endemica",
+)
 
 
 def _cleanup(session_ids: list[str], extra_case_ids: list[str] | None = None) -> None:
@@ -27,7 +40,7 @@ def _cleanup(session_ids: list[str], extra_case_ids: list[str] | None = None) ->
 
 
 def test_open_session_initial_state_without_hidden_leaks_and_cases_integration() -> None:
-    """POST /sessions y GET /sessions/{id} no filtran datos ocultos y actualizan GET /cases."""
+    """POST /sessions y GET /sessions/{id} no filtran datos ocultos ni criterios pendientes."""
     created_ids: list[str] = []
     try:
         with TestClient(app) as client:
@@ -88,7 +101,17 @@ def test_open_session_initial_state_without_hidden_leaks_and_cases_integration()
             for cand in data["evaluacion_prolog"]:
                 assert cand["estado"] == "evidencia_insuficiente"
                 assert cand["criterios_cumplidos"] == []
+                assert cand["criterios_faltantes"] == []
+                assert cand["tiene_criterios_ocultos_pendientes"] is True
                 assert cand["reglas_activadas"] == []
+                assert (
+                    "aún faltan hallazgos clínicos por recabar en el expediente"
+                    in cand["explicacion"]
+                )
+
+            eval_json_initial = json.dumps(data["evaluacion_prolog"]).lower()
+            for spoiler_id in ("ev_fiebre_alta", *UNREVEALED_SPOILER_IDS):
+                assert spoiler_id not in eval_json_initial
 
             raw_post = resp.text.lower()
             get_resp = client.get(f"/sessions/{session_id}")
@@ -121,8 +144,8 @@ def test_open_session_initial_state_without_hidden_leaks_and_cases_integration()
         _cleanup(created_ids)
 
 
-def test_progressive_reveal_updates_prolog_compatible_and_descartada() -> None:
-    """SWI-Prolog transiciona paso a paso en caso_fiebre_01 según lo revelado hasta ese instante."""
+def test_progressive_reveal_anti_spoiler_and_prolog_transitions() -> None:
+    """SWI-Prolog transiciona en caso_fiebre_01 sin exponer criterios aún no revelados."""
     created_ids: list[str] = []
     try:
         with TestClient(app) as client:
@@ -134,16 +157,32 @@ def test_progressive_reveal_updates_prolog_compatible_and_descartada() -> None:
             session_id = resp.json()["id"]
             created_ids.append(session_id)
 
-            # Paso 1: un solo signo positivo aún deja evidencia_insuficiente
+            # Paso 1: revelar únicamente ev_fiebre_alta no debe filtrar ningún ID oculto
             step1 = client.post(
                 f"/sessions/{session_id}/actions",
                 json={"action_type": "revelar_evidencia", "target_id": "ev_fiebre_alta"},
             )
             assert step1.status_code == 200
-            eval_1 = {c["id"]: c for c in step1.json()["session"]["evaluacion_prolog"]}
-            assert eval_1["dengue"]["estado"] == "evidencia_insuficiente"
-            assert "ev_fiebre_alta" in eval_1["dengue"]["criterios_cumplidos"]
-            assert eval_1["dengue"]["criterios_faltantes"] == ["ev_ns1_dengue"]
+            step1_eval = step1.json()["session"]["evaluacion_prolog"]
+            eval_1_map = {c["id"]: c for c in step1_eval}
+
+            assert eval_1_map["dengue"]["estado"] == "evidencia_insuficiente"
+            assert "ev_fiebre_alta" in eval_1_map["dengue"]["criterios_cumplidos"]
+            assert set(eval_1_map["dengue"]["criterios_cumplidos"]).issubset(
+                {"ev_fiebre_alta", "evolucion_temporal"}
+            )
+            assert eval_1_map["dengue"]["criterios_faltantes"] == []
+            assert eval_1_map["dengue"]["tiene_criterios_ocultos_pendientes"] is True
+            assert (
+                "hallazgos revelados compatibles hasta ahora (ev_fiebre_alta)"
+                in eval_1_map["dengue"]["explicacion"]
+            )
+
+            eval_1_raw = json.dumps(step1_eval).lower()
+            for spoiler_id in UNREVEALED_SPOILER_IDS:
+                assert spoiler_id not in eval_1_raw, (
+                    f"Spoiler filtrado tras revelar solo fiebre: {spoiler_id}"
+                )
 
             reveal_rest = [
                 ("revelar_evidencia", "ev_dolor_retroocular"),
@@ -172,6 +211,7 @@ def test_progressive_reveal_updates_prolog_compatible_and_descartada() -> None:
             assert eval_map["dengue"]["estado"] == "compatible"
             assert "r_comp_dengue_clinica" in eval_map["dengue"]["reglas_activadas"]
             assert eval_map["dengue"]["criterios_faltantes"] == []
+            assert eval_map["dengue"]["tiene_criterios_ocultos_pendientes"] is False
             assert "r_comp_dengue_clinica" in eval_map["dengue"]["explicacion"]
 
             assert eval_map["influenza"]["estado"] == "descartada"
@@ -283,8 +323,92 @@ def test_two_sessions_isolation_and_real_concurrency() -> None:
         _cleanup(created_ids)
 
 
+def test_concurrent_writes_on_same_session_assign_unique_sequence_and_deduplicate_retries() -> None:
+    """Escrituras concurrentes sobre la misma sesión generan sequence_order único 1..N sin fallar."""
+    created_ids: list[str] = []
+    try:
+        with TestClient(app) as client:
+            session_id = client.post(
+                "/sessions",
+                json={"case_id": "caso_fiebre_01", "difficulty": "facil"},
+            ).json()["id"]
+            created_ids.append(session_id)
+
+        distinct_targets = [
+            ("revelar_evidencia", "ev_fiebre_alta"),
+            ("revelar_evidencia", "ev_dolor_retroocular"),
+            ("revelar_evidencia", "ev_mialgias_artralgias"),
+            ("revelar_evidencia", "ev_exantema_maculopapular"),
+            ("revelar_antecedente", "ant_viaje_zona_endemica"),
+            ("revelar_declaracion", "dec_niega_viaje"),
+        ]
+
+        def post_action(item: tuple[str, str]) -> tuple[int, bool, int]:
+            action_type, target_id = item
+            with TestClient(app) as worker_client:
+                resp = worker_client.post(
+                    f"/sessions/{session_id}/actions",
+                    json={"action_type": action_type, "target_id": target_id},
+                )
+            assert resp.status_code == 200, resp.text
+            body = resp.json()
+            return (
+                resp.status_code,
+                body["already_revealed"],
+                body["action"]["sequence_order"],
+            )
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            distinct_results = list(pool.map(post_action, distinct_targets))
+
+        assert all(st == 200 and not already for st, already, _ in distinct_results)
+        assert sorted(seq for _, _, seq in distinct_results) == [1, 2, 3, 4, 5, 6]
+
+        with SessionLocal() as db:
+            rows = list(
+                db.scalars(
+                    select(SessionAction)
+                    .where(SessionAction.session_id == UUID(session_id))
+                    .order_by(SessionAction.sequence_order.asc())
+                ).all()
+            )
+            assert len(rows) == 6
+            assert [r.sequence_order for r in rows] == [1, 2, 3, 4, 5, 6]
+
+        def post_same_target(_idx: int) -> tuple[int, int]:
+            with TestClient(app) as worker_client:
+                resp = worker_client.post(
+                    f"/sessions/{session_id}/actions",
+                    json={
+                        "action_type": "revelar_evidencia",
+                        "target_id": "ev_ns1_dengue",
+                    },
+                )
+            assert resp.status_code == 200, resp.text
+            return resp.status_code, resp.json()["action"]["sequence_order"]
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            duplicate_results = list(pool.map(post_same_target, range(3)))
+
+        assert all(st == 200 and seq == 7 for st, seq in duplicate_results)
+
+        with SessionLocal() as db:
+            rows_after = list(
+                db.scalars(
+                    select(SessionAction)
+                    .where(SessionAction.session_id == UUID(session_id))
+                    .order_by(SessionAction.sequence_order.asc())
+                ).all()
+            )
+            assert len(rows_after) == 7
+            assert [r.sequence_order for r in rows_after] == [1, 2, 3, 4, 5, 6, 7]
+            assert rows_after[-1].target_id == "ev_ns1_dengue"
+    finally:
+        _cleanup(created_ids)
+
+
 def test_session_idempotency_validations_cross_case_and_closed_conflict() -> None:
-    """Valida 404/422/409, caso inactivo, target de otro caso e idempotencia en PostgreSQL."""
+    """Valida 404/422/409, uq_session_actions_session_seq, caso inactivo e idempotencia."""
     created_ids: list[str] = []
     extra_cases = ["caso_inactivo_test_13", "caso_otro_test_13"]
     try:
@@ -457,6 +581,20 @@ def test_session_idempotency_validations_cross_case_and_closed_conflict() -> Non
                     ).all()
                 )
                 assert len(db_rows) == 2
+
+                # Verifica la restricción física uq_session_actions_session_seq en PostgreSQL
+                dup_seq = SessionAction(
+                    session_id=UUID(session_id),
+                    action_type="reveal_evidence",
+                    target_id="ev_mialgias_artralgias",
+                    sequence_order=1,
+                )
+                db.add(dup_seq)
+                try:
+                    db.commit()
+                    assert False, "Debió fallar uq_session_actions_session_seq"
+                except IntegrityError:
+                    db.rollback()
 
                 row = db.get(Session, UUID(session_id))
                 assert row is not None

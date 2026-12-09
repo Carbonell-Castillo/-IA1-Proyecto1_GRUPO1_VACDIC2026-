@@ -110,6 +110,11 @@ class SessionAction(Base):
             "target_id",
             name="uq_session_actions_idempotency",
         ),
+        UniqueConstraint(
+            "session_id",
+            "sequence_order",
+            name="uq_session_actions_session_seq",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(

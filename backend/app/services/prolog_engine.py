@@ -53,12 +53,12 @@ def normalize_session_atom(session_id: str) -> str:
 def _format_candidate_explanation(
     estado: str,
     criterios_cumplidos: list[str],
-    criterios_faltantes: list[str],
     evidencias_soporte: list[str],
     reglas_activadas: list[str],
     motivo: str,
+    revealed_id_set: set[str],
 ) -> str:
-    """Construye una explicación legible a partir únicamente de los términos devueltos por Prolog."""
+    """Construye una explicación segura sin nombrar ningún hallazgo aún no revelado."""
     reglas_txt = ", ".join(reglas_activadas) if reglas_activadas else "sin regla activada"
     if estado == "descartada":
         return (
@@ -72,19 +72,16 @@ def _format_candidate_explanation(
             f"Compatible en SWI-Prolog: criterios cumplidos ({cumplidos_txt}) "
             f"respaldados por ({soporte_txt}) bajo regla(s) {reglas_txt}."
         )
-    if criterios_cumplidos and criterios_faltantes:
+
+    cumplidos_revelados = [c for c in criterios_cumplidos if c in revealed_id_set]
+    if cumplidos_revelados:
         return (
-            "Evidencia insuficiente en SWI-Prolog: criterios cumplidos "
-            f"({', '.join(criterios_cumplidos)}); aún faltan ({', '.join(criterios_faltantes)})."
-        )
-    if criterios_faltantes:
-        return (
-            "Evidencia insuficiente en SWI-Prolog: faltan criterios mínimos por revelar "
-            f"({', '.join(criterios_faltantes)})."
+            "Evidencia insuficiente en SWI-Prolog: hallazgos revelados compatibles hasta ahora "
+            f"({', '.join(cumplidos_revelados)}); aún se requieren hallazgos clínicos adicionales del expediente."
         )
     return (
-        "Evidencia insuficiente en SWI-Prolog: aún no se han revelado hallazgos "
-        "suficientes para evaluar esta candidata."
+        "Evidencia insuficiente en SWI-Prolog: aún faltan hallazgos clínicos "
+        "por recabar en el expediente para evaluar esta hipótesis."
     )
 
 
@@ -441,18 +438,26 @@ class PrologEngine:
                 raw_evaluations.append((safe_cand, comp_row, prog_row, demo_row))
 
         evaluated: list[dict[str, Any]] = []
+        revealed_id_set = {
+            item.id if isinstance(item, RevealedEvidence) else item[0]
+            for item in evidencias_reveladas
+        } | {
+            item.id if isinstance(item, RevealedAntecedent) else item[0]
+            for item in antecedentes_revelados
+        }
+
         for safe_cand, comp_row, prog_row, demo_row in raw_evaluations:
-            criterios_cumplidos = (
+            raw_cumplidos = (
                 [str(x) for x in (comp_row["CriteriosCumplidos"] or [])]
                 if comp_row
                 else []
             )
-            criterios_faltantes = (
+            raw_faltantes = (
                 [str(x) for x in (comp_row["CriteriosFaltantes"] or [])]
                 if comp_row
                 else []
             )
-            evidencias_soporte = (
+            raw_soporte = (
                 [str(x) for x in (comp_row["EvidenciasSoporte"] or [])]
                 if comp_row
                 else []
@@ -463,6 +468,19 @@ class PrologEngine:
                 else []
             )
             estado_comp = str(comp_row["Estado"]) if comp_row else "evidencia_insuficiente"
+
+            criterios_cumplidos = [
+                x
+                for x in raw_cumplidos
+                if x in revealed_id_set
+                or (
+                    x == "evolucion_temporal"
+                    and any(item in revealed_id_set for item in raw_cumplidos)
+                )
+            ]
+            criterios_faltantes = [x for x in raw_faltantes if x in revealed_id_set]
+            evidencias_soporte = [x for x in raw_soporte if x in revealed_id_set]
+            tiene_criterios_ocultos_pendientes = False
 
             if prog_row and str(prog_row["EstadoProg"]) == "descartada":
                 estado = "descartada"
@@ -475,6 +493,10 @@ class PrologEngine:
             else:
                 estado = estado_comp
                 reglas_activadas = reglas_comp
+                if estado != "compatible":
+                    tiene_criterios_ocultos_pendientes = any(
+                        x not in revealed_id_set for x in raw_faltantes
+                    ) or estado == "evidencia_insuficiente"
                 if prog_row:
                     motivo = str(prog_row["MotivoProg"])
                 elif demo_row:
@@ -492,16 +514,17 @@ class PrologEngine:
                     "estado": estado,
                     "criterios_cumplidos": criterios_cumplidos,
                     "criterios_faltantes": criterios_faltantes,
+                    "tiene_criterios_ocultos_pendientes": tiene_criterios_ocultos_pendientes,
                     "evidencias_soporte": evidencias_soporte,
                     "reglas_activadas": reglas_activadas,
                     "motivo": motivo,
                     "explicacion": _format_candidate_explanation(
                         estado=estado,
                         criterios_cumplidos=criterios_cumplidos,
-                        criterios_faltantes=criterios_faltantes,
                         evidencias_soporte=evidencias_soporte,
                         reglas_activadas=reglas_activadas,
                         motivo=motivo,
+                        revealed_id_set=revealed_id_set,
                     ),
                 }
             )
