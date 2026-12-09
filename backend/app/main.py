@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import SessionLocal, get_db
 from app.routers.cases import router as cases_router
+from app.routers.sessions import router as sessions_router
 from app.routers.prolog import router as prolog_router
 from app.services.case_loader import seed_default_cases
 from app.services.prolog_engine import prolog_engine
@@ -48,6 +49,7 @@ app.add_middleware(
 )
 
 app.include_router(cases_router)
+app.include_router(sessions_router)
 app.include_router(prolog_router)
 
 

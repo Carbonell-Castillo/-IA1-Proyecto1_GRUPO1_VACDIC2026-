@@ -1,0 +1,204 @@
+"""Esquemas Pydantic para sesiones e investigación progresiva."""
+
+from datetime import datetime
+from decimal import Decimal
+from typing import Annotated, Literal, Union
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+ActionInputType = Literal[
+    "revelar_evidencia",
+    "revelar_antecedente",
+    "revelar_declaracion",
+]
+ActionCategory = Literal[
+    "sintoma",
+    "signo",
+    "prueba",
+    "antecedente",
+    "declaracion",
+]
+SessionDifficulty = Literal["facil", "normal", "dificil"]
+
+
+class SessionCreateRequest(BaseModel):
+    """Solicitud para abrir una sesión clínica aislada."""
+
+    case_id: str = Field(..., min_length=1, max_length=100)
+    difficulty: SessionDifficulty = "normal"
+
+    @field_validator("difficulty", mode="before")
+    @classmethod
+    def normalize_difficulty(cls, value: object) -> object:
+        if isinstance(value, str):
+            raw = value.strip().lower()
+            if raw == "basico":
+                return "facil"
+            if raw == "intermedio":
+                return "normal"
+            return raw
+        return value
+
+
+class SessionActionCreateRequest(BaseModel):
+    """Solicitud para revelar una evidencia, antecedente o declaración en sesión."""
+
+    action_type: ActionInputType
+    target_id: str = Field(..., min_length=1, max_length=100)
+    idempotency_key: str | None = Field(default=None, max_length=120)
+
+
+class PatientPublicInfo(BaseModel):
+    """Datos públicos iniciales del paciente sin exponer antecedentes ocultos."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    edad_anios: Decimal
+    peso_kg: Decimal
+    sexo: str
+    embarazo: str
+    motivo_consulta: str
+
+
+class HiddenClinicalActionItem(BaseModel):
+    """Ítem oculto de evidencia o antecedente (cero fuga de resultados o alarmas)."""
+
+    id: str
+    categoria: Literal["sintoma", "signo", "prueba", "antecedente"]
+    action_type: Literal["revelar_evidencia", "revelar_antecedente"]
+    etiqueta_accion: str
+    revelado: Literal[False] = False
+
+
+class HiddenStatementActionItem(BaseModel):
+    """Ítem oculto de declaración (solo expone etiqueta y a quién se interroga)."""
+
+    id: str
+    categoria: Literal["declaracion"] = "declaracion"
+    action_type: Literal["revelar_declaracion"] = "revelar_declaracion"
+    etiqueta_accion: str
+    fuente: Literal["paciente", "familiar"]
+    revelado: Literal[False] = False
+
+
+class RevealedEvidenceItem(BaseModel):
+    """Evidencia clínica revelada en esta sesión."""
+
+    id: str
+    categoria: Literal["sintoma", "signo", "prueba"]
+    action_type: Literal["revelar_evidencia"] = "revelar_evidencia"
+    etiqueta_accion: str
+    revelado: Literal[True] = True
+    descripcion: str
+    resultado: str
+    valor_medido: str | None = None
+    unidad: str | None = None
+    dia_inicio: int | None = None
+    orden_temporal: int
+    es_alarma: bool
+
+
+class RevealedRiskItem(BaseModel):
+    """Antecedente / factor de riesgo revelado en esta sesión."""
+
+    id: str
+    categoria: Literal["antecedente"] = "antecedente"
+    action_type: Literal["revelar_antecedente"] = "revelar_antecedente"
+    subcategoria: str
+    etiqueta_accion: str
+    revelado: Literal[True] = True
+    descripcion: str
+    valor: str
+
+
+class RevealedStatementItem(BaseModel):
+    """Declaración revelada del paciente o familiar en esta sesión."""
+
+    id: str
+    categoria: Literal["declaracion"] = "declaracion"
+    action_type: Literal["revelar_declaracion"] = "revelar_declaracion"
+    etiqueta_accion: str
+    fuente: Literal["paciente", "familiar"]
+    revelado: Literal[True] = True
+    texto: str
+    momento_temporal: str | None = None
+    ref_concepto: str
+    valor_declarado: str
+
+
+EvidenceCatalogItem = Annotated[
+    Union[HiddenClinicalActionItem, RevealedEvidenceItem],
+    Field(discriminator="revelado"),
+]
+RiskCatalogItem = Annotated[
+    Union[HiddenClinicalActionItem, RevealedRiskItem],
+    Field(discriminator="revelado"),
+]
+StatementCatalogItem = Annotated[
+    Union[HiddenStatementActionItem, RevealedStatementItem],
+    Field(discriminator="revelado"),
+]
+
+
+class GroupedActionsCatalog(BaseModel):
+    """Catálogo de acciones agrupado por categoría clínica."""
+
+    sintoma: list[EvidenceCatalogItem]
+    signo: list[EvidenceCatalogItem]
+    prueba: list[EvidenceCatalogItem]
+    antecedente: list[RiskCatalogItem]
+    declaracion: list[StatementCatalogItem]
+
+
+class CandidateEvaluationItem(BaseModel):
+    """Evaluación de una candidata calculada exclusivamente en SWI-Prolog."""
+
+    id: str
+    nombre: str
+    estado: str
+    criterios_cumplidos: list[str]
+    criterios_faltantes: list[str]
+    evidencias_soporte: list[str]
+    reglas_activadas: list[str]
+    motivo: str
+    explicacion: str
+
+
+class SessionActionLogItem(BaseModel):
+    """Entrada cronológica en la bitácora de hallazgos revelados."""
+
+    sequence_order: int
+    action_type: ActionInputType
+    target_id: str
+    categoria: ActionCategory
+    resumen: str
+    created_at: datetime
+
+
+class SessionDetailResponse(BaseModel):
+    """Estado completo y seguro de una sesión activa o cerrada."""
+
+    id: UUID
+    case_id: str
+    case_title: str
+    motivo_consulta: str
+    status: Literal["open", "closed"]
+    difficulty: SessionDifficulty
+    hints_limit: int
+    hints_used: int
+    started_at: datetime
+    finished_at: datetime | None = None
+    duration_seconds: int | None = None
+    paciente: PatientPublicInfo
+    acciones_disponibles: GroupedActionsCatalog
+    evaluacion_prolog: list[CandidateEvaluationItem]
+    bitacora: list[SessionActionLogItem]
+
+
+class SessionActionExecutionResponse(BaseModel):
+    """Respuesta al ejecutar una revelación progresiva en una sesión."""
+
+    already_revealed: bool
+    action: SessionActionLogItem
+    session: SessionDetailResponse
