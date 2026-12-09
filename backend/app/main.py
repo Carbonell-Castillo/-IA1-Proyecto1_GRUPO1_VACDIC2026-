@@ -25,6 +25,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             tables = set(inspect(db.bind).get_table_names())
             if "cases" in tables:
                 seed_default_cases(db)
+                prolog_engine.sync_facts_from_db(db)
         finally:
             db.close()
     yield
