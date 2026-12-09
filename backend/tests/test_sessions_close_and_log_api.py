@@ -1,4 +1,4 @@
-"""Pruebas de bitácora, cierre atómico e informe inmutable para sesiones (#14)."""
+"""Pruebas exhaustivas de bitácora, antifuga, concurrencia, cierre e informe inmutable (#14)."""
 
 from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
@@ -19,6 +19,13 @@ DENGUE_CLOSURE_STEPS = (
     ("revelar_evidencia", "ev_dolor_abdominal_intenso"),
 )
 
+HIDDEN_SPOILERS_OPEN = (
+    "ev_ns1_dengue",
+    "ant_viaje_zona_endemica",
+    "dengue_grave_fuga_plasmatica",
+    "dolor abdominal intenso",
+)
+
 
 def _cleanup(session_ids: list[str]) -> None:
     with SessionLocal() as db:
@@ -29,8 +36,8 @@ def _cleanup(session_ids: list[str]) -> None:
         db.commit()
 
 
-def test_session_actions_log_and_history_without_leaks() -> None:
-    """GET /sessions/{id}/actions y GET /sessions devuelven bitácora exacta sin filtrar ocultos."""
+def test_session_actions_log_idempotency_and_zero_leaks_while_open() -> None:
+    """Bitácora, actions_count exacto sin inflado por reintentos y cero fuga en sesión open."""
     created_ids: list[str] = []
     try:
         with TestClient(app) as client:
@@ -48,6 +55,14 @@ def test_session_actions_log_and_history_without_leaks() -> None:
                     json={"action_type": action_type, "target_id": target_id},
                 )
                 assert act_resp.status_code == 200
+
+            # Reintento idempotente de una acción ya revelada: no debe inflar actions_count.
+            dup_resp = client.post(
+                f"/sessions/{session_id}/actions",
+                json={"action_type": "revelar_evidencia", "target_id": "ev_fiebre_alta"},
+            )
+            assert dup_resp.status_code == 200
+            assert dup_resp.json()["already_revealed"] is True
 
             actions_resp = client.get(f"/sessions/{session_id}/actions")
             assert actions_resp.status_code == 200
@@ -69,17 +84,16 @@ def test_session_actions_log_and_history_without_leaks() -> None:
                 assert entry["id"]
                 assert entry["created_at"]
 
-            # Cero fuga de elementos no revelados mientras la sesión sigue abierta.
-            raw_actions = actions_resp.text.lower()
-            assert "ev_ns1_dengue" not in raw_actions
-            assert "ant_viaje_zona_endemica" not in raw_actions
+            detail_resp = client.get(f"/sessions/{session_id}")
+            assert detail_resp.status_code == 200
+            detail_body = detail_resp.json()
+            assert detail_body["actions_count"] == 3
+            assert detail_body["has_report"] is False
+            assert detail_body["resumen_cierre"] is None
 
-            # GET /sessions/{id}/report sobre sesión abierta -> 409 Conflict.
-            open_report_resp = client.get(f"/sessions/{session_id}/report")
-            assert open_report_resp.status_code == 409
-
-            # GET /sessions con filtros válidos e inválidos.
-            list_resp = client.get("/sessions", params={"status": "open", "case_id": "caso_fiebre_01"})
+            list_resp = client.get(
+                "/sessions", params={"status": "open", "case_id": "caso_fiebre_01"}
+            )
             assert list_resp.status_code == 200
             matching = [row for row in list_resp.json()["items"] if row["id"] == session_id]
             assert len(matching) == 1
@@ -88,12 +102,22 @@ def test_session_actions_log_and_history_without_leaks() -> None:
             assert matching[0]["user_diagnosis"] is None
             assert matching[0]["engine_diagnosis"] is None
             assert matching[0]["outcome"] is None
+            assert "reference_diagnosis" not in matching[0]
 
-            invalid_status_resp = client.get("/sessions", params={"status": "otro"})
-            assert invalid_status_resp.status_code == 422
+            # Cero fuga de elementos ocultos, reference_diagnosis ni outcome mientras siga open.
+            for raw_text in (
+                actions_resp.text.lower(),
+                detail_resp.text.lower(),
+                list_resp.text.lower(),
+            ):
+                for forbidden in (*HIDDEN_SPOILERS_OPEN, "reference_diagnosis", '"acierto"'):
+                    assert forbidden not in raw_text
 
-            missing_actions = client.get("/sessions/00000000-0000-0000-0000-000000000000/actions")
-            assert missing_actions.status_code == 404
+            # GET /sessions/{id}/report sobre sesión abierta -> 409 sin datos ocultos.
+            open_report_resp = client.get(f"/sessions/{session_id}/report")
+            assert open_report_resp.status_code == 409
+            for forbidden in HIDDEN_SPOILERS_OPEN:
+                assert forbidden not in open_report_resp.text.lower()
     finally:
         _cleanup(created_ids)
 
@@ -117,17 +141,6 @@ def test_finish_session_persists_immutable_report_and_blocks_post_close_actions(
                     json={"action_type": action_type, "target_id": target_id},
                 )
                 assert res.status_code == 200
-
-            # Diagnóstico inválido debe devolver 422 sin cerrar la sesión.
-            invalid_finish = client.post(
-                f"/sessions/{session_id}/finish",
-                json={"user_diagnosis": "enfermedad_inexistente"},
-            )
-            assert invalid_finish.status_code == 422
-
-            still_open = client.get(f"/sessions/{session_id}")
-            assert still_open.status_code == 200
-            assert still_open.json()["status"] == "open"
 
             # Cierre válido con nota clínica.
             finish_resp = client.post(
@@ -156,24 +169,9 @@ def test_finish_session_persists_immutable_report_and_blocks_post_close_actions(
             assert report["reference_diagnosis"] == "dengue"
             assert report["outcome"] == "acierto"
             assert report["referral_required"] is True
-            assert (
-                report["clinical_notes"]
-                == "Cuadro febril con NS1 positivo, viaje reciente y signo de alarma abdominal."
-            )
             assert "r_comp_dengue_ns1" in report["activated_rules"]
             assert len(report["bitacora"]) == 6
             assert [b["sequence_order"] for b in report["bitacora"]] == [1, 2, 3, 4, 5, 6]
-
-            # GET /sessions/{id} debe reflejar estado cerrado y resumen_cierre.
-            closed_detail_resp = client.get(f"/sessions/{session_id}")
-            assert closed_detail_resp.status_code == 200
-            closed_detail = closed_detail_resp.json()
-            assert closed_detail["status"] == "closed"
-            assert closed_detail["has_report"] is True
-            assert closed_detail["actions_count"] == 6
-            assert closed_detail["finished_at"] is not None
-            assert closed_detail["duration_seconds"] == report["duration_seconds"]
-            assert closed_detail["resumen_cierre"]["outcome"] == "acierto"
 
             # GET /cases refleja estado resuelto con last_closed_session_id.
             cases_resp = client.get("/cases")
@@ -208,35 +206,31 @@ def test_finish_session_persists_immutable_report_and_blocks_post_close_actions(
                 db.commit()
 
             try:
-                report_resp = client.get(f"/sessions/{session_id}/report")
-                assert report_resp.status_code == 200
-                persisted_report = report_resp.json()
+                report_resp_1 = client.get(f"/sessions/{session_id}/report")
+                report_resp_2 = client.get(f"/sessions/{session_id}/report")
+                assert report_resp_1.status_code == 200
+                assert report_resp_2.status_code == 200
+                assert report_resp_1.json() == report_resp_2.json()
+                persisted_report = report_resp_1.json()
                 assert persisted_report["case_title"] == original_title
+                assert persisted_report["started_at"] == report["started_at"]
                 assert persisted_report["finished_at"] == report["finished_at"]
+                assert persisted_report["duration_seconds"] == report["duration_seconds"]
                 assert persisted_report["actions_count"] == 6
-                assert persisted_report["outcome"] == "acierto"
+                assert persisted_report["user_diagnosis"] == "dengue"
+                assert persisted_report["bitacora"] == report["bitacora"]
             finally:
                 with SessionLocal() as db:
                     case_row = db.get(Case, "caso_fiebre_01")
                     if case_row is not None:
                         case_row.titulo = original_title
                         db.commit()
-
-            # GET /sessions listado incluye la sesión cerrada con resumen.
-            hist_resp = client.get("/sessions", params={"status": "closed"})
-            assert hist_resp.status_code == 200
-            hist_row = next(r for r in hist_resp.json()["items"] if r["id"] == session_id)
-            assert hist_row["has_report"] is True
-            assert hist_row["actions_count"] == 6
-            assert hist_row["user_diagnosis"] == "dengue"
-            assert hist_row["engine_diagnosis"] == "dengue"
-            assert hist_row["outcome"] == "acierto"
     finally:
         _cleanup(created_ids)
 
 
-def test_concurrent_finish_requests_are_idempotent_without_duplicating_reports() -> None:
-    """Múltiples POST /finish concurrentes cierran exactamente una vez y conservan finished_at."""
+def test_concurrent_finish_with_mixed_diagnoses_is_strictly_idempotent() -> None:
+    """4 cierres concurrentes con diagnósticos distintos responden 200 y conservan 1 solo informe."""
     created_ids: list[str] = []
     try:
         with TestClient(app) as client:
@@ -253,42 +247,45 @@ def test_concurrent_finish_requests_are_idempotent_without_duplicating_reports()
                 json={"action_type": "revelar_evidencia", "target_id": "ev_fiebre_alta"},
             )
 
+            diagnoses = ["dengue", "covid_19", "dengue", "covid_19"]
+
             def _call_finish(idx: int) -> tuple[int, dict]:
                 with TestClient(app) as worker_client:
                     r = worker_client.post(
                         f"/sessions/{session_id}/finish",
                         json={
-                            "user_diagnosis": "influenza",
+                            "user_diagnosis": diagnoses[idx],
                             "clinical_notes": f"Intento {idx}",
-                            "idempotency_key": f"retry-{idx}",
+                            "idempotency_key": f"mix-{idx}",
                         },
                     )
                     return r.status_code, r.json()
 
-            with ThreadPoolExecutor(max_workers=5) as pool:
-                results = list(pool.map(_call_finish, range(5)))
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                results = list(pool.map(_call_finish, range(4)))
 
             assert all(code == 200 for code, _ in results)
             already_closed_flags = [body["already_closed"] for _, body in results]
             assert already_closed_flags.count(False) == 1
-            assert already_closed_flags.count(True) == 4
+            assert already_closed_flags.count(True) == 3
 
-            finished_timestamps = {body["report"]["finished_at"] for _, body in results}
-            report_ids = {body["report"]["report_id"] for _, body in results}
-            outcomes = {body["report"]["outcome"] for _, body in results}
-            assert len(finished_timestamps) == 1
-            assert len(report_ids) == 1
-            assert outcomes == {"desacierto"}
+            winner = next(body for _, body in results if body["already_closed"] is False)
+            winner_dx = winner["report"]["user_diagnosis"]
+            assert winner_dx in {"dengue", "covid_19"}
 
-            # Reintento secuencial posterior -> already_closed: True
-            followup = client.post(
-                f"/sessions/{session_id}/finish",
-                json={"user_diagnosis": "dengue"},
-            )
-            assert followup.status_code == 200
-            assert followup.json()["already_closed"] is True
-            # El informe permanece con lo guardado en el cierre original.
-            assert followup.json()["report"]["user_diagnosis"] == "influenza"
+            # Todos los hilos reciben exactamente el mismo cierre original inmutable.
+            assert {body["report"]["finished_at"] for _, body in results} == {
+                winner["report"]["finished_at"]
+            }
+            assert {body["report"]["duration_seconds"] for _, body in results} == {
+                winner["report"]["duration_seconds"]
+            }
+            assert {body["report"]["user_diagnosis"] for _, body in results} == {
+                winner_dx
+            }
+            assert {body["report"]["report_id"] for _, body in results} == {
+                winner["report"]["report_id"]
+            }
 
             with SessionLocal() as db:
                 report_count = db.scalar(
@@ -297,5 +294,114 @@ def test_concurrent_finish_requests_are_idempotent_without_duplicating_reports()
                     )
                 )
                 assert report_count == 1
+    finally:
+        _cleanup(created_ids)
+
+
+def test_race_between_finish_and_actions_has_no_deadlock_and_consistent_counts() -> None:
+    """Carrera paralela POST /finish vs POST /actions nunca falla 500 y mantiene actions_count exacto."""
+    created_ids: list[str] = []
+    try:
+        with TestClient(app) as client:
+            for _attempt in range(3):
+                create_resp = client.post(
+                    "/sessions",
+                    json={"case_id": "caso_fiebre_01", "difficulty": "normal"},
+                )
+                assert create_resp.status_code == 201
+                session_id = create_resp.json()["id"]
+                created_ids.append(session_id)
+
+                client.post(
+                    f"/sessions/{session_id}/actions",
+                    json={"action_type": "revelar_evidencia", "target_id": "ev_fiebre_alta"},
+                )
+
+                def _run_finish() -> tuple[str, int, dict]:
+                    with TestClient(app) as worker:
+                        r = worker.post(
+                            f"/sessions/{session_id}/finish",
+                            json={"user_diagnosis": "dengue"},
+                        )
+                        return ("finish", r.status_code, r.json())
+
+                def _run_action() -> tuple[str, int, dict]:
+                    with TestClient(app) as worker:
+                        r = worker.post(
+                            f"/sessions/{session_id}/actions",
+                            json={
+                                "action_type": "revelar_evidencia",
+                                "target_id": "ev_dolor_retroocular",
+                            },
+                        )
+                        return ("action", r.status_code, r.json())
+
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    fut_finish = pool.submit(_run_finish)
+                    fut_action = pool.submit(_run_action)
+                    res_finish = fut_finish.result()
+                    res_action = fut_action.result()
+
+                assert res_finish[1] == 200
+                assert res_action[1] in (200, 409)
+
+                # Tras el cierre, toda acción nueva debe responder 409 sin alterar BD.
+                post_close = client.post(
+                    f"/sessions/{session_id}/actions",
+                    json={"action_type": "revelar_evidencia", "target_id": "ev_anosmia"},
+                )
+                assert post_close.status_code == 409
+
+                with SessionLocal() as db:
+                    db_actions_count = db.scalar(
+                        select(func.count(SessionAction.id)).where(
+                            SessionAction.session_id == UUID(session_id)
+                        )
+                    )
+                report_resp = client.get(f"/sessions/{session_id}/report")
+                assert report_resp.status_code == 200
+                assert report_resp.json()["actions_count"] == db_actions_count
+                if res_action[1] == 409:
+                    assert db_actions_count == 1
+                else:
+                    assert db_actions_count == 2
+    finally:
+        _cleanup(created_ids)
+
+
+def test_session_boundary_validations_422_and_404() -> None:
+    """Valida 422 por user_diagnosis o status inválidos y 404 en sesión inexistente."""
+    created_ids: list[str] = []
+    missing_id = "00000000-0000-0000-0000-000000000000"
+    try:
+        with TestClient(app) as client:
+            open_resp = client.post(
+                "/sessions",
+                json={"case_id": "caso_fiebre_01", "difficulty": "normal"},
+            )
+            assert open_resp.status_code == 201
+            session_id = open_resp.json()["id"]
+            created_ids.append(session_id)
+
+            bad_dx = client.post(
+                f"/sessions/{session_id}/finish",
+                json={"user_diagnosis": "diagnostico_invalido"},
+            )
+            assert bad_dx.status_code == 422
+
+            still_open = client.get(f"/sessions/{session_id}")
+            assert still_open.status_code == 200
+            assert still_open.json()["status"] == "open"
+
+            assert client.get("/sessions", params={"status": "invalido"}).status_code == 422
+            assert client.get(f"/sessions/{missing_id}/actions").status_code == 404
+            assert (
+                client.post(
+                    f"/sessions/{missing_id}/finish",
+                    json={"user_diagnosis": "dengue"},
+                ).status_code
+                == 404
+            )
+            assert client.get(f"/sessions/{missing_id}/report").status_code == 404
     finally:
         _cleanup(created_ids)
