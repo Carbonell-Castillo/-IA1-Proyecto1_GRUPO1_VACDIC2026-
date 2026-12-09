@@ -1,5 +1,6 @@
 export type CaseStatus = "sin_iniciar" | "en_progreso" | "resuelto";
 export type DifficultyFilter = "facil" | "normal" | "dificil";
+export type CaseDifficulty = DifficultyFilter;
 
 export interface HealthResponse {
   status: string;
@@ -23,6 +24,8 @@ export interface CaseListResponse {
   items: CaseListItem[];
   total: number;
 }
+
+export type CasesResponse = CaseListResponse;
 
 export interface EvidenciaItem {
   id: string;
@@ -88,7 +91,7 @@ export async function fetchBackendHealth(): Promise<
 export async function fetchCases(filters?: {
   dificultad?: string;
   estado?: string;
-}): Promise<BackendResult<CaseListResponse>> {
+}): Promise<BackendResult<CasesResponse>> {
   const params = new URLSearchParams();
   if (filters?.dificultad) {
     params.set("dificultad", filters.dificultad);
@@ -111,7 +114,7 @@ export async function fetchCases(filters?: {
         error: `No fue posible obtener los casos (HTTP ${response.status}).`,
       };
     }
-    const data = (await response.json()) as CaseListResponse;
+    const data = (await response.json()) as CasesResponse;
     return { ok: true, status: response.status, data };
   } catch (error) {
     return {
@@ -121,6 +124,62 @@ export async function fetchCases(filters?: {
         error instanceof Error
           ? `Backend no disponible (${error.message})`
           : "Backend no disponible al consultar casos.",
+    };
+  }
+}
+
+export async function fetchCasesFromClient(filters?: {
+  dificultad?: string;
+  estado?: string;
+}): Promise<BackendResult<CasesResponse>> {
+  const params = new URLSearchParams();
+  if (filters?.dificultad) {
+    params.set("dificultad", filters.dificultad);
+  }
+  if (filters?.estado) {
+    params.set("estado", filters.estado);
+  }
+  const qs = params.toString();
+
+  try {
+    const response = await fetch(`/api/cases${qs ? `?${qs}` : ""}`, {
+      cache: "no-store",
+    });
+    const text = await response.text();
+    let payload: Record<string, unknown> | null = null;
+    try {
+      payload = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      payload = null;
+    }
+
+    if (!response.ok) {
+      const errorMessage =
+        typeof payload?.error === "string"
+          ? payload.error
+          : typeof payload?.detail === "string"
+            ? payload.detail
+            : `Error al cargar expedientes (HTTP ${response.status}).`;
+      return {
+        ok: false,
+        status: response.status,
+        error: errorMessage,
+      };
+    }
+
+    return {
+      ok: true,
+      status: response.status,
+      data: payload as unknown as CasesResponse,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        error instanceof Error
+          ? `No se pudo contactar la API (${error.message}).`
+          : "No se pudo contactar la API.",
     };
   }
 }

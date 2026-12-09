@@ -11,6 +11,7 @@ import {
   Layers,
   LayoutGrid,
   RefreshCw,
+  Shield,
   ShieldAlert,
   Stethoscope,
   UserCheck,
@@ -57,6 +58,8 @@ export function AppShell({
   initialHealth,
 }: AppShellProps) {
   const pathname = usePathname();
+  const isAdminRoute = pathname.startsWith("/admin");
+
   const [healthState, setHealthState] = useState<
     BackendResult<HealthResponse> | undefined
   >(initialHealth);
@@ -205,14 +208,41 @@ export function AppShell({
             })}
           </nav>
 
-          <div className="order-2 flex items-center gap-2.5 lg:order-3">
-            <span className="hidden items-center gap-1.5 rounded-full border border-[#E2E8EC] bg-[#F3F6F7] px-3 py-1.5 text-xs font-medium text-[#2A424D] sm:inline-flex">
-              <UserCheck
-                className="h-3.5 w-3.5 text-[#104B5A]"
-                strokeWidth={1.75}
-              />
-              <span>Médico Investigador</span>
+          <div className="order-2 flex flex-wrap items-center gap-2 lg:order-3">
+            <span
+              className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium sm:inline-flex ${
+                isAdminRoute
+                  ? "border-[#104B5A]/25 bg-[#EDF5F7] text-[#104B5A]"
+                  : "border-[#E2E8EC] bg-[#F3F6F7] text-[#2A424D]"
+              }`}
+            >
+              {isAdminRoute ? (
+                <Shield
+                  className="h-3.5 w-3.5 text-[#104B5A]"
+                  strokeWidth={1.75}
+                />
+              ) : (
+                <UserCheck
+                  className="h-3.5 w-3.5 text-[#104B5A]"
+                  strokeWidth={1.75}
+                />
+              )}
+              <span>
+                {isAdminRoute ? "Modo: Administración" : "Médico Investigador"}
+              </span>
             </span>
+
+            <Link
+              href="/admin"
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                isAdminRoute
+                  ? "border-[#0E2630] bg-[#0E2630] text-white"
+                  : "border-[#E2E8EC] bg-white text-[#2A424D] hover:border-[#104B5A]/40 hover:bg-[#EDF5F7] hover:text-[#0E2630]"
+              }`}
+            >
+              <Shield className="h-3.5 w-3.5" strokeWidth={1.75} />
+              <span>Administración</span>
+            </Link>
 
             <div className="relative" ref={popoverRef}>
               <button
@@ -233,7 +263,10 @@ export function AppShell({
                   aria-hidden="true"
                 />
                 <span>{statusTone.label}</span>
-                <ChevronDown className="h-3.5 w-3.5 opacity-70" strokeWidth={1.75} />
+                <ChevronDown
+                  className="h-3.5 w-3.5 opacity-70"
+                  strokeWidth={1.75}
+                />
               </button>
 
               {popoverOpen && (
