@@ -22,12 +22,14 @@ Archivo: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). Se ejecut
 | `prolog (plunit)` | `swipl -g run_tests -t halt` por cada archivo de `backend/prolog/tests/` (`*.pl`, `*.plt`) | Pruebas en `backend/prolog/tests/` |
 | `backend (pytest)` | Imagen `runtime` (verificación de PySwip), `alembic upgrade head` y `pytest` contra PostgreSQL 17.12 | `backend/requirements.txt` |
 | `frontend (next build)` | `npm ci` y `next build` dentro de `frontend/Dockerfile` | `frontend/package-lock.json` |
+| `e2e (playwright)` | Levanta el stack con `docker compose up --wait` y ejecuta `frontend/e2e/` con Playwright (Chromium) | `docker-compose.yml` y `frontend/playwright.config.ts` |
 | `verify` | Resume los anteriores: falla si alguno falla o se cancela | Siempre (**check obligatorio**) |
 
 - plunit corre en la etapa `prolog-test` de `backend/Dockerfile`: solo SWI-Prolog, sin dependencias de Python, así que no necesita `requirements.txt`.
 - pytest corre en la etapa `test`. Ambas usan las mismas versiones de Python y SWI-Prolog que producción.
 - Los jobs de un componente que todavía no existe aparecen como omitidos. Se activan solos cuando el componente llega a `main` o al PR.
 - Si pytest no encuentra pruebas (código 5), se marca como advertencia.
+- Playwright corre en la imagen oficial `mcr.microsoft.com/playwright` con la misma versión fijada en `frontend/package.json`. El reporte HTML y las trazas de fallos quedan como artefacto `playwright-report`.
 - El reporte `pytest.xml` queda como artefacto `pytest-report` de cada ejecución.
 
 ## Seguridad del workflow
