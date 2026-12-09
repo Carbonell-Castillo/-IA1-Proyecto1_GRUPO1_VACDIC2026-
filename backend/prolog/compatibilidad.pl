@@ -8,6 +8,7 @@
 :- use_module(library(lists)).
 :- use_module('contrato').
 :- use_module('casos/caso_fiebre').
+:- use_module('casos/caso_respiratorio').
 
 :- multifile
     candidata_registrada/2,
@@ -38,6 +39,16 @@ evidencia_cronologia_registrada(caso_fiebre_01, EvId, DiaInicio) :-
 
 regla_compatibilidad_registrada(caso_fiebre_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias) :-
     caso_fiebre:criterio_compatibilidad_f(caso_fiebre_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias).
+
+% Caso 3: Problema respiratorio (delegado a caso_respiratorio.pl)
+candidata_registrada(caso_respiratorio_01, CandidataId) :-
+    caso_respiratorio:candidata_caso_r(caso_respiratorio_01, CandidataId, _Complicaciones).
+
+evidencia_cronologia_registrada(caso_respiratorio_01, EvId, DiaInicio) :-
+    caso_respiratorio:evidencia_caso_r(caso_respiratorio_01, EvId, _Tipo, _Res, _Val, _Uni, DiaInicio, _Alarma).
+
+regla_compatibilidad_registrada(caso_respiratorio_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias) :-
+    caso_respiratorio:criterio_compatibilidad_r(caso_respiratorio_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias).
 
 % Caso base de contrato M1: caso_demo
 candidata_registrada(caso_demo, enf_demo_a).
