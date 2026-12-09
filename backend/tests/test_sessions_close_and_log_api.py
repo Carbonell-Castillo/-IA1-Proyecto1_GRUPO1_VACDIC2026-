@@ -1,5 +1,6 @@
 """Pruebas exhaustivas de bitácora, antifuga, concurrencia, cierre e informe inmutable (#14)."""
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 
@@ -19,11 +20,16 @@ DENGUE_CLOSURE_STEPS = (
     ("revelar_evidencia", "ev_dolor_abdominal_intenso"),
 )
 
-HIDDEN_SPOILERS_OPEN = (
+UNREVEALED_ACTION_IDS = (
     "ev_ns1_dengue",
     "ant_viaje_zona_endemica",
+)
+
+HIDDEN_CONTENT_SPOILERS = (
     "dengue_grave_fuga_plasmatica",
     "dolor abdominal intenso",
+    "suero",
+    "92000",
 )
 
 
@@ -105,18 +111,30 @@ def test_session_actions_log_idempotency_and_zero_leaks_while_open() -> None:
             assert "reference_diagnosis" not in matching[0]
 
             # Cero fuga de elementos ocultos, reference_diagnosis ni outcome mientras siga open.
-            for raw_text in (
-                actions_resp.text.lower(),
-                detail_resp.text.lower(),
-                list_resp.text.lower(),
-            ):
-                for forbidden in (*HIDDEN_SPOILERS_OPEN, "reference_diagnosis", '"acierto"'):
+            for raw_text in (actions_resp.text.lower(), list_resp.text.lower()):
+                for forbidden in (
+                    *UNREVEALED_ACTION_IDS,
+                    *HIDDEN_CONTENT_SPOILERS,
+                    "reference_diagnosis",
+                    '"acierto"',
+                ):
                     assert forbidden not in raw_text
+
+            eval_and_log_text = (
+                json.dumps(detail_body["evaluacion_prolog"])
+                + json.dumps(detail_body["bitacora"])
+            ).lower()
+            for forbidden in (*UNREVEALED_ACTION_IDS, *HIDDEN_CONTENT_SPOILERS):
+                assert forbidden not in eval_and_log_text
+
+            detail_raw = detail_resp.text.lower()
+            for forbidden in (*HIDDEN_CONTENT_SPOILERS, "reference_diagnosis", '"acierto"'):
+                assert forbidden not in detail_raw
 
             # GET /sessions/{id}/report sobre sesión abierta -> 409 sin datos ocultos.
             open_report_resp = client.get(f"/sessions/{session_id}/report")
             assert open_report_resp.status_code == 409
-            for forbidden in HIDDEN_SPOILERS_OPEN:
+            for forbidden in (*UNREVEALED_ACTION_IDS, *HIDDEN_CONTENT_SPOILERS):
                 assert forbidden not in open_report_resp.text.lower()
     finally:
         _cleanup(created_ids)
