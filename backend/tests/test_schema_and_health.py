@@ -47,7 +47,7 @@ def test_health_endpoint_returns_ok() -> None:
     assert payload["status"] == "ok"
     assert payload["database"] == "ok"
     assert payload["prolog"] == "ok_logic_detective"
-    assert payload["alembic_revision"] == "0002_session_actions_seq_unique"
+    assert payload["alembic_revision"] == "0003_session_report_closure_fields"
 
 
 def test_alembic_schema_contains_all_11_tables() -> None:
