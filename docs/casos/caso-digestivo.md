@@ -95,7 +95,7 @@ Una declaración sobre el concepto `X` se compara con la evidencia `ev_X` y con 
 
 ## 5. Catálogo de `12` Reglas
 
-Once reglas son ejecutables en este caso; la alarma `r_alarm_intox_deshidratacion` queda catalogada y se implementa en `#24`.
+Las 12 reglas son ejecutables: 11 se evalúan en `caso_digestivo.pl` y la alarma `r_alarm_intox_deshidratacion` en `alarmas.pl` (`#24`, ver [alarmas-y-complicaciones.md](../qa/alarmas-y-complicaciones.md)).
 
 | `ReglaId` | Candidata | Tipo | Criterio lógico (ventana) | Fuente |
 |---|---|---|---|---|
@@ -141,7 +141,7 @@ Con todo el expediente revelado, solo `intoxicacion_alimentaria` queda `compatib
 |---|---|---|
 | `Q05` | Alimento de riesgo y aparición rápida → `evaluar_diagnostico/9` pone `intoxicacion_alimentaria` primera en el ranking (`confirmado_probable`, `alto`). | `q05_alimento_y_aparicion_rapida` |
 | `Q06` | Laboratorio de heces positivo para amebas (hipotético) → `DiagnosticoProbable = amebiasis`, con `gastroenteritis_viral` en nivel `bajo`. | `q06_laboratorio_positivo_para_amebas` |
-| `Q07` | Signo de alarma revelado → referencia prioritaria. | Pendiente de `#24` (`evaluar_alarmas/6`) y `#22`. |
+| `Q07` | Signo de alarma revelado → `evaluar_alarmas/6` devuelve `RequiereReferencia = si` y la farmacia de `#22` responde `referencia_prioritaria`. | `u10_deshidratacion_revelada_pide_referencia` y `q07_alarma_digestiva_lleva_a_referencia_prioritaria` en [alarmas.plt](../../backend/prolog/tests/alarmas.plt). |
 | `Q08` | Evidencia parcial con el laboratorio oculto → ninguna explicación menciona IDs no revelados. | `evidencia_oculta_no_aparece_en_la_explicacion` y `test_evidencia_oculta_no_aparece_en_la_evaluacion` |
 
 ---
