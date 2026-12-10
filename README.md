@@ -37,6 +37,8 @@ cp .env.example .env
 
 Edita `.env` y cambia al menos `POSTGRES_PASSWORD` (solo letras, números, `-` o `_`, porque forma parte de `DATABASE_URL`). `.env` no se versiona. Compose falla con un mensaje claro si falta `POSTGRES_DB`, `POSTGRES_USER` o `POSTGRES_PASSWORD`.
 
+Para habilitar Administración, genera `ADMIN_API_TOKEN` con `openssl rand -hex 32` y guarda el valor en ese `.env` local ignorado. La API y el proxy de Next.js fallan cerrados si falta. En la VM de Compute Engine, guarda la credencial en Google Cloud Secret Manager y expórtala al proceso de Compose desde la cuenta de servicio de despliegue; no la incluyas en Git ni en la imagen. En producción, Next.js marca la cookie como `Secure`, por lo que el sitio debe servirse mediante HTTPS.
+
 Comprueba que la configuración es válida:
 
 ```bash
@@ -175,7 +177,13 @@ frontend/
 
 ![Diagrama de despliegue en GCP](docs/diagramas/05-despliegue-gcp.png)
 
-En la VM no se construye: Compose descarga las imágenes del SHA aprobado de `main`. En el `.env` de la VM:
+En la VM no se construye: Compose descarga las imágenes del SHA aprobado de `main`. La cuenta de servicio de despliegue debe tener acceso de lectura al secreto `logic-detective-admin-api-token`. Inyéctalo al ejecutar Compose para no escribirlo en el repositorio ni en la imagen:
+
+```bash
+export ADMIN_API_TOKEN="$(gcloud secrets versions access latest --secret=logic-detective-admin-api-token)"
+```
+
+El resto de valores de Compose sigue en el `.env` de la VM:
 
 ```bash
 IMAGE_REGISTRY=ghcr.io/carbonell-castillo/logic-detective

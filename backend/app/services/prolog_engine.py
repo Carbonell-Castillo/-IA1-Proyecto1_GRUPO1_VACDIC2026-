@@ -40,6 +40,9 @@ DEFAULT_CONTRADICTIONS_PATH = (
 DEFAULT_EXPLANATION_HINTS_PATH = (
     Path(__file__).resolve().parents[2] / "prolog" / "explicacion_pistas.pl"
 )
+DEFAULT_PHARMACY_CATALOG_PATH = (
+    Path(__file__).resolve().parents[2] / "prolog" / "catalogo_farmacia.pl"
+)
 
 
 def validate_safe_atom(value: str, field_name: str) -> str:
@@ -152,6 +155,7 @@ class PrologEngine:
         compatibility_path: Path | None = None,
         contradictions_path: Path | None = None,
         explanation_hints_path: Path | None = None,
+        pharmacy_catalog_path: Path | None = None,
     ) -> None:
         self._lock = threading.Lock()
         self._contract_path = (contract_path or DEFAULT_CONTRACT_PATH).resolve()
@@ -163,6 +167,9 @@ class PrologEngine:
         ).resolve()
         self._explanation_hints_path = (
             explanation_hints_path or DEFAULT_EXPLANATION_HINTS_PATH
+        ).resolve()
+        self._pharmacy_catalog_path = (
+            pharmacy_catalog_path or DEFAULT_PHARMACY_CATALOG_PATH
         ).resolve()
         self._prolog = Prolog()
         self._loaded = False
@@ -189,10 +196,15 @@ class PrologEngine:
             raise FileNotFoundError(
                 f"No se encontró el archivo Prolog: {self._explanation_hints_path}"
             )
+        if not self._pharmacy_catalog_path.is_file():
+            raise FileNotFoundError(
+                f"No se encontró el archivo Prolog: {self._pharmacy_catalog_path}"
+            )
         self._prolog.consult(self._contract_path.as_posix())
         self._prolog.consult(self._compatibility_path.as_posix())
         self._prolog.consult(self._contradictions_path.as_posix())
         self._prolog.consult(self._explanation_hints_path.as_posix())
+        self._prolog.consult(self._pharmacy_catalog_path.as_posix())
         self._loaded = True
 
     def _ensure_dynamic_declared_locked(self) -> None:
@@ -346,6 +358,125 @@ class PrologEngine:
             "antecedentes_count": len(risk_factors),
             "declaraciones_count": len(statements),
         }
+
+    def list_loaded_knowledge_base(self) -> list[dict[str, Any]]:
+        """Proyecta los hechos db_* activos que están cargados en SWI-Prolog.
+
+        La proyección devuelve identificadores y categorías. Omite valores clínicos,
+        texto de declaraciones, resultados de pruebas y datos demográficos.
+        """
+        with self._lock:
+            self._ensure_loaded_locked()
+            self._ensure_dynamic_declared_locked()
+            cases = list(
+                self._prolog.query(
+                    "db_caso(CasoId, Titulo, _Motivo, Dificultad)"
+                )
+            )
+            result: list[dict[str, Any]] = []
+            for case_row in sorted(cases, key=lambda row: str(row["CasoId"])):
+                case_id = validate_safe_atom(str(case_row["CasoId"]), "case_id")
+                patients = list(
+                    self._prolog.query(
+                        f"db_paciente({case_id}, PacId, _, _, _, _, _)"
+                    )
+                )
+                candidates = list(
+                    self._prolog.query(
+                        f"db_candidata({case_id}, CandId, _)"
+                    )
+                )
+                evidences = list(
+                    self._prolog.query(
+                        f"db_evidencia({case_id}, EvId, Tipo, _, _, _, _, Orden, _)"
+                    )
+                )
+                risk_factors = list(
+                    self._prolog.query(
+                        f"db_antecedente({case_id}, AntId, Categoria, _, _)"
+                    )
+                )
+                statements = list(
+                    self._prolog.query(
+                        f"db_declaracion({case_id}, DecId, Fuente, _, Concepto, _, _)"
+                    )
+                )
+                result.append(
+                    {
+                        "caso_id": case_id,
+                        "titulo": str(case_row["Titulo"]),
+                        "dificultad": str(case_row["Dificultad"]),
+                        "pacientes": {
+                            "estado": "integrada",
+                            "hechos": [
+                                {"id": str(row["PacId"])} for row in patients
+                            ],
+                        },
+                        "candidatas": {
+                            "estado": "integrada",
+                            "hechos": [
+                                {"id": str(row["CandId"])} for row in candidates
+                            ],
+                        },
+                        "evidencias": {
+                            "estado": "integrada",
+                            "hechos": [
+                                {
+                                    "id": str(row["EvId"]),
+                                    "categoria": str(row["Tipo"]),
+                                    "orden_temporal": int(row["Orden"]),
+                                }
+                                for row in evidences
+                            ],
+                        },
+                        "antecedentes": {
+                            "estado": "integrada",
+                            "hechos": [
+                                {
+                                    "id": str(row["AntId"]),
+                                    "categoria": str(row["Categoria"]),
+                                }
+                                for row in risk_factors
+                            ],
+                        },
+                        "declaraciones": {
+                            "estado": "integrada",
+                            "hechos": [
+                                {
+                                    "id": str(row["DecId"]),
+                                    "fuente": str(row["Fuente"]),
+                                    "concepto": str(row["Concepto"]),
+                                }
+                                for row in statements
+                            ],
+                        },
+                    }
+                )
+        return result
+
+    def list_active_catalog_medicines(self) -> list[dict[str, Any]]:
+        """Consulta medicamento_catalogo/7 activo directamente en SWI-Prolog."""
+        with self._lock:
+            self._ensure_loaded_locked()
+            rows = list(
+                self._prolog.query(
+                    "catalogo_farmacia:medicamento_catalogo("
+                    "MedId, Nombre, PrincipioActivo, Clase, Presentacion, Via, true)"
+                )
+            )
+
+        return [
+            {
+                "id": str(row["MedId"]),
+                "nombre": str(row["Nombre"]),
+                "principio_activo": str(row["PrincipioActivo"]),
+                "clase_farmacologica": str(row["Clase"]),
+                "presentacion": str(row["Presentacion"]),
+                "via": str(row["Via"]),
+                "activo": True,
+            }
+            for row in sorted(rows, key=lambda item: str(item["MedId"]))
+        ]
 
     def evaluar_candidata(
         self,

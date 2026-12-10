@@ -20,6 +20,44 @@ export interface HealthResponse {
   alembic_revision: string | null;
 }
 
+export interface KnowledgeBaseFact {
+  id: string;
+  categoria?: string | null;
+  orden_temporal?: number | null;
+  fuente?: string | null;
+  concepto?: string | null;
+  nombre?: string | null;
+  principio_activo?: string | null;
+  clase_farmacologica?: string | null;
+  presentacion?: string | null;
+  via?: string | null;
+  activo?: boolean | null;
+}
+
+export interface KnowledgeBaseCategory {
+  estado: "integrada" | "no_integrada";
+  hechos: KnowledgeBaseFact[];
+}
+
+export interface KnowledgeBaseCase {
+  caso_id: string;
+  titulo: string;
+  dificultad: string;
+  pacientes: KnowledgeBaseCategory;
+  candidatas: KnowledgeBaseCategory;
+  evidencias: KnowledgeBaseCategory;
+  antecedentes: KnowledgeBaseCategory;
+  declaraciones: KnowledgeBaseCategory;
+}
+
+export interface KnowledgeBaseResponse {
+  motor: "swi_prolog";
+  estado: "ok" | "sin_hechos";
+  control_acceso: "token_compartido";
+  casos: KnowledgeBaseCase[];
+  catalogo_farmacia: KnowledgeBaseCategory;
+}
+
 export interface CaseListItem {
   id: string;
   titulo: string;
@@ -299,6 +337,10 @@ export interface BackendResult<T> {
   error?: string;
 }
 
+export interface AdminSessionResponse {
+  authenticated: true;
+}
+
 export function getApiUrl(): string {
   return (process.env.API_URL || "http://localhost:8000").replace(/\/+$/, "");
 }
@@ -426,6 +468,88 @@ export async function fetchCasesFromClient(filters?: {
           : "No se pudo contactar la API.",
     };
   }
+}
+
+export async function fetchKnowledgeBaseFromClient(): Promise<
+  BackendResult<KnowledgeBaseResponse>
+> {
+  try {
+    const response = await fetch("/api/admin/knowledge-base", {
+      cache: "no-store",
+    });
+    const text = await response.text();
+    let payload: Record<string, unknown> | null = null;
+    try {
+      payload = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      payload = null;
+    }
+
+    if (!response.ok) {
+      const errorMessage =
+        typeof payload?.detail === "string"
+          ? payload.detail
+          : `No fue posible consultar la base de conocimiento (HTTP ${response.status}).`;
+      return { ok: false, status: response.status, error: errorMessage };
+    }
+    return {
+      ok: true,
+      status: response.status,
+      data: payload as unknown as KnowledgeBaseResponse,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        error instanceof Error
+          ? `No se pudo contactar la API (${error.message}).`
+          : "No se pudo contactar la API para consultar la base de conocimiento.",
+    };
+  }
+}
+
+export async function createAdminSessionFromClient(
+  credential: string,
+): Promise<BackendResult<AdminSessionResponse>> {
+  try {
+    const response = await fetch("/api/admin/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ credential }),
+      cache: "no-store",
+    });
+    const payload = (await response.json().catch(() => null)) as
+      | { authenticated?: true; detail?: string }
+      | null;
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: response.status,
+        error:
+          payload?.detail ??
+          `No fue posible iniciar la sesión administrativa (HTTP ${response.status}).`,
+      };
+    }
+    return {
+      ok: true,
+      status: response.status,
+      data: { authenticated: true },
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        error instanceof Error
+          ? error.message
+          : "No fue posible iniciar la sesión administrativa.",
+    };
+  }
+}
+
+export async function endAdminSessionFromClient(): Promise<void> {
+  await fetch("/api/admin/session", { method: "DELETE", cache: "no-store" });
 }
 
 export async function fetchSessionDetail(

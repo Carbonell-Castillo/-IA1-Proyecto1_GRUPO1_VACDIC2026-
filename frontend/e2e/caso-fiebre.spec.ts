@@ -55,6 +55,12 @@ async function expectEstados(page: Page, esperado: Record<string, string>) {
 
 test("caso de fiebre: abrir, revelar, registrar y cerrar", async ({ page }) => {
   let sesionId = "";
+  const knowledgeBaseRequests: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/admin/knowledge-base")) {
+      knowledgeBaseRequests.push(request.url());
+    }
+  });
 
   await test.step("abrir caso_fiebre_01 desde el inicio (#12)", async () => {
     await page.goto("/");
@@ -73,6 +79,9 @@ test("caso de fiebre: abrir, revelar, registrar y cerrar", async ({ page }) => {
     sesionId = page.url().split("/").pop()!;
     await expect(page.getByRole("heading", { level: 1, name: CASO.titulo })).toBeVisible();
     await expect(page.getByText("Abierta", { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Base de conocimiento" }),
+    ).toHaveCount(0);
   });
 
   await test.step("paso 0: sin evidencia oculta y todo en evidencia_insuficiente (#13)", async () => {
@@ -193,6 +202,7 @@ test("caso de fiebre: abrir, revelar, registrar y cerrar", async ({ page }) => {
 
     await page.goto("/historial");
     await expect(page.locator(`a[href="/consulta/${sesionId}/informe"]`)).toBeVisible();
+    expect(knowledgeBaseRequests).toEqual([]);
   });
 });
 
