@@ -15,6 +15,19 @@ Este registro consolida las referencias médicas oficiales que respaldan las reg
 
 ---
 
+## 1.1 Casos Clínicos — Caso 2: Malestar Digestivo (`#23`)
+
+| Candidata | Fuente oficial | Sección consultada | Fecha de consulta | Reglas / hechos asociados | Prueba que lo verifica |
+|---|---|---|---|---|---|
+| **`intoxicacion_alimentaria`** | [CDC — About Staph Food Poisoning](https://www.cdc.gov/staph-food-poisoning/about/) y [CDC — Food Poisoning Symptoms](https://www.cdc.gov/food-safety/signs-symptoms/index.html) | *Symptoms* (inicio súbito entre 30 minutos y 8 horas después de comer; náuseas, vómitos, cólico y diarrea; dura 24 horas o menos); *Risky foods* (alimentos manipulados que no se cocinan después, como sándwiches y pastelillos, o alimentos fuera de refrigeración); signos de deshidratación (orina escasa, boca seca, mareo al ponerse de pie) | `2026-12-09` | `r_comp_intox_clinica`, `r_comp_intox_inicio_rapido`, `r_comp_intox_brote`, `r_alarm_intox_deshidratacion`, `ev_nauseas_intensas`, `ev_vomitos_repetidos`, `ev_colico_abdominal`, `ev_inicio_subito_postprandial`, `ev_deshidratacion_alarma`, `ant_ingesta_alimento_riesgo`, `ant_comensales_afectados` | [caso_digestivo.plt](../backend/prolog/tests/caso_digestivo.plt) (`Q05`) y [test_caso_digestivo.py](../backend/tests/test_caso_digestivo.py) |
+| **`gastroenteritis_viral`** | [MedlinePlus — Gastroenteritis viral](https://medlineplus.gov/spanish/ency/article/000252.htm) y [CDC — About Norovirus](https://www.cdc.gov/norovirus/about/index.html) | *Síntomas* (dolor abdominal, diarrea, náuseas y vómitos; inicio 4 a 48 horas después del contacto; mejora en pocos días); *Causas* (contagio de persona a persona, alimentos o agua contaminados) | `2026-12-09` | `r_comp_gastro_viral_clinica`, `r_comp_gastro_viral_contacto`, `r_excl_gastro_viral_panel_neg`, `ev_diarrea_acuosa`, `ev_panel_viral_gastrointestinal`, `ant_contacto_gastroenteritis` | [caso_digestivo.plt](../backend/prolog/tests/caso_digestivo.plt) |
+| **`amebiasis`** | [CDC — Amebiasis](https://www.cdc.gov/amebiasis/about/index.html) | *Symptoms* (diarrea, dolor y cólico abdominal; disentería amebiana con sangre en heces; inicio habitual de 2 a 4 semanas); *Risk factors* (viaje a zonas tropicales con saneamiento deficiente); *Diagnosis* (muestras de heces y pruebas que distinguen *E. histolytica*); complicación: absceso hepático | `2026-12-09` | `r_comp_amebiasis_disenteria`, `r_comp_amebiasis_antigeno`, `r_excl_amebiasis_antigeno_neg`, `ev_diarrea_sanguinolenta`, `ev_antigeno_entamoeba_heces`, `ev_hepatomegalia_dolorosa`, `ant_viaje_saneamiento_deficiente` | [caso_digestivo.plt](../backend/prolog/tests/caso_digestivo.plt) (`Q06`) |
+| **`gastritis`** | [MedlinePlus — Gastritis](https://medlineplus.gov/spanish/ency/article/001150.htm) | *Síntomas* (dolor en la parte superior del abdomen, náuseas y vómitos); *Causas* (aspirina, ibuprofeno o naproxeno, alcohol, *H. pylori*); *Pruebas* (*H. pylori* en aliento o heces, endoscopia) | `2026-12-09` | `r_comp_gastritis_clinica`, `r_comp_gastritis_h_pylori`, `ev_dolor_epigastrico`, `ev_antigeno_h_pylori_heces`, `ant_uso_aines_alcohol` | [caso_digestivo.plt](../backend/prolog/tests/caso_digestivo.plt) |
+
+> Las exclusiones por una sola prueba negativa (panel viral, antígeno de *Entamoeba*) son una simplificación académica del caso; las fuentes no las establecen como regla clínica.
+
+---
+
 ## 1.2 Casos Clínicos — Caso 3: Problema Respiratorio (`#16`)
 
 | Candidata | Fuente oficial | Sección consultada | Fecha de consulta | Reglas / hechos asociados | Prueba que lo verifica |

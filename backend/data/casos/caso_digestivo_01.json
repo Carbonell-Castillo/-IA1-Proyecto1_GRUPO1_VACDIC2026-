@@ -1,0 +1,448 @@
+{
+  "contract_version": "1.0.0",
+  "case": {
+    "id": "caso_digestivo_01",
+    "titulo": "Vómitos, cólico y diarrea de inicio súbito",
+    "motivo_consulta": "Paciente femenina de 23 años que consulta por náuseas, vómitos repetidos, cólico abdominal y diarrea acuosa que comenzaron de forma súbita hace unas horas.",
+    "dificultad_sugerida": "dificil",
+    "activo": true
+  },
+  "patient": {
+    "id": "pac_digestivo_01",
+    "case_id": "caso_digestivo_01",
+    "edad_anios": 23,
+    "edad_unidad": "anios",
+    "peso_kg": 56.0,
+    "peso_unidad": "kg",
+    "sexo": "femenino",
+    "embarazo": "negativo",
+    "alergias": [
+      { "id": "salicilatos", "tipo": "clase_farmacologica", "estado": "positivo" },
+      { "id": "acetaminofen", "tipo": "principio_activo", "estado": "negativo" },
+      { "id": "metronidazol", "tipo": "principio_activo", "estado": "desconocido" }
+    ],
+    "enfermedades_cronicas": [
+      { "id": "enfermedad_renal_cronica", "estado": "negativo" },
+      { "id": "diabetes_mellitus", "estado": "negativo" }
+    ],
+    "medicamentos_actuales": [
+      { "id": "levotiroxina", "estado": "positivo", "dosis": 50, "unidad": "mcg", "frecuencia_horas": 24 },
+      { "id": "omeprazol", "estado": "negativo" }
+    ]
+  },
+  "candidates": [
+    {
+      "id": "intoxicacion_alimentaria",
+      "nombre": "Intoxicación alimentaria (toxina estafilocócica)",
+      "complicaciones_asociadas": ["deshidratacion_moderada_grave", "desequilibrio_electrolitico"]
+    },
+    {
+      "id": "gastroenteritis_viral",
+      "nombre": "Gastroenteritis viral",
+      "complicaciones_asociadas": ["deshidratacion", "transmision_intrafamiliar"]
+    },
+    {
+      "id": "amebiasis",
+      "nombre": "Amebiasis intestinal",
+      "complicaciones_asociadas": ["disenteria_amebiana", "absceso_hepatico_amebiano"]
+    },
+    {
+      "id": "gastritis",
+      "nombre": "Gastritis aguda",
+      "complicaciones_asociadas": ["ulcera_peptica", "hemorragia_digestiva_alta"]
+    }
+  ],
+  "evidences": [
+    {
+      "id": "ev_nauseas_intensas",
+      "tipo": "sintoma",
+      "descripcion": "Náuseas intensas y persistentes que impiden comer",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 1,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_vomitos_repetidos",
+      "tipo": "sintoma",
+      "descripcion": "Más de cinco episodios de vómito en las primeras horas del cuadro",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 2,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_inicio_subito_postprandial",
+      "tipo": "sintoma",
+      "descripcion": "Los síntomas comenzaron de golpe unas 3 horas después de una comida",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 3,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_colico_abdominal",
+      "tipo": "sintoma",
+      "descripcion": "Dolor abdominal tipo cólico difuso que alivia tras evacuar",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 4,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_diarrea_acuosa",
+      "tipo": "sintoma",
+      "descripcion": "Evacuaciones líquidas abundantes sin moco ni sangre visible",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 5,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_dolor_epigastrico",
+      "tipo": "sintoma",
+      "descripcion": "Dolor localizado en la parte superior del abdomen (epigastrio)",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 6,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_fiebre",
+      "tipo": "signo",
+      "descripcion": "Temperatura corporal medida al examen físico",
+      "resultado": "negativo",
+      "valor_medido": "37.2",
+      "unidad": "C",
+      "dia_inicio": 1,
+      "orden_temporal": 7,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_ruidos_hidroaereos_aumentados",
+      "tipo": "signo",
+      "descripcion": "Ruidos intestinales aumentados a la auscultación abdominal",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 8,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_deshidratacion_alarma",
+      "tipo": "signo",
+      "descripcion": "Boca seca, orina escasa y mareo al ponerse de pie (signos de deshidratación)",
+      "resultado": "positivo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 1,
+      "orden_temporal": 9,
+      "visible_inicio": false,
+      "es_alarma": true
+    },
+    {
+      "id": "ev_diarrea_sanguinolenta",
+      "tipo": "sintoma",
+      "descripcion": "Presencia de sangre en las evacuaciones (disentería)",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 10,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_hepatomegalia_dolorosa",
+      "tipo": "signo",
+      "descripcion": "Hígado aumentado de tamaño y doloroso a la palpación",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 11,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_panel_viral_gastrointestinal",
+      "tipo": "prueba",
+      "descripcion": "Panel molecular de virus gastrointestinales en heces (norovirus, rotavirus, adenovirus)",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 12,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_antigeno_entamoeba_heces",
+      "tipo": "prueba",
+      "descripcion": "Prueba de antígeno de Entamoeba histolytica en heces",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 13,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_antigeno_h_pylori_heces",
+      "tipo": "prueba",
+      "descripcion": "Prueba de antígeno de Helicobacter pylori en heces",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 14,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_leucocitos_fecales",
+      "tipo": "prueba",
+      "descripcion": "Búsqueda de leucocitos en heces (diarrea inflamatoria)",
+      "resultado": "negativo",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 2,
+      "orden_temporal": 15,
+      "visible_inicio": false,
+      "es_alarma": false
+    },
+    {
+      "id": "ev_coprocultivo",
+      "tipo": "prueba",
+      "descripcion": "Coprocultivo con flora mixta sin patógeno aislado a las 48 horas",
+      "resultado": "inconcluso",
+      "valor_medido": null,
+      "unidad": "no_aplica",
+      "dia_inicio": 3,
+      "orden_temporal": 16,
+      "visible_inicio": false,
+      "es_alarma": false
+    }
+  ],
+  "risk_factors": [
+    {
+      "id": "ant_ingesta_alimento_riesgo",
+      "categoria": "alimentario",
+      "descripcion": "Comió sándwiches de jamón y pastelillos con crema preparados a mano en una reunión y dejados varias horas sin refrigerar, unas 3 horas antes del inicio",
+      "valor": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_comensales_afectados",
+      "categoria": "epidemiologico",
+      "descripcion": "Al menos tres asistentes que comieron lo mismo presentaron vómitos el mismo día",
+      "valor": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_contacto_gastroenteritis",
+      "categoria": "epidemiologico",
+      "descripcion": "Contacto cercano con una persona con diarrea o vómitos en la última semana",
+      "valor": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_viaje_saneamiento_deficiente",
+      "categoria": "epidemiologico",
+      "descripcion": "Viaje en el último mes a una zona tropical con saneamiento deficiente o consumo de agua no tratada",
+      "valor": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_uso_aines_alcohol",
+      "categoria": "habitos",
+      "descripcion": "Uso frecuente de aspirina, ibuprofeno o naproxeno, o consumo excesivo de alcohol",
+      "valor": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "ant_gastritis_previa",
+      "categoria": "patologico",
+      "descripcion": "Diagnóstico previo de gastritis o úlcera péptica",
+      "valor": "desconocido",
+      "visible_inicio": false
+    }
+  ],
+  "statements": [
+    {
+      "id": "dec_niega_vomitos",
+      "fuente": "paciente",
+      "texto": "Solo tuve náuseas, no he vomitado.",
+      "momento_temporal": "dia_1",
+      "ref_concepto": "vomitos_repetidos",
+      "valor_declarado": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_familiar_confirma_vomitos",
+      "fuente": "familiar",
+      "texto": "Vomitó varias veces en la tarde, no podía retener ni el agua.",
+      "momento_temporal": "dia_1",
+      "ref_concepto": "vomitos_repetidos",
+      "valor_declarado": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_niega_comida_reunion",
+      "fuente": "paciente",
+      "texto": "En la reunión no comí nada, solo tomé agua.",
+      "momento_temporal": "dia_1",
+      "ref_concepto": "ingesta_alimento_riesgo",
+      "valor_declarado": "negativo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_familiar_confirma_comida_reunion",
+      "fuente": "familiar",
+      "texto": "La vi comer sándwiches y pastelillos de la mesa de la reunión.",
+      "momento_temporal": "dia_1",
+      "ref_concepto": "ingesta_alimento_riesgo",
+      "valor_declarado": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_refiere_sangre_heces",
+      "fuente": "paciente",
+      "texto": "Creo que vi sangre en las heces esta mañana.",
+      "momento_temporal": "dia_2",
+      "ref_concepto": "diarrea_sanguinolenta",
+      "valor_declarado": "positivo",
+      "visible_inicio": false
+    },
+    {
+      "id": "dec_niega_fiebre",
+      "fuente": "paciente",
+      "texto": "No he sentido fiebre ni escalofríos.",
+      "momento_temporal": "dia_1",
+      "ref_concepto": "fiebre",
+      "valor_declarado": "negativo",
+      "visible_inicio": false
+    }
+  ],
+  "rules": [
+    { "regla_id": "r_comp_intox_clinica", "candidata_id": "intoxicacion_alimentaria", "tipo": "compatibilidad", "criterio": "Náuseas + vómitos + cólico abdominal el día 1 + ingesta de alimento de riesgo", "fuente_id": "cdc_staph" },
+    { "regla_id": "r_comp_intox_inicio_rapido", "candidata_id": "intoxicacion_alimentaria", "tipo": "compatibilidad", "criterio": "Inicio súbito pocas horas después de comer + náuseas + vómitos el día 1", "fuente_id": "cdc_staph" },
+    { "regla_id": "r_comp_intox_brote", "candidata_id": "intoxicacion_alimentaria", "tipo": "compatibilidad", "criterio": "Vómitos el día 1 + ingesta de alimento de riesgo + otros comensales afectados", "fuente_id": "cdc_staph" },
+    { "regla_id": "r_comp_gastro_viral_clinica", "candidata_id": "gastroenteritis_viral", "tipo": "compatibilidad", "criterio": "Diarrea acuosa + vómitos + cólico en los días 1-3", "fuente_id": "medlineplus_gastro_viral" },
+    { "regla_id": "r_comp_gastro_viral_contacto", "candidata_id": "gastroenteritis_viral", "tipo": "compatibilidad", "criterio": "Diarrea acuosa en los días 1-3 + contacto con persona con gastroenteritis", "fuente_id": "medlineplus_gastro_viral" },
+    { "regla_id": "r_excl_gastro_viral_panel_neg", "candidata_id": "gastroenteritis_viral", "tipo": "exclusion", "criterio": "Panel viral gastrointestinal negativo", "fuente_id": "cdc_norovirus" },
+    { "regla_id": "r_comp_amebiasis_disenteria", "candidata_id": "amebiasis", "tipo": "compatibilidad", "criterio": "Diarrea con sangre + cólico + viaje a zona con saneamiento deficiente (días 1-28)", "fuente_id": "cdc_amebiasis" },
+    { "regla_id": "r_comp_amebiasis_antigeno", "candidata_id": "amebiasis", "tipo": "compatibilidad_confirmatoria", "criterio": "Antígeno de Entamoeba histolytica positivo + cólico (días 1-28)", "fuente_id": "cdc_amebiasis" },
+    { "regla_id": "r_excl_amebiasis_antigeno_neg", "candidata_id": "amebiasis", "tipo": "exclusion", "criterio": "Antígeno de Entamoeba histolytica negativo", "fuente_id": "cdc_amebiasis" },
+    { "regla_id": "r_comp_gastritis_clinica", "candidata_id": "gastritis", "tipo": "compatibilidad", "criterio": "Dolor epigástrico + náuseas + uso de AINE o alcohol (días 1-30)", "fuente_id": "medlineplus_gastritis" },
+    { "regla_id": "r_comp_gastritis_h_pylori", "candidata_id": "gastritis", "tipo": "compatibilidad_confirmatoria", "criterio": "Dolor epigástrico + antígeno de H. pylori positivo (días 1-30)", "fuente_id": "medlineplus_gastritis" },
+    { "regla_id": "r_alarm_intox_deshidratacion", "candidata_id": "intoxicacion_alimentaria", "tipo": "alarma", "criterio": "Signos de deshidratación con vómitos repetidos: referencia médica prioritaria (se implementa en #24)", "fuente_id": "cdc_food_poisoning" }
+  ],
+  "demo_sequence": [
+    {
+      "paso": 0,
+      "descripcion": "Inicio de sesión sin nada revelado",
+      "evidencias_reveladas": [],
+      "antecedentes_revelados": [],
+      "resultado_esperado": {
+        "intoxicacion_alimentaria": "evidencia_insuficiente",
+        "gastroenteritis_viral": "evidencia_insuficiente",
+        "amebiasis": "evidencia_insuficiente",
+        "gastritis": "evidencia_insuficiente"
+      }
+    },
+    {
+      "paso": 1,
+      "descripcion": "Solo se revelan los vómitos",
+      "evidencias_reveladas": [{ "id": "ev_vomitos_repetidos", "valor": "positivo" }],
+      "antecedentes_revelados": [],
+      "resultado_esperado": {
+        "intoxicacion_alimentaria": "evidencia_insuficiente",
+        "gastroenteritis_viral": "evidencia_insuficiente",
+        "amebiasis": "evidencia_insuficiente",
+        "gastritis": "evidencia_insuficiente"
+      }
+    },
+    {
+      "paso": 2,
+      "descripcion": "Náuseas, cólico, diarrea acuosa y alimento de riesgo: intoxicación y gastroenteritis viral se solapan",
+      "evidencias_reveladas": [
+        { "id": "ev_vomitos_repetidos", "valor": "positivo" },
+        { "id": "ev_nauseas_intensas", "valor": "positivo" },
+        { "id": "ev_colico_abdominal", "valor": "positivo" },
+        { "id": "ev_diarrea_acuosa", "valor": "positivo" }
+      ],
+      "antecedentes_revelados": [{ "id": "ant_ingesta_alimento_riesgo", "valor": "positivo" }],
+      "resultado_esperado": {
+        "intoxicacion_alimentaria": "compatible",
+        "gastroenteritis_viral": "compatible",
+        "amebiasis": "evidencia_insuficiente",
+        "gastritis": "evidencia_insuficiente"
+      }
+    },
+    {
+      "paso": 3,
+      "descripcion": "Laboratorio: panel viral y antígeno de Entamoeba negativos",
+      "evidencias_reveladas": [
+        { "id": "ev_vomitos_repetidos", "valor": "positivo" },
+        { "id": "ev_nauseas_intensas", "valor": "positivo" },
+        { "id": "ev_colico_abdominal", "valor": "positivo" },
+        { "id": "ev_diarrea_acuosa", "valor": "positivo" },
+        { "id": "ev_panel_viral_gastrointestinal", "valor": "negativo" },
+        { "id": "ev_antigeno_entamoeba_heces", "valor": "negativo" }
+      ],
+      "antecedentes_revelados": [{ "id": "ant_ingesta_alimento_riesgo", "valor": "positivo" }],
+      "resultado_esperado": {
+        "intoxicacion_alimentaria": "compatible",
+        "gastroenteritis_viral": "descartada",
+        "amebiasis": "descartada",
+        "gastritis": "evidencia_insuficiente"
+      }
+    },
+    {
+      "paso": 4,
+      "descripcion": "Inicio postprandial y comensales afectados: intoxicación con 3 reglas activas",
+      "evidencias_reveladas": [
+        { "id": "ev_vomitos_repetidos", "valor": "positivo" },
+        { "id": "ev_nauseas_intensas", "valor": "positivo" },
+        { "id": "ev_colico_abdominal", "valor": "positivo" },
+        { "id": "ev_diarrea_acuosa", "valor": "positivo" },
+        { "id": "ev_panel_viral_gastrointestinal", "valor": "negativo" },
+        { "id": "ev_antigeno_entamoeba_heces", "valor": "negativo" },
+        { "id": "ev_inicio_subito_postprandial", "valor": "positivo" }
+      ],
+      "antecedentes_revelados": [
+        { "id": "ant_ingesta_alimento_riesgo", "valor": "positivo" },
+        { "id": "ant_comensales_afectados", "valor": "positivo" }
+      ],
+      "resultado_esperado": {
+        "intoxicacion_alimentaria": "compatible",
+        "gastroenteritis_viral": "descartada",
+        "amebiasis": "descartada",
+        "gastritis": "evidencia_insuficiente"
+      }
+    }
+  ]
+}
