@@ -20,6 +20,7 @@ import {
   Loader2,
   Lock,
   MessageSquareQuote,
+  RefreshCw,
   ShieldAlert,
   Stethoscope,
   UserRound,
@@ -61,6 +62,42 @@ const DIFFICULTY_LABELS: Record<string, string> = {
   facil: "Fácil",
   normal: "Normal",
   dificil: "Difícil",
+};
+
+type WorkspaceTab = ActionCategory | "linea_temporal";
+
+const GLOBAL_DIAG_META: Record<
+  string,
+  { label: string; containerClass: string; badgeClass: string }
+> = {
+  confirmado_probable: {
+    label: "Diagnóstico probable",
+    containerClass: "border-[#0F766E]/30 bg-[#F0FDFA]",
+    badgeClass: "border-[#0F766E]/30 bg-white text-[#0F766E]",
+  },
+  empate_clinico: {
+    label: "Empate clínico",
+    containerClass: "border-amber-300 bg-amber-50",
+    badgeClass: "border-amber-300 bg-white text-amber-900",
+  },
+  evidencia_insuficiente: {
+    label: "Evidencia insuficiente",
+    containerClass: "border-[#DCE5E9] bg-[#F7FAFB]",
+    badgeClass: "border-[#DCE5E9] bg-white text-[#3B525E]",
+  },
+  todas_descartadas: {
+    label: "Hipótesis descartadas",
+    containerClass: "border-[#BE123C]/30 bg-[#FFF1F2]",
+    badgeClass: "border-[#BE123C]/30 bg-white text-[#BE123C]",
+  },
+};
+
+const PROBABILITY_LABELS: Record<string, string> = {
+  alto: "Alta",
+  medio: "Media",
+  bajo: "Baja",
+  indeterminado: "Indeterminada",
+  descartada: "Descartada",
 };
 
 const OUTCOME_META: Record<
@@ -155,9 +192,10 @@ export function ConsultationWorkspace({
   initialSession,
 }: ConsultationWorkspaceProps) {
   const [session, setSession] = useState<SessionDetailResponse>(initialSession);
-  const [activeTab, setActiveTab] = useState<ActionCategory>("sintoma");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("sintoma");
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [retryingSync, setRetryingSync] = useState(false);
   const [hint, setHint] = useState<SessionHintResponse | null>(null);
   const [hintError, setHintError] = useState<string | null>(null);
   const [requestingHint, setRequestingHint] = useState(false);
@@ -303,6 +341,34 @@ export function ConsultationWorkspace({
     }
   }
 
+  async function handleRetrySync() {
+    if (retryingSync || isFinishingRef.current) {
+      return;
+    }
+    setRetryingSync(true);
+    try {
+      const latest = await fetchSessionFromClient(session.id);
+      if (!latest.ok || !latest.data) {
+        setActionError(
+          latest.error ?? "No se pudo sincronizar la sesión con el servidor."
+        );
+        return;
+      }
+      setSession((prev) => {
+        if (
+          (prev.status === "closed" || isClosedRef.current) &&
+          latest.data!.status !== "closed"
+        ) {
+          return prev;
+        }
+        return latest.data!;
+      });
+      setActionError(null);
+    } finally {
+      setRetryingSync(false);
+    }
+  }
+
   async function handleRequestHint() {
     if (
       requestingHint ||
@@ -421,7 +487,10 @@ export function ConsultationWorkspace({
     allGroups.antecedente.filter((i) => i.revelado).length +
     allGroups.declaracion.filter((i) => i.revelado).length;
 
-  const activeItems = allGroups[activeTab];
+  const timelineEvents = session.linea_temporal ?? [];
+  const contradictions = session.contradicciones ?? [];
+  const diagnosticoProlog = session.diagnostico_prolog ?? null;
+  const activeItems = activeTab === "linea_temporal" ? [] : allGroups[activeTab];
 
   return (
     <div className="space-y-6">
@@ -591,13 +660,28 @@ export function ConsultationWorkspace({
       {actionError && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-2xl border border-[#BE123C]/30 bg-[#FFF1F2] p-4 text-xs text-[#9F1239]"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#BE123C]/30 bg-[#FFF1F2] p-4 text-xs text-[#9F1239]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <div>
-            <p className="font-semibold">Error al revelar hallazgo</p>
-            <p className="mt-0.5">{actionError}</p>
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <div>
+              <p className="font-semibold">Error de comunicación al consultar</p>
+              <p className="mt-0.5">{actionError}</p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={handleRetrySync}
+            disabled={retryingSync}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#BE123C]/35 bg-white px-3 py-1.5 font-semibold text-[#9F1239] transition-colors hover:bg-[#FFF5F6] disabled:opacity-50"
+          >
+            {retryingSync ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+            )}
+            <span>Reintentar</span>
+          </button>
         </div>
       )}
 
@@ -773,10 +857,84 @@ export function ConsultationWorkspace({
                   </button>
                 );
               })}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "linea_temporal"}
+                onClick={() => setActiveTab("linea_temporal")}
+                className={`inline-flex min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 py-2 text-[11px] font-medium transition-colors ${
+                  activeTab === "linea_temporal"
+                    ? "bg-[#0E2630] text-white"
+                    : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                <span>Línea temporal</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                    activeTab === "linea_temporal"
+                      ? "bg-white/15 text-white"
+                      : "bg-white text-[#556C77]"
+                  }`}
+                >
+                  {timelineEvents.length}
+                </span>
+              </button>
             </div>
 
             <div className="mt-4 space-y-3">
-              {activeItems.length === 0 ? (
+              {activeTab === "linea_temporal" ? (
+                timelineEvents.length === 0 ? (
+                  <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-6 text-center text-xs text-[#556C77]">
+                    La línea temporal se construye automáticamente conforme revelas síntomas, signos, pruebas y declaraciones.
+                  </p>
+                ) : (
+                  <ol className="space-y-2.5" aria-label="Línea temporal clínica">
+                    {timelineEvents.map((ev) => (
+                      <li
+                        key={`${ev.categoria}-${ev.id}`}
+                        className={`rounded-xl border p-4 ${
+                          ev.es_alarma
+                            ? "border-[#BE123C]/35 border-l-4 border-l-[#BE123C] bg-[#FFF1F2]"
+                            : "border-[#DCE5E9] border-l-4 border-l-[#104B5A] bg-white"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-md bg-[#0E2630] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                              {ev.etiqueta_temporal}
+                            </span>
+                            <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 text-[11px] font-medium capitalize text-[#3B525E]">
+                              {ev.categoria === "declaracion" && ev.fuente
+                                ? `Declaración (${ev.fuente})`
+                                : ev.categoria}
+                            </span>
+                            {ev.es_alarma && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#BE123C] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                <ShieldAlert className="h-3 w-3" strokeWidth={2} />
+                                <span>Alarma</span>
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${formatResultBadge(
+                              ev.resultado
+                            )}`}
+                          >
+                            {ev.resultado}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-xs font-semibold text-[#0E2630]">
+                          {ev.titulo}
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-[#3B525E]">
+                          {ev.detalle}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                )
+              ) : activeItems.length === 0 ? (
                 <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-6 text-center text-xs text-[#556C77]">
                   No existen elementos registrados en esta categoría.
                 </p>
@@ -1006,7 +1164,10 @@ export function ConsultationWorkspace({
               </p>
               <ul className="mt-2 space-y-1">
                 {(session.alarmas ?? []).map((alarma) => (
-                  <li key={alarma.regla_id} className="font-mono text-[11px]">
+                  <li
+                    key={`${alarma.evidencia_id}-${alarma.regla_id}`}
+                    className="font-mono text-[11px]"
+                  >
                     {alarma.evidencia_id} → {alarma.regla_id}
                   </li>
                 ))}
@@ -1023,6 +1184,44 @@ export function ConsultationWorkspace({
                   ))}
                 </div>
               )}
+            </section>
+          )}
+
+          {contradictions.length > 0 && (
+            <section
+              aria-label="Contradicciones clínicas"
+              className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-2 font-semibold">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.75} />
+                  <span>Contradicciones detectadas (SWI-Prolog)</span>
+                </p>
+                <span className="rounded-full border border-amber-300 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-900">
+                  {contradictions.length}
+                </span>
+              </div>
+              <ul className="mt-2.5 space-y-2">
+                {contradictions.map((item) => (
+                  <li
+                    key={`${item.regla_id}-${item.id_1}-${item.id_2}`}
+                    className="rounded-xl border border-amber-200 bg-white p-2.5 text-[11px]"
+                  >
+                    <p className="font-semibold text-amber-950">
+                      {item.tipo === "declaracion_vs_evidencia"
+                        ? "Declaración vs Evidencia"
+                        : "Declaración vs Declaración"}
+                      {" · "}
+                      <span className="font-mono">{item.id_1}</span> /{" "}
+                      <span className="font-mono">{item.id_2}</span>
+                    </p>
+                    <p className="mt-1 text-[#3B525E]">
+                      Motivo: <span className="font-mono">{item.motivo}</span> · Regla:{" "}
+                      <span className="font-mono">{item.regla_id}</span>
+                    </p>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
 
@@ -1046,11 +1245,61 @@ export function ConsultationWorkspace({
             </div>
 
             <div className="mt-4 space-y-3.5">
+              {diagnosticoProlog && (() => {
+                const diagMeta =
+                  GLOBAL_DIAG_META[diagnosticoProlog.estado_diagnostico] ??
+                  GLOBAL_DIAG_META.evidencia_insuficiente;
+                const probLabel =
+                  PROBABILITY_LABELS[diagnosticoProlog.nivel_probabilidad] ??
+                  diagnosticoProlog.nivel_probabilidad;
+
+                return (
+                  <div
+                    className={`rounded-xl border p-3.5 text-xs ${diagMeta.containerClass}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${diagMeta.badgeClass}`}
+                      >
+                        {diagMeta.label}
+                      </span>
+                      <span className="rounded-full border border-[#DCE5E9] bg-white px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#3B525E]">
+                        Probabilidad: {probLabel}
+                      </span>
+                    </div>
+                    <p className="mt-2 font-semibold text-[#0E2630]">
+                      {diagnosticoProlog.diagnostico_probable !== "ninguno"
+                        ? diagnosticoProlog.diagnostico_probable_nombre ??
+                          diagnosticoProlog.diagnostico_probable
+                        : diagnosticoProlog.estado_diagnostico === "empate_clinico"
+                          ? "Más de una candidata compatible con la evidencia actual."
+                          : "Continúa revelando hallazgos para definir un diagnóstico probable."}
+                    </p>
+                    {diagnosticoProlog.reglas_activadas.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {diagnosticoProlog.reglas_activadas.map((rule) => (
+                          <span
+                            key={rule}
+                            className="rounded-md border border-[#DCE5E9] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#3B525E]"
+                          >
+                            {rule}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {session.evaluacion_prolog.map((cand) => {
                 const statusMeta =
                   CANDIDATE_STATUS_META[cand.estado] ??
                   CANDIDATE_STATUS_META.evidencia_insuficiente;
                 const StatusIcon = statusMeta.icon;
+                const probCandLabel = cand.nivel_probabilidad
+                  ? PROBABILITY_LABELS[cand.nivel_probabilidad] ??
+                    cand.nivel_probabilidad
+                  : null;
 
                 return (
                   <article
@@ -1066,17 +1315,42 @@ export function ConsultationWorkspace({
                           {cand.id}
                         </p>
                       </div>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}
-                      >
-                        <StatusIcon className="h-3 w-3" strokeWidth={2} />
-                        <span>{statusMeta.label}</span>
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {probCandLabel && cand.puntaje_academico !== undefined && cand.puntaje_academico > 0 && (
+                          <span className="rounded-full border border-[#DCE5E9] bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-[#104B5A]">
+                            {probCandLabel} · {cand.puntaje_academico}/100
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}
+                        >
+                          <StatusIcon className="h-3 w-3" strokeWidth={2} />
+                          <span>{statusMeta.label}</span>
+                        </span>
+                      </div>
                     </div>
 
                     <p className="mt-2.5 text-xs leading-relaxed text-[#3B525E]">
                       {cand.explicacion}
                     </p>
+
+                    {cand.motivos_descarte && cand.motivos_descarte.length > 0 && (
+                      <div className="mt-2.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#BE123C]">
+                          Motivos de descarte
+                        </p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {cand.motivos_descarte.map((mot) => (
+                            <span
+                              key={mot}
+                              className="rounded-md border border-[#BE123C]/25 bg-white px-2 py-0.5 font-mono text-[10px] text-[#BE123C]"
+                            >
+                              {mot}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {cand.criterios_cumplidos.length > 0 && (
                       <div className="mt-2.5">

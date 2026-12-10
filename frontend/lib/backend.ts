@@ -160,14 +160,59 @@ export interface CandidateEvaluationItem {
   id: string;
   nombre: string;
   estado: "compatible" | "descartada" | "evidencia_insuficiente" | string;
+  nivel_probabilidad?: string;
+  puntaje_academico?: number;
   criterios_cumplidos: string[];
   criterios_faltantes: string[];
   tiene_criterios_ocultos_pendientes?: boolean;
   evidencias_soporte: string[];
   evidencias_clave: string[];
+  evidencias_a_favor?: string[];
+  motivos_descarte?: string[];
   reglas_activadas: string[];
   motivo: string;
   explicacion: string;
+}
+
+export interface ContradictionItem {
+  tipo: "declaracion_vs_declaracion" | "declaracion_vs_evidencia";
+  id_1: string;
+  id_2: string;
+  motivo: string;
+  regla_id: string;
+}
+
+export interface RankingCandidataItem {
+  id: string;
+  nombre: string;
+  estado: string;
+  nivel_probabilidad: string;
+  puntaje_academico: number;
+  evidencias_a_favor: string[];
+  motivos_descarte: string[];
+  reglas_activadas: string[];
+}
+
+export interface DiagnosticoPrologSummary {
+  diagnostico_probable: string;
+  diagnostico_probable_nombre: string | null;
+  estado_diagnostico: string;
+  nivel_probabilidad: string;
+  reglas_activadas: string[];
+  ranking_candidatas: RankingCandidataItem[];
+}
+
+export interface TimelineEventItem {
+  id: string;
+  categoria: "sintoma" | "signo" | "prueba" | "declaracion";
+  fuente: string | null;
+  titulo: string;
+  detalle: string;
+  resultado: string;
+  dia: number | null;
+  etiqueta_temporal: string;
+  orden_temporal: number;
+  es_alarma: boolean;
 }
 
 export interface AlarmItem {
@@ -221,9 +266,12 @@ export interface SessionDetailResponse {
   paciente: PatientPublicInfo;
   acciones_disponibles: GroupedActionsCatalog;
   evaluacion_prolog: CandidateEvaluationItem[];
+  diagnostico_prolog?: DiagnosticoPrologSummary | null;
+  contradicciones?: ContradictionItem[];
   requiere_referencia?: boolean;
   alarmas?: AlarmItem[];
   complicaciones?: ComplicationItem[];
+  linea_temporal?: TimelineEventItem[];
   bitacora: SessionActionLogItem[];
   resumen_cierre: SessionClosureSummary | null;
 }
