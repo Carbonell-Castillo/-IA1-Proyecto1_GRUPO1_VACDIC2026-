@@ -8,6 +8,7 @@
 :- use_module('compatibilidad').
 :- use_module('casos/caso_fiebre').
 :- use_module('casos/caso_respiratorio').
+:- use_module('casos/caso_digestivo').
 
 /** <module> Explicaciones trazables y pistas de acción básica (#18).
 
@@ -102,6 +103,11 @@ estado_progresivo(caso_respiratorio_01, SesionId, CandidataId, Evs, Ants,
     caso_respiratorio:evaluar_progresivo_respiratorio(
         SesionId, CandidataId, Evs, Ants, Estado, Reglas, Motivo
     ).
+estado_progresivo(caso_digestivo_01, SesionId, CandidataId, Evs, Ants,
+                  Estado, Reglas, Motivo) :-
+    caso_digestivo:evaluar_progresivo_digestivo(
+        SesionId, CandidataId, Evs, Ants, Estado, Reglas, Motivo
+    ).
 
 motivo_progresivo(caso_fiebre_01, SesionId, CandidataId, Evs, Ants, Motivo) :-
     caso_fiebre:evaluar_progresivo_fiebre(
@@ -109,6 +115,10 @@ motivo_progresivo(caso_fiebre_01, SesionId, CandidataId, Evs, Ants, Motivo) :-
     ).
 motivo_progresivo(caso_respiratorio_01, SesionId, CandidataId, Evs, Ants, Motivo) :-
     caso_respiratorio:evaluar_progresivo_respiratorio(
+        SesionId, CandidataId, Evs, Ants, _Estado, _Reglas, Motivo
+    ).
+motivo_progresivo(caso_digestivo_01, SesionId, CandidataId, Evs, Ants, Motivo) :-
+    caso_digestivo:evaluar_progresivo_digestivo(
         SesionId, CandidataId, Evs, Ants, _Estado, _Reglas, Motivo
     ).
 
@@ -126,6 +136,13 @@ evidencia_que_activa_exclusion(caso_fiebre_01, CandidataId, Evs, Soporte) :-
 evidencia_que_activa_exclusion(caso_respiratorio_01, CandidataId, Evs, Soporte) :-
     caso_respiratorio:criterio_exclusion_r(
         caso_respiratorio_01, CandidataId, _Regla, EvId, ValorExclusion, _Motivo
+    ),
+    member(ev(EvId, ValorExclusion), Evs),
+    !,
+    Soporte = [EvId].
+evidencia_que_activa_exclusion(caso_digestivo_01, CandidataId, Evs, Soporte) :-
+    caso_digestivo:criterio_exclusion_d(
+        caso_digestivo_01, CandidataId, _Regla, EvId, ValorExclusion, _Motivo
     ),
     member(ev(EvId, ValorExclusion), Evs),
     !,
@@ -251,6 +268,15 @@ objetivo_de_regla_pendiente(caso_respiratorio_01, Evs, Ants, Objetivo) :-
     ;   member(ant(Objetivo, _), AntReq),
         \+ member(ant(Objetivo, _), Ants)
     ).
+objetivo_de_regla_pendiente(caso_digestivo_01, Evs, Ants, Objetivo) :-
+    caso_digestivo:criterio_compatibilidad_d(
+        caso_digestivo_01, _Candidata, _Regla, EvReq, AntReq, _Ventana
+    ),
+    (   member(ev(Objetivo, _), EvReq),
+        \+ member(ev(Objetivo, _), Evs)
+    ;   member(ant(Objetivo, _), AntReq),
+        \+ member(ant(Objetivo, _), Ants)
+    ).
 objetivo_de_regla_pendiente(caso_demo, Evs, _Ants, Objetivo) :-
     contrato:criterios_minimos(caso_demo, _Candidata, EvReq, _Regla, _Motivo),
     member(ev(Objetivo, _), EvReq),
@@ -270,6 +296,14 @@ objetivo_catalogo_pendiente(caso_respiratorio_01, Evs, Ants, Decs, Objetivo) :-
     ;   caso_respiratorio:antecedente_caso_r(caso_respiratorio_01, Objetivo, _, _),
         \+ member(ant(Objetivo, _), Ants)
     ;   caso_respiratorio:declaracion_caso_r(caso_respiratorio_01, Objetivo, _, _, _, _),
+        \+ member(dec(Objetivo, _, _, _, _), Decs)
+    ).
+objetivo_catalogo_pendiente(caso_digestivo_01, Evs, Ants, Decs, Objetivo) :-
+    (   caso_digestivo:evidencia_caso_d(caso_digestivo_01, Objetivo, _, _, _, _, _, _),
+        \+ member(ev(Objetivo, _), Evs)
+    ;   caso_digestivo:antecedente_caso_d(caso_digestivo_01, Objetivo, _, _),
+        \+ member(ant(Objetivo, _), Ants)
+    ;   caso_digestivo:declaracion_caso_d(caso_digestivo_01, Objetivo, _, _, _, _),
         \+ member(dec(Objetivo, _, _, _, _), Decs)
     ).
 objetivo_catalogo_pendiente(caso_demo, Evs, _Ants, _Decs, Objetivo) :-

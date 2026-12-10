@@ -10,6 +10,7 @@
 :- use_module('contrato').
 :- use_module('casos/caso_fiebre').
 :- use_module('casos/caso_respiratorio').
+:- use_module('casos/caso_digestivo').
 
 :- multifile
     candidata_registrada/2,
@@ -57,6 +58,19 @@ regla_compatibilidad_registrada(caso_respiratorio_01, CandidataId, ReglaId, EvRe
 
 regla_exclusion_registrada(caso_respiratorio_01, CandidataId, ReglaId, EvId, ValorExclusion, Motivo) :-
     caso_respiratorio:criterio_exclusion_r(caso_respiratorio_01, CandidataId, ReglaId, EvId, ValorExclusion, Motivo).
+
+% Caso 2: Malestar digestivo (delegado a caso_digestivo.pl)
+candidata_registrada(caso_digestivo_01, CandidataId) :-
+    caso_digestivo:candidata_caso_d(caso_digestivo_01, CandidataId, _Complicaciones).
+
+evidencia_cronologia_registrada(caso_digestivo_01, EvId, DiaInicio) :-
+    caso_digestivo:evidencia_caso_d(caso_digestivo_01, EvId, _Tipo, _Res, _Val, _Uni, DiaInicio, _Alarma).
+
+regla_compatibilidad_registrada(caso_digestivo_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias) :-
+    caso_digestivo:criterio_compatibilidad_d(caso_digestivo_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias).
+
+regla_exclusion_registrada(caso_digestivo_01, CandidataId, ReglaId, EvId, ValorExclusion, Motivo) :-
+    caso_digestivo:criterio_exclusion_d(caso_digestivo_01, CandidataId, ReglaId, EvId, ValorExclusion, Motivo).
 
 % Caso base de contrato M1: caso_demo
 candidata_registrada(caso_demo, enf_demo_a).

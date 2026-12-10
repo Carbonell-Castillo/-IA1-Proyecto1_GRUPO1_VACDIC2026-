@@ -169,3 +169,5 @@ concepto_evolutivo(caso_fiebre_01, fiebre_alta).
 concepto_evolutivo(caso_respiratorio_01, fiebre_moderada).
 concepto_evolutivo(caso_respiratorio_01, congestion_nasal).
 concepto_evolutivo(caso_respiratorio_01, empeoramiento_tras_mejoria).
+concepto_evolutivo(caso_digestivo_01, vomitos_repetidos).
+concepto_evolutivo(caso_digestivo_01, fiebre).

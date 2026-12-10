@@ -5,11 +5,12 @@ Verificación automática del recorrido completo de `caso_fiebre_01` en la aplic
 | Referencia | Enlace |
 |---|---|
 | Issue | [#15][i15] |
+| PR | [#67][pr67] |
 | Prueba | [`frontend/e2e/caso-fiebre.spec.ts`](../../frontend/e2e/caso-fiebre.spec.ts) |
 | Fila de la matriz | E01 en [plan-de-pruebas.md](plan-de-pruebas.md#43-e2e-2) |
 | Escenario | [Ficha del caso de fiebre, sección 6](../casos/caso-fiebre.md) |
 | Dependencias | [#9][i9] caso, [#11][i11] carga, [#12][i12] selector, [#13][i13] revelado, [#14][i14] bitácora y cierre |
-| CI | Job `e2e (playwright)`; el reporte queda como artefacto `playwright-report` |
+| CI | Job `e2e (playwright)` ([ejecución 48239903722][run]); el reporte queda como artefacto `playwright-report` |
 
 ## Cómo ejecutarlo
 
@@ -40,6 +41,7 @@ Todos los pasos corren en una sola sesión creada desde la interfaz.
 | Fecha (GT) | Código probado | Entorno | Resultado |
 |---|---|---|---|
 | 2026-12-08 23:51 | `main` en `fb437cf` (incluye #9–#14) | Docker Compose local, base limpia, Playwright 1.65.2 (Chromium) | 4/4 pasan (recorrido 6.8 s, suite 9.5 s) |
+| 2026-12-08 23:59 | PR #67 en `ee05fd4` | GitHub Actions, job `e2e (playwright)` ([ejecución 48239903722][run]) | 4/4 pasan (recorrido 4.6 s, suite 6.4 s); `verify` en verde |
 
 El recorrido también se ejecutó otra vez sobre la misma base, con el caso ya resuelto, y pasó. Una copia con la regla esperada alterada falló en el paso 2, lo que confirma que la prueba detecta un resultado incorrecto.
 
@@ -75,3 +77,5 @@ El reporte de Playwright guarda trazas y capturas de los fallos. Para el hito co
 [i15]: https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/15
 [i18]: https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/18
 [i22]: https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/22
+[pr67]: https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/pull/67
+[run]: https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/actions/runs/48239903722
