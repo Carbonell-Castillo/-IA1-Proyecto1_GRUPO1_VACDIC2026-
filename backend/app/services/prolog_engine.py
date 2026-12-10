@@ -46,6 +46,9 @@ DEFAULT_PHARMACY_CATALOG_PATH = (
 DEFAULT_ALARMS_PATH = (
     Path(__file__).resolve().parents[2] / "prolog" / "alarmas.pl"
 )
+DEFAULT_DIAGNOSIS_PATH = (
+    Path(__file__).resolve().parents[2] / "prolog" / "diagnostico.pl"
+)
 
 
 def validate_safe_atom(value: str, field_name: str) -> str:
@@ -181,6 +184,51 @@ def _evidence_terms(
     return ev_terms
 
 
+def _build_ev2_and_ant2_terms(
+    evidencias_reveladas: Sequence[
+        tuple[str, str] | tuple[str, str, int | None] | RevealedEvidence
+    ],
+    antecedentes_revelados: Sequence[tuple[str, str] | RevealedAntecedent],
+) -> tuple[list[str], list[str], set[str]]:
+    """Valida y formatea evidencias ev/2 y antecedentes ant/2 junto con los IDs revelados."""
+    ev_terms: list[str] = []
+    revealed_id_set: set[str] = set()
+    for idx, item in enumerate(evidencias_reveladas):
+        if isinstance(item, RevealedEvidence):
+            ev_id, valor = item.id, item.valor
+        elif isinstance(item, tuple) and len(item) in (2, 3):
+            ev_id, valor = item[0], item[1]
+        else:
+            raise ValueError(f"Elemento de evidencia inválido en índice {idx}")
+        safe_ev = validate_safe_atom(ev_id, f"evidencias_reveladas[{idx}].id")
+        safe_val = validate_safe_atom(valor, f"evidencias_reveladas[{idx}].valor")
+        if safe_val not in ALLOWED_EVIDENCE_VALUES:
+            raise ValueError(
+                f"Valor de evidencia no permitido en índice {idx}: {safe_val}"
+            )
+        ev_terms.append(f"ev({safe_ev}, {safe_val})")
+        revealed_id_set.add(safe_ev)
+
+    ant_terms: list[str] = []
+    for idx, item in enumerate(antecedentes_revelados):
+        if isinstance(item, RevealedAntecedent):
+            ant_id, valor = item.id, item.valor
+        elif isinstance(item, tuple) and len(item) == 2:
+            ant_id, valor = item
+        else:
+            raise ValueError(f"Elemento de antecedente inválido en índice {idx}")
+        safe_ant = validate_safe_atom(ant_id, f"antecedentes_revelados[{idx}].id")
+        safe_val = validate_safe_atom(valor, f"antecedentes_revelados[{idx}].valor")
+        if safe_val not in ALLOWED_ANTECEDENT_VALUES:
+            raise ValueError(
+                f"Valor de antecedente no permitido en índice {idx}: {safe_val}"
+            )
+        ant_terms.append(f"ant({safe_ant}, {safe_val})")
+        revealed_id_set.add(safe_ant)
+
+    return ev_terms, ant_terms, revealed_id_set
+
+
 class PrologEngine:
     """Envoltorio singleton con exclusión mutua para consultas SWI-Prolog."""
 
@@ -192,6 +240,7 @@ class PrologEngine:
         explanation_hints_path: Path | None = None,
         pharmacy_catalog_path: Path | None = None,
         alarms_path: Path | None = None,
+        diagnosis_path: Path | None = None,
     ) -> None:
         self._lock = threading.Lock()
         self._contract_path = (contract_path or DEFAULT_CONTRACT_PATH).resolve()
@@ -208,6 +257,7 @@ class PrologEngine:
             pharmacy_catalog_path or DEFAULT_PHARMACY_CATALOG_PATH
         ).resolve()
         self._alarms_path = (alarms_path or DEFAULT_ALARMS_PATH).resolve()
+        self._diagnosis_path = (diagnosis_path or DEFAULT_DIAGNOSIS_PATH).resolve()
         self._prolog = Prolog()
         self._loaded = False
         self._dynamic_declared = False
@@ -241,12 +291,17 @@ class PrologEngine:
             raise FileNotFoundError(
                 f"No se encontró el archivo Prolog: {self._alarms_path}"
             )
+        if not self._diagnosis_path.is_file():
+            raise FileNotFoundError(
+                f"No se encontró el archivo Prolog: {self._diagnosis_path}"
+            )
         self._prolog.consult(self._contract_path.as_posix())
         self._prolog.consult(self._compatibility_path.as_posix())
         self._prolog.consult(self._contradictions_path.as_posix())
         self._prolog.consult(self._explanation_hints_path.as_posix())
         self._prolog.consult(self._pharmacy_catalog_path.as_posix())
         self._prolog.consult(self._alarms_path.as_posix())
+        self._prolog.consult(self._diagnosis_path.as_posix())
         self._loaded = True
 
     def _ensure_dynamic_declared_locked(self) -> None:
@@ -589,47 +644,10 @@ class PrologEngine:
             for idx, cand_id in enumerate(candidate_ids)
         ]
 
-        ev_terms: list[str] = []
-        for idx, item in enumerate(evidencias_reveladas):
-            if isinstance(item, RevealedEvidence):
-                ev_id, valor = item.id, item.valor
-            elif isinstance(item, tuple) and len(item) == 2:
-                ev_id, valor = item
-            else:
-                raise ValueError(
-                    f"Elemento de evidencia inválido en índice {idx}"
-                )
-            safe_ev = validate_safe_atom(ev_id, f"evidencias_reveladas[{idx}].id")
-            safe_val = validate_safe_atom(
-                valor, f"evidencias_reveladas[{idx}].valor"
-            )
-            if safe_val not in ALLOWED_EVIDENCE_VALUES:
-                raise ValueError(
-                    f"Valor de evidencia no permitido en índice {idx}: {safe_val}"
-                )
-            ev_terms.append(f"ev({safe_ev}, {safe_val})")
-
-        ant_terms: list[str] = []
-        for idx, item in enumerate(antecedentes_revelados):
-            if isinstance(item, RevealedAntecedent):
-                ant_id, valor = item.id, item.valor
-            elif isinstance(item, tuple) and len(item) == 2:
-                ant_id, valor = item
-            else:
-                raise ValueError(
-                    f"Elemento de antecedente inválido en índice {idx}"
-                )
-            safe_ant = validate_safe_atom(
-                ant_id, f"antecedentes_revelados[{idx}].id"
-            )
-            safe_val = validate_safe_atom(
-                valor, f"antecedentes_revelados[{idx}].valor"
-            )
-            if safe_val not in ALLOWED_ANTECEDENT_VALUES:
-                raise ValueError(
-                    f"Valor de antecedente no permitido en índice {idx}: {safe_val}"
-                )
-            ant_terms.append(f"ant({safe_ant}, {safe_val})")
+        ev_terms, ant_terms, _revealed_id_set_unused = _build_ev2_and_ant2_terms(
+            evidencias_reveladas,
+            antecedentes_revelados,
+        )
 
         evidences_list = f"[{', '.join(ev_terms)}]"
         antecedents_list = f"[{', '.join(ant_terms)}]"
@@ -1054,6 +1072,72 @@ class PrologEngine:
                 }
                 for comp_id, cand_id, regla_id in (row["FilasC"] or [])
             ],
+        }
+
+    def evaluar_diagnostico(
+        self,
+        case_id: str,
+        session_id: str,
+        evidencias_reveladas: Sequence[
+            tuple[str, str] | tuple[str, str, int | None] | RevealedEvidence
+        ],
+        antecedentes_revelados: Sequence[tuple[str, str] | RevealedAntecedent],
+    ) -> dict[str, Any]:
+        """Evalúa diagnóstico probable, estado global y ranking académico en SWI-Prolog."""
+        safe_caso = validate_safe_atom(case_id, "case_id")
+        safe_sesion = normalize_session_atom(session_id)
+        ev_terms, ant_terms, revealed_id_set = _build_ev2_and_ant2_terms(
+            evidencias_reveladas,
+            antecedentes_revelados,
+        )
+        evidences_list = f"[{', '.join(ev_terms)}]"
+        antecedents_list = f"[{', '.join(ant_terms)}]"
+
+        query = (
+            f"diagnostico:evaluar_diagnostico({safe_caso}, {safe_sesion}, "
+            f"{evidences_list}, {antecedents_list}, "
+            "DiagProb, EstDiag, NivProb, Ranking, ReglasAct), "
+            "findall([CandId, EstC, NivC, PuntajeC, EvFavC, MotDescC, RegCandC], "
+            "member(candidata_ranking(CandId, EstC, NivC, PuntajeC, EvFavC, MotDescC, RegCandC), Ranking), "
+            "FilasRanking)"
+        )
+
+        with self._lock:
+            self._ensure_loaded_locked()
+            results = list(self._prolog.query(query))
+
+        if not results:
+            raise RuntimeError("evaluar_diagnostico/9 no devolvió resultados")
+
+        row = results[0]
+        ranking: list[dict[str, Any]] = []
+        for idx, entry in enumerate(row["FilasRanking"] or []):
+            if not isinstance(entry, (list, tuple)) or len(entry) != 7:
+                raise RuntimeError(
+                    f"Salida inválida de evaluar_diagnostico/9 en índice {idx}"
+                )
+            cand_id, est_c, niv_c, puntaje_c, ev_fav_c, mot_desc_c, reg_cand_c = entry
+            ev_favor_reveladas = [
+                str(x) for x in (ev_fav_c or []) if str(x) in revealed_id_set
+            ]
+            ranking.append(
+                {
+                    "candidata_id": str(cand_id),
+                    "estado": str(est_c),
+                    "nivel_probabilidad": str(niv_c),
+                    "puntaje_academico": int(puntaje_c),
+                    "evidencias_a_favor": ev_favor_reveladas,
+                    "motivos_descarte": [str(x) for x in (mot_desc_c or [])],
+                    "reglas_candidata": [str(x) for x in (reg_cand_c or [])],
+                }
+            )
+
+        return {
+            "diagnostico_probable": str(row["DiagProb"]),
+            "estado_diagnostico": str(row["EstDiag"]),
+            "nivel_probabilidad": str(row["NivProb"]),
+            "reglas_activadas": [str(x) for x in (row["ReglasAct"] or [])],
+            "ranking_candidatas": ranking,
         }
 
 

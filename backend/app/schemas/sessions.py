@@ -187,14 +187,57 @@ class CandidateEvaluationItem(BaseModel):
     id: str
     nombre: str
     estado: str
+    nivel_probabilidad: str = "indeterminado"
+    puntaje_academico: int = 0
     criterios_cumplidos: list[str]
     criterios_faltantes: list[str]
     tiene_criterios_ocultos_pendientes: bool = False
     evidencias_soporte: list[str]
     evidencias_clave: list[str] = Field(default_factory=list)
+    evidencias_a_favor: list[str] = Field(default_factory=list)
+    motivos_descarte: list[str] = Field(default_factory=list)
     reglas_activadas: list[str]
     motivo: str
     explicacion: str
+
+
+class RankingCandidataItem(BaseModel):
+    """Ranking académico determinista calculado por SWI-Prolog."""
+
+    id: str
+    nombre: str
+    estado: str
+    nivel_probabilidad: str
+    puntaje_academico: int
+    evidencias_a_favor: list[str] = Field(default_factory=list)
+    motivos_descarte: list[str] = Field(default_factory=list)
+    reglas_activadas: list[str] = Field(default_factory=list)
+
+
+class DiagnosticoPrologSummary(BaseModel):
+    """Diagnóstico probable, estado global y ranking calculados en SWI-Prolog."""
+
+    diagnostico_probable: str
+    diagnostico_probable_nombre: str | None = None
+    estado_diagnostico: str
+    nivel_probabilidad: str
+    reglas_activadas: list[str] = Field(default_factory=list)
+    ranking_candidatas: list[RankingCandidataItem] = Field(default_factory=list)
+
+
+class TimelineEventItem(BaseModel):
+    """Evento cronológico construido exclusivamente con hallazgos revelados."""
+
+    id: str
+    categoria: Literal["sintoma", "signo", "prueba", "declaracion"]
+    fuente: str | None = None
+    titulo: str
+    detalle: str
+    resultado: str
+    dia: int | None = None
+    etiqueta_temporal: str
+    orden_temporal: int
+    es_alarma: bool = False
 
 
 class ContradictionItem(BaseModel):
@@ -268,10 +311,12 @@ class SessionDetailResponse(BaseModel):
     paciente: PatientPublicInfo
     acciones_disponibles: GroupedActionsCatalog
     evaluacion_prolog: list[CandidateEvaluationItem]
+    diagnostico_prolog: DiagnosticoPrologSummary | None = None
     contradicciones: list[ContradictionItem] = Field(default_factory=list)
     requiere_referencia: bool = False
     alarmas: list[AlarmItem] = Field(default_factory=list)
     complicaciones: list[ComplicationItem] = Field(default_factory=list)
+    linea_temporal: list[TimelineEventItem] = Field(default_factory=list)
     bitacora: list[SessionActionLogItem]
     resumen_cierre: SessionClosureSummary | None = None
 
