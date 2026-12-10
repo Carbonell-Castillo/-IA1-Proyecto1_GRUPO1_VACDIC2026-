@@ -2,7 +2,8 @@
     evaluar_compatibilidad_detalle/10,
     evaluar_evidencias_compatibles/5,
     evaluar_antecedentes_compatibles/4,
-    evaluar_evolucion_temporal/5
+    evaluar_evolucion_temporal/5,
+    evaluar_exclusiones_candidata/4
 ]).
 
 :- use_module(library(lists)).
@@ -13,7 +14,8 @@
 :- multifile
     candidata_registrada/2,
     evidencia_cronologia_registrada/3,
-    regla_compatibilidad_registrada/6.
+    regla_compatibilidad_registrada/6,
+    regla_exclusion_registrada/6.
 
 /** <module> Motor comun de compatibilidad y criterios minimos (#10).
 
@@ -40,6 +42,9 @@ evidencia_cronologia_registrada(caso_fiebre_01, EvId, DiaInicio) :-
 regla_compatibilidad_registrada(caso_fiebre_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias) :-
     caso_fiebre:criterio_compatibilidad_f(caso_fiebre_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias).
 
+regla_exclusion_registrada(caso_fiebre_01, CandidataId, ReglaId, EvId, ValorExclusion, Motivo) :-
+    caso_fiebre:criterio_exclusion_f(caso_fiebre_01, CandidataId, ReglaId, EvId, ValorExclusion, Motivo).
+
 % Caso 3: Problema respiratorio (delegado a caso_respiratorio.pl)
 candidata_registrada(caso_respiratorio_01, CandidataId) :-
     caso_respiratorio:candidata_caso_r(caso_respiratorio_01, CandidataId, _Complicaciones).
@@ -49,6 +54,9 @@ evidencia_cronologia_registrada(caso_respiratorio_01, EvId, DiaInicio) :-
 
 regla_compatibilidad_registrada(caso_respiratorio_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias) :-
     caso_respiratorio:criterio_compatibilidad_r(caso_respiratorio_01, CandidataId, ReglaId, EvReq, AntReq, RangoDias).
+
+regla_exclusion_registrada(caso_respiratorio_01, CandidataId, ReglaId, EvId, ValorExclusion, Motivo) :-
+    caso_respiratorio:criterio_exclusion_r(caso_respiratorio_01, CandidataId, ReglaId, EvId, ValorExclusion, Motivo).
 
 % Caso base de contrato M1: caso_demo
 candidata_registrada(caso_demo, enf_demo_a).
@@ -77,6 +85,9 @@ regla_compatibilidad_registrada(
     [],
     rango_dias(1, 7)
 ).
+
+regla_exclusion_registrada(caso_demo, CandidataId, ReglaId, EvId, ValorExclusion, Motivo) :-
+    contrato:regla_exclusion(caso_demo, CandidataId, EvId, ValorExclusion, ReglaId, Motivo).
 
 %! evaluar_compatibilidad_detalle(+CasoId, +SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -Estado, -CriteriosCumplidos, -CriteriosFaltantes, -EvidenciasSoporte, -ReglasActivadas) is det.
 %
@@ -117,6 +128,20 @@ evaluar_compatibilidad_detalle(
     ),
     consolidar_evaluaciones(
         Evaluaciones,
+        EstadoComp,
+        CumplidosComp,
+        FaltantesComp,
+        SoporteComp,
+        ReglasComp
+    ),
+    evaluar_exclusiones_candidata(CasoId, CandidataId, EvidenciasReveladas, ExclusionesActivas),
+    resolver_estado_con_exclusiones(
+        ExclusionesActivas,
+        EstadoComp,
+        CumplidosComp,
+        FaltantesComp,
+        SoporteComp,
+        ReglasComp,
         Estado,
         CriteriosCumplidos,
         CriteriosFaltantes,
@@ -135,6 +160,65 @@ evaluar_compatibilidad_detalle(
     [],
     []
 ).
+
+%! evaluar_exclusiones_candidata(+CasoId, +CandidataId, +EvidenciasReveladas, -ExclusionesActivas) is det.
+%
+%  Evalua las reglas de exclusion registradas (`regla_exclusion_registrada/6`)
+%  sobre `EvidenciasReveladas`. Valores `desconocido`, `inconcluso`, `no_aplica`
+%  o evidencias no reveladas no activan exclusion y mantienen abierto el estado.
+evaluar_exclusiones_candidata(CasoId, CandidataId, EvidenciasReveladas, ExclusionesActivas) :-
+    atom(CasoId),
+    atom(CandidataId),
+    is_list(EvidenciasReveladas),
+    findall(
+        exclusion(ReglaId, EvId, Motivo),
+        (
+            regla_exclusion_registrada(CasoId, CandidataId, ReglaId, EvId, ValorExcl, Motivo),
+            member(ev(EvId, ValorReal), EvidenciasReveladas),
+            ValorReal == ValorExcl
+        ),
+        ExclusionesBrutas
+    ),
+    sort(ExclusionesBrutas, ExclusionesActivas),
+    !.
+evaluar_exclusiones_candidata(_CasoId, _CandidataId, _Evs, []).
+
+% Precedencia de exclusion explicita sobre criterios de compatibilidad.
+resolver_estado_con_exclusiones(
+    [],
+    EstadoComp,
+    CumplidosComp,
+    FaltantesComp,
+    SoporteComp,
+    ReglasComp,
+    EstadoComp,
+    CumplidosComp,
+    FaltantesComp,
+    SoporteComp,
+    ReglasComp
+) :-
+    !.
+resolver_estado_con_exclusiones(
+    ExclusionesActivas,
+    _EstadoComp,
+    CumplidosComp,
+    _FaltantesComp,
+    SoporteComp,
+    _ReglasComp,
+    descartada,
+    CumplidosComp,
+    [],
+    EvidenciasSoporte,
+    ReglasExclusion
+) :-
+    extraer_reglas_y_evidencias_excl(ExclusionesActivas, ReglasExclBrutas, EvsExcl),
+    sort(ReglasExclBrutas, ReglasExclusion),
+    append(SoporteComp, EvsExcl, SoporteBruto),
+    deduplicar_ordenado(SoporteBruto, EvidenciasSoporte).
+
+extraer_reglas_y_evidencias_excl([], [], []).
+extraer_reglas_y_evidencias_excl([exclusion(ReglaId, EvId, _Motivo)|Resto], [ReglaId|Rs], [EvId|Es]) :-
+    extraer_reglas_y_evidencias_excl(Resto, Rs, Es).
 
 % Evalua una regla declarativa combinando evidencias, antecedentes y evolucion.
 evaluar_regla_unica(

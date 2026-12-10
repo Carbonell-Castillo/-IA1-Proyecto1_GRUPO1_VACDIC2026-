@@ -16,6 +16,7 @@ import {
   FileText,
   FlaskConical,
   History,
+  Lightbulb,
   Loader2,
   Lock,
   MessageSquareQuote,
@@ -28,12 +29,14 @@ import {
 import {
   fetchSessionFromClient,
   finishSessionFromClient,
+  requestSessionHintFromClient,
   revealSessionActionFromClient,
   type ActionCategory,
   type ActionInputType,
   type EvidenceCatalogItem,
   type RiskCatalogItem,
   type SessionDetailResponse,
+  type SessionHintResponse,
   type StatementCatalogItem,
 } from "@/lib/backend";
 import { formatDurationMMSS, formatTimeOnlyGT } from "@/lib/formatters";
@@ -155,6 +158,9 @@ export function ConsultationWorkspace({
   const [activeTab, setActiveTab] = useState<ActionCategory>("sintoma");
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [hint, setHint] = useState<SessionHintResponse | null>(null);
+  const [hintError, setHintError] = useState<string | null>(null);
+  const [requestingHint, setRequestingHint] = useState(false);
 
   const [showFinishModal, setShowFinishModal] = useState(false);
   const [selectedDiagnosis, setSelectedDiagnosis] = useState<string>(
@@ -239,6 +245,7 @@ export function ConsultationWorkspace({
     revealAbortRef.current = controller;
     setPendingTargetId(targetId);
     setActionError(null);
+    setHint(null);
 
     try {
       const result = await revealSessionActionFromClient(
@@ -293,6 +300,31 @@ export function ConsultationWorkspace({
         revealAbortRef.current = null;
       }
       setPendingTargetId(null);
+    }
+  }
+
+  async function handleRequestHint() {
+    if (
+      requestingHint ||
+      pendingRevealsRef.current > 0 ||
+      isFinishingRef.current ||
+      isClosedRef.current ||
+      session.status !== "open"
+    ) {
+      return;
+    }
+
+    setRequestingHint(true);
+    setHintError(null);
+    try {
+      const result = await requestSessionHintFromClient(session.id);
+      if (!result.ok || !result.data) {
+        setHintError(result.error ?? "No se pudo solicitar una pista.");
+        return;
+      }
+      setHint(result.data);
+    } finally {
+      setRequestingHint(false);
     }
   }
 
@@ -630,7 +662,7 @@ export function ConsultationWorkspace({
                   SWI-Prolog.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {session.status === "closed" && (
                   <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-2.5 py-1 text-[11px] font-medium text-[#556C77]">
                     <Lock className="h-3 w-3" strokeWidth={1.75} />
@@ -643,8 +675,63 @@ export function ConsultationWorkspace({
                     Pistas: {session.hints_used}/{session.hints_limit}
                   </span>
                 </span>
+                <button
+                  type="button"
+                  onClick={handleRequestHint}
+                  disabled={
+                    session.status !== "open" ||
+                    requestingHint ||
+                    hasPendingReveal
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {requestingHint ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Lightbulb className="h-3.5 w-3.5" strokeWidth={1.8} />
+                  )}
+                  <span>{requestingHint ? "Buscando…" : "Pedir pista"}</span>
+                </button>
               </div>
             </div>
+
+            {(hint || hintError) && (
+              <div
+                className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4"
+                role="status"
+                aria-live="polite"
+              >
+                {hintError ? (
+                  <p className="text-xs text-amber-950">{hintError}</p>
+                ) : hint ? (
+                  <>
+                    <p className="text-xs leading-relaxed text-amber-950">
+                      {hint.mensaje}
+                    </p>
+                    {hint.accion_sugerida && (
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-3">
+                        <span className="text-xs font-semibold text-amber-950">
+                          {hint.accion_sugerida.etiqueta_accion}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void handleReveal(
+                              hint.accion_sugerida!.action_type,
+                              hint.accion_sugerida!.target_id
+                            )
+                          }
+                          disabled={hasPendingReveal || session.status !== "open"}
+                          className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          Solicitar esta acción
+                        </button>
+                      </div>
+                    )}
+                  </>
+                ) : null}
+              </div>
+            )}
 
             <div
               role="tablist"
@@ -705,9 +792,11 @@ export function ConsultationWorkspace({
                       >
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-md border border-[#DCE5E9] bg-white px-2 py-0.5 font-mono text-[11px] text-[#556C77]">
-                              {item.id}
-                            </span>
+                              {!("fuente" in item) && (
+                                <span className="rounded-md border border-[#DCE5E9] bg-white px-2 py-0.5 font-mono text-[11px] text-[#556C77]">
+                                  {item.id}
+                                </span>
+                              )}
                             {"fuente" in item && (
                               <span className="rounded-md border border-[#DCE5E9] bg-white px-2 py-0.5 text-[11px] font-medium capitalize text-[#3B525E]">
                                 Fuente: {item.fuente}
@@ -969,6 +1058,24 @@ export function ConsultationWorkspace({
                               className="rounded-md border border-[#0F766E]/25 bg-white px-2 py-0.5 font-mono text-[10px] text-[#0F766E]"
                             >
                               {crit}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {cand.evidencias_clave.length > 0 && (
+                      <div className="mt-2.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#556C77]">
+                          Evidencias clave reveladas
+                        </p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {cand.evidencias_clave.map((evidenceId) => (
+                            <span
+                              key={evidenceId}
+                              className="rounded-md border border-[#DCE5E9] bg-white px-2 py-0.5 font-mono text-[10px] text-[#3B525E]"
+                            >
+                              {evidenceId}
                             </span>
                           ))}
                         </div>

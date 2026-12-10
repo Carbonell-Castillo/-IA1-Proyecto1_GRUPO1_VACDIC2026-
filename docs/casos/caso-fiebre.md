@@ -83,6 +83,8 @@ Repartidas en **5 síntomas**, **4 signos** y **6 pruebas** (`visible_inicio = f
 | `dec_solicita_ibuprofeno` | `paciente` | `dia_2` | `solicitud_aine` | `positivo` | Motivación clínica para evaluar descarte de AINEs en `#22`. |
 | `dec_niega_odinofagia` | `paciente` | `dia_2` | `odinofagia` | `negativo` | Coincide con `ev_odinofagia_sin_tos = negativo`. |
 
+La comparación temporal normal requiere que la declaración y la evidencia correspondan al mismo día. Se conserva como excepción explícita de Q04 únicamente `dec_prueba_previa_negativa` del día 2 frente a `ev_ns1_dengue` positiva del día 3, porque el escenario describe una prueba previa negativa y una prueba posterior positiva. Otros resultados opuestos en días distintos, así como momentos nulos o sin un día interpretable, no se clasifican como contradicción.
+
 ---
 
 ## 5. Catálogo de `14` Reglas de Inferencia Aplicables (`ReglaId`)

@@ -163,11 +163,13 @@ Para que FastAPI, el caso respiratorio (`#16`–`#18`), el caso digestivo (`#23`
 
 | Argumento de contexto | Estructura Prolog | Dominio de valores |
 |---|---|---|
-| `EvidenciasReveladas` | Lista de `ev(IdEvidencia, Valor)` | `Valor ∈ {positivo, negativo, inconcluso, desconocido, no_aplica}` |
+| `EvidenciasReveladas` | Lista de `ev(IdEvidencia, Valor)`; `detectar_contradicciones/5` acepta además `ev(IdEvidencia, Valor, DiaEvidencia)` | `Valor ∈ {positivo, negativo, inconcluso, desconocido, no_aplica}`; `DiaEvidencia` entero `>= 0` |
 | `AntecedentesRevelados` | Lista de `ant(IdAntecedente, Valor)` | `Valor ∈ {positivo, negativo, desconocido, no_aplica}` |
-| `DeclaracionesReveladas` | Lista de `dec(IdDeclaracion, Fuente, MomentoTemporal, RefConcepto, ValorDeclarado)` | `Fuente ∈ {paciente, familiar}`; `MomentoTemporal` entero `>= 1`; `RefConcepto` átomo compartido; `ValorDeclarado ∈ {positivo, negativo, desconocido, no_aplica}` |
+| `DeclaracionesReveladas` | Lista de `dec(IdDeclaracion, Fuente, MomentoTemporal, RefConcepto, ValorDeclarado)` | `Fuente ∈ {paciente, familiar}`; `MomentoTemporal` entero `>= 1` o `momento_desconocido`; `RefConcepto` átomo compartido; `ValorDeclarado ∈ {positivo, negativo, desconocido, no_aplica}` |
 | `PacienteCtx` | `paciente(EdadAnios, PesoKg, Embarazo, AlergiasPositivas, CronicasPositivas, MedicamentosActuales)` | `EdadAnios` y `PesoKg`: número o `desconocido`; `Embarazo ∈ {positivo, negativo, desconocido, no_aplica}`; las tres listas contienen átomos estables activos |
 | `AlarmasActivas` | Lista de `alarma(EvidenciaId, ReglaId)` | Salida de `evaluar_alarmas/6` consumida por `recomendar_tratamiento/9` |
+
+`ev/2` conserva compatibilidad para consumidores existentes. Al llamar a `detectar_contradicciones/5`, FastAPI usa `ev(Id, Valor, DiaInicio)` cuando el día está disponible; con una evidencia heredada `ev/2`, su día se considera desconocido. Para declaraciones, convierte etiquetas con un único día explícito (por ejemplo `dia_2` o `día 2`) a entero; `null`, texto sin día o fechas ambiguas se pasan como `momento_desconocido`, sin inferir una fecha.
 
 #### Firmas de predicados extendidos
 
@@ -175,12 +177,57 @@ Para que FastAPI, el caso respiratorio (`#16`–`#18`), el caso digestivo (`#23`
 |---|---|---|
 | `evaluar_compatibilidad_detalle/10` | `#10` | `evaluar_compatibilidad_detalle(+CasoId, +SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -Estado, -CriteriosCumplidos, -CriteriosFaltantes, -EvidenciasSoporte, -ReglasActivadas)`<br>Devuelve listas de IDs para mostrar qué criterios mínimos faltan y qué evidencias/antecedentes respaldan cada candidata. |
 | `evaluar_diagnostico/9` | `#20` | `evaluar_diagnostico(+CasoId, +SesionId, +EvidenciasReveladas, +AntecedentesRevelados, -DiagnosticoProbable, -EstadoDiagnostico, -NivelProbabilidad, -RankingCandidatas, -ReglasActivadas)`<br>`EstadoDiagnostico ∈ {confirmado_probable, empate_clinico, evidencia_insuficiente, todas_descartadas}`; `NivelProbabilidad ∈ {alto, medio, bajo, indeterminado}` (clasificación académica del motor). |
-| `detectar_contradicciones/5` | `#17` | `detectar_contradicciones(+CasoId, +SesionId, +DeclaracionesReveladas, +EvidenciasReveladas, -Contradicciones)`<br>Detecta contradicciones `declaracion_vs_declaracion` y `declaracion_vs_evidencia` sobre elementos ya revelados; devuelve lista con tipo, ambos IDs, motivo y `ReglaId`. |
+| `detectar_contradicciones/5` | `#17` | `detectar_contradicciones(+CasoId, +SesionId, +DeclaracionesReveladas, +EvidenciasReveladas, -Contradicciones)`<br>Detecta contradicciones `declaracion_vs_declaracion` y `declaracion_vs_evidencia` sobre elementos ya revelados; devuelve lista con tipo, ambos IDs, motivo y `ReglaId`. Compara días cuando están disponibles; no genera contradicción entre días distintos salvo el contraste documentado de Q04: `dec_prueba_previa_negativa` (día 2) frente a `ev_ns1_dengue` positiva (día 3). `ev/2` o un momento desconocido no bastan para inferir una contradicción temporal. |
 | `evaluar_alarmas/6` | `#24` | `evaluar_alarmas(+CasoId, +SesionId, +EvidenciasReveladas, -RequiereReferencia, -AlarmasActivas, -Complicaciones)`<br>`RequiereReferencia ∈ {si, no}`; lista reglas de alarma activadas por evidencias reveladas con `es_alarma = true` y complicaciones asociadas. |
 | `explicar_conclusion/8` | `#18` | `explicar_conclusion(+CasoId, +SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -ResumenMotivo, -ReglasActivadas, -EvidenciasClave)`<br>Traza conclusión → regla → evidencia revelada. |
 | `sugerir_pista/10` | `#18`, `#43` | `sugerir_pista(+CasoId, +SesionId, +Dificultad, +EvidenciasReveladas, +AntecedentesRevelados, +DeclaracionesReveladas, -TipoPista, -ObjetivoSugerido, -ReglaId, -MensajeAtom)`<br>`TipoPista ∈ {orientacion, accion_sugerida, sin_pista_disponible}`. Nunca expone resultados ocultos. |
 | `recomendar_tratamiento/9` | `#22` | `recomendar_tratamiento(+CasoId, +SesionId, +DiagnosticoId, +PacienteCtx, +AlarmasActivas, -EstadoFarmacia, -Recomendados, -Descartados, -Alternativas)`<br>`EstadoFarmacia ∈ {recomendado, alternativa_recomendada, referencia_prioritaria, sin_opcion_segura, datos_insuficientes}`. Cada elemento en `Descartados` indica medicamento, categoría (`alergia`, `contraindicacion`, `edad`, `embarazo`, `interaccion`, `alarma`), dato del paciente que lo activó y `ReglaId`; cada alternativa usa otro `principio_activo` validado por los mismos filtros. |
 | `calcular_dosis/8` | `#45` | `calcular_dosis(+MedicamentoId, +PacienteCtx, -EstadoDosis, -DosisValor, -Unidad, -FrecuenciaHoras, -ReglaId, -Motivo)`<br>`EstadoDosis ∈ {calculada, dato_faltante, fuera_de_alcance, contraindicado}` contrastado contra la ficha documentada del medicamento. |
+
+#### API de explicación y pista básica para consulta (#18)
+
+`POST /sessions/{session_id}/hint` pide una pista con las revelaciones guardadas
+para esa sesión. No persiste una acción ni incrementa `hints_used`; el límite y
+la progresión de pistas quedan para #42 y #43. La respuesta siempre distingue
+`accion_sugerida` de `sin_pista_disponible` y no incluye el resultado de la
+acción sugerida ni una solución clínica.
+
+Respuesta con una acción pendiente:
+
+```json
+{
+  "session_id": "<uuid>",
+  "tipo_pista": "accion_sugerida",
+  "objetivo_sugerido": "ev_fiebre_alta",
+  "regla_id": "r_pista_accion_pendiente",
+  "mensaje": "Explora una acción pendiente para reunir más información del expediente.",
+  "accion_sugerida": {
+    "action_type": "revelar_evidencia",
+    "target_id": "ev_fiebre_alta",
+    "etiqueta_accion": "Evaluar signo: Fiebre alta"
+  }
+}
+```
+
+Respuesta cuando el catálogo ya está revelado:
+
+```json
+{
+  "session_id": "<uuid>",
+  "tipo_pista": "sin_pista_disponible",
+  "objetivo_sugerido": null,
+  "regla_id": "r_pista_sin_disponible",
+  "mensaje": "No hay acciones pendientes para esta sesión.",
+  "accion_sugerida": null
+}
+```
+
+`SessionDetailResponse.evaluacion_prolog[]` conserva los campos previos y añade
+`evidencias_clave`, los IDs de evidencias reveladas que Prolog usó para la
+explicación. `explicacion` contiene el resumen del estado y motivo devuelto por
+`explicar_conclusion/8`; `reglas_activadas` y `evidencias_clave` identifican la
+trazabilidad visible en la pantalla de consulta. Con evidencia insuficiente, el
+resumen no anticipa criterios ni hallazgos ocultos.
 
 ### 4.3 Convención de IDs estables de reglas (`ReglaId`)
 

@@ -265,4 +265,62 @@ test(caso_o_candidata_inexistente_responde_controlado) :-
     assertion(Sop == []),
     assertion(Reg == []).
 
+% U03 (plan-de-pruebas.md): exclusion prevalece sobre compatibilidad;
+% desconocido/inconcluso mantienen abierta la candidata; las demas no cambian.
+test(u03_exclusion_prevalece_y_desconocido_mantiene_abierta) :-
+    EvsBase = [
+        ev(ev_fiebre_alta, positivo),
+        ev(ev_dolor_retroocular, positivo),
+        ev(ev_mialgias_artralgias, positivo)
+    ],
+    Ants = [ant(ant_viaje_zona_endemica, positivo)],
+    % 1. NS1 negativo activa r_excl_dengue_ns1_neg aun cumpliendo criterios minimos
+    evaluar_compatibilidad_detalle(
+        caso_fiebre_01,
+        ses_u03_excl,
+        dengue,
+        [ev(ev_ns1_dengue, negativo)|EvsBase],
+        Ants,
+        EstD, _CumD, FaltD, SopD, RegD
+    ),
+    assertion(EstD == descartada),
+    assertion(FaltD == []),
+    assertion(RegD == [r_excl_dengue_ns1_neg]),
+    assertion(memberchk(ev_ns1_dengue, SopD)),
+
+    % Las demas candidatas no cambian por la exclusion de dengue
+    evaluar_compatibilidad_detalle(
+        caso_fiebre_01,
+        ses_u03_excl,
+        influenza,
+        [ev(ev_ns1_dengue, negativo)|EvsBase],
+        Ants,
+        EstInf, _CumInf, _FaltInf, _SopInf, RegInf
+    ),
+    assertion(EstInf == evidencia_insuficiente),
+    assertion(RegInf == []),
+
+    % 2. Evidencia de exclusion en desconocido o inconcluso NO descarta
+    evaluar_compatibilidad_detalle(
+        caso_fiebre_01,
+        ses_u03_desc,
+        dengue,
+        [ev(ev_ns1_dengue, desconocido)|EvsBase],
+        Ants,
+        EstDesc, _CumDesc, _FaltDesc, _SopDesc, RegDesc
+    ),
+    assertion(EstDesc == compatible),
+    assertion(RegDesc == [r_comp_dengue_clinica]),
+
+    evaluar_compatibilidad_detalle(
+        caso_fiebre_01,
+        ses_u03_inc,
+        dengue,
+        [ev(ev_ns1_dengue, inconcluso)|EvsBase],
+        Ants,
+        EstInc, _CumInc, _FaltInc, _SopInc, RegInc
+    ),
+    assertion(EstInc == compatible),
+    assertion(RegInc == [r_comp_dengue_clinica]).
+
 :- end_tests(compatibilidad_y_criterios_minimos).
