@@ -501,6 +501,14 @@ class PrologEngine:
                     )
                     prog_rows = list(self._prolog.query(prog_query))
                     prog_row = prog_rows[0] if prog_rows else None
+                elif safe_caso == "caso_digestivo_01":
+                    prog_query = (
+                        f"caso_digestivo:evaluar_progresivo_digestivo("
+                        f"{safe_sesion}, {safe_cand}, {evidences_list}, {antecedents_list}, "
+                        f"EstadoProg, ReglasProg, MotivoProg)"
+                    )
+                    prog_rows = list(self._prolog.query(prog_query))
+                    prog_row = prog_rows[0] if prog_rows else None
                 elif safe_caso == "caso_demo":
                     demo_query = (
                         f"evaluar_candidata({safe_caso}, {safe_sesion}, {safe_cand}, "
