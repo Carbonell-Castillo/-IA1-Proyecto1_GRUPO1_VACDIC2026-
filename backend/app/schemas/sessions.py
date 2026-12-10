@@ -191,6 +191,7 @@ class CandidateEvaluationItem(BaseModel):
     criterios_faltantes: list[str]
     tiene_criterios_ocultos_pendientes: bool = False
     evidencias_soporte: list[str]
+    evidencias_clave: list[str] = Field(default_factory=list)
     reglas_activadas: list[str]
     motivo: str
     explicacion: str
@@ -263,6 +264,25 @@ class SessionActionExecutionResponse(BaseModel):
     already_revealed: bool
     action: SessionActionLogItem
     session: SessionDetailResponse
+
+
+class HintSuggestedAction(BaseModel):
+    """Acción pendiente identificada por la pista, sin incluir su resultado."""
+
+    action_type: ActionInputType
+    target_id: str
+    etiqueta_accion: str
+
+
+class SessionHintResponse(BaseModel):
+    """Pista básica calculada sobre las revelaciones de una sola sesión."""
+
+    session_id: UUID
+    tipo_pista: Literal["orientacion", "accion_sugerida", "sin_pista_disponible"]
+    objetivo_sugerido: str | None = None
+    regla_id: str
+    mensaje: str
+    accion_sugerida: HintSuggestedAction | None = None
 
 
 class SessionActionsListResponse(BaseModel):

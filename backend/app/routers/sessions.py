@@ -27,6 +27,7 @@ from app.schemas.sessions import (
     FinishSessionRequest,
     FinishSessionResponse,
     GroupedActionsCatalog,
+    HintSuggestedAction,
     HiddenClinicalActionItem,
     HiddenStatementActionItem,
     PatientPublicInfo,
@@ -44,6 +45,7 @@ from app.schemas.sessions import (
     SessionListItem,
     SessionListResponse,
     SessionReportResponse,
+    SessionHintResponse,
     SessionStatus,
 )
 from app.services.prolog_engine import (
@@ -71,6 +73,10 @@ DB_TO_API_ACTION: dict[str, ActionInputType] = {
     "reveal_evidence": "revelar_evidencia",
     "reveal_risk": "revelar_antecedente",
     "reveal_statement": "revelar_declaracion",
+}
+
+SAFE_STATEMENT_ACTION_LABELS: dict[str, str] = {
+    "dec_prueba_previa_negativa": "Interrogar al paciente sobre una prueba previa",
 }
 
 
@@ -116,7 +122,12 @@ def _build_action_label(
     if categoria == "antecedente":
         return f"Consultar antecedente: {_humanize_slug(item_id, ('ant_',))}"
     fuente_txt = "familiar" if fuente == "familiar" else "paciente"
-    return f"Interrogar ({fuente_txt}): {_humanize_slug(item_id, ('dec_',))}"
+    if categoria == "declaracion":
+        return SAFE_STATEMENT_ACTION_LABELS.get(
+            item_id,
+            f"Interrogar al {fuente_txt} sobre una declaración",
+        )
+    return f"Interrogar al {fuente_txt} sobre una declaración"
 
 
 def _load_case_complete(db: OrmSession, case_id: str) -> Case:
@@ -299,6 +310,7 @@ def _evaluate_candidates_for_session(
                 "tiene_criterios_ocultos_pendientes"
             ],
             evidencias_soporte=row["evidencias_soporte"],
+            evidencias_clave=row["evidencias_clave"],
             reglas_activadas=row["reglas_activadas"],
             motivo=row["motivo"],
             explicacion=row["explicacion"],
@@ -753,6 +765,110 @@ def get_session(
     db.expire_all()
     session_obj, case_obj = _load_session_with_case(db, session_id)
     return _build_session_detail(session_obj, case_obj)
+
+
+@router.post("/{session_id}/hint", response_model=SessionHintResponse)
+def request_session_hint(
+    session_id: UUID,
+    db: OrmSession = Depends(get_db),
+) -> SessionHintResponse:
+    """Solicita una acción pendiente usando solo hallazgos revelados en la sesión."""
+    db.expire_all()
+    session_obj, case_obj = _load_session_with_case(db, session_id)
+    if session_obj.status != "open":
+        raise HTTPException(
+            status_code=http_status.HTTP_409_CONFLICT,
+            detail="La sesión está cerrada y no admite nuevas consultas.",
+        )
+
+    ordered_actions = sorted(
+        session_obj.actions,
+        key=lambda act: (act.sequence_order, act.created_at),
+    )
+    (
+        revealed_ev_ids,
+        revealed_ant_ids,
+        revealed_dec_ids,
+        revealed_evs,
+        revealed_ants,
+        revealed_decs,
+    ) = _extract_revealed_context(case_obj, ordered_actions)
+    suggestion = prolog_engine.sugerir_pista(
+        case_id=case_obj.id,
+        session_id=str(session_obj.id),
+        difficulty=_normalize_difficulty(session_obj.difficulty),
+        evidencias_reveladas=revealed_evs,
+        antecedentes_revelados=revealed_ants,
+        declaraciones_reveladas=revealed_decs,
+    )
+
+    tipo_pista = suggestion["tipo_pista"]
+    objetivo = suggestion["objetivo_sugerido"]
+    accion_sugerida: HintSuggestedAction | None = None
+    if tipo_pista == "accion_sugerida":
+        evidence = next(
+            (
+                item
+                for item in case_obj.evidences
+                if item.id == objetivo and item.id not in revealed_ev_ids
+            ),
+            None,
+        )
+        risk = next(
+            (
+                item
+                for item in case_obj.risk_factors
+                if item.id == objetivo and item.id not in revealed_ant_ids
+            ),
+            None,
+        )
+        statement = next(
+            (
+                item
+                for item in case_obj.statements
+                if item.id == objetivo and item.id not in revealed_dec_ids
+            ),
+            None,
+        )
+        if evidence is not None:
+            action_type: ActionInputType = "revelar_evidencia"
+            category: ActionCategory = evidence.tipo
+            fuente = None
+        elif risk is not None:
+            action_type = "revelar_antecedente"
+            category = "antecedente"
+            fuente = None
+        elif statement is not None:
+            action_type = "revelar_declaracion"
+            category = "declaracion"
+            fuente = statement.fuente
+        else:
+            tipo_pista = "sin_pista_disponible"
+            objetivo = ""
+            suggestion = {
+                **suggestion,
+                "regla_id": "r_pista_sin_disponible",
+                "mensaje": "No hay acciones pendientes para esta sesión.",
+            }
+        if tipo_pista == "accion_sugerida":
+            accion_sugerida = HintSuggestedAction(
+                action_type=action_type,
+                target_id=objetivo,
+                etiqueta_accion=_build_action_label(
+                    category, objetivo, fuente=fuente
+                ),
+            )
+
+    return SessionHintResponse(
+        session_id=session_obj.id,
+        tipo_pista=tipo_pista,
+        objetivo_sugerido=(
+            objetivo if tipo_pista == "accion_sugerida" else None
+        ),
+        regla_id=suggestion["regla_id"],
+        mensaje=suggestion["mensaje"],
+        accion_sugerida=accion_sugerida,
+    )
 
 
 @router.get("/{session_id}/actions", response_model=SessionActionsListResponse)

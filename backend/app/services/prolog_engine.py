@@ -37,6 +37,9 @@ DEFAULT_COMPATIBILITY_PATH = (
 DEFAULT_CONTRADICTIONS_PATH = (
     Path(__file__).resolve().parents[2] / "prolog" / "contradicciones.pl"
 )
+DEFAULT_EXPLANATION_HINTS_PATH = (
+    Path(__file__).resolve().parents[2] / "prolog" / "explicacion_pistas.pl"
+)
 
 
 def validate_safe_atom(value: str, field_name: str) -> str:
@@ -148,6 +151,7 @@ class PrologEngine:
         contract_path: Path | None = None,
         compatibility_path: Path | None = None,
         contradictions_path: Path | None = None,
+        explanation_hints_path: Path | None = None,
     ) -> None:
         self._lock = threading.Lock()
         self._contract_path = (contract_path or DEFAULT_CONTRACT_PATH).resolve()
@@ -157,13 +161,16 @@ class PrologEngine:
         self._contradictions_path = (
             contradictions_path or DEFAULT_CONTRADICTIONS_PATH
         ).resolve()
+        self._explanation_hints_path = (
+            explanation_hints_path or DEFAULT_EXPLANATION_HINTS_PATH
+        ).resolve()
         self._prolog = Prolog()
         self._loaded = False
         self._dynamic_declared = False
         self._last_good_clauses: list[str] = []
 
     def _ensure_loaded_locked(self) -> None:
-        """Carga contrato.pl y compatibilidad.pl una sola vez bajo self._lock."""
+        """Carga una sola vez los módulos del contrato bajo self._lock."""
         if self._loaded:
             return
         if not self._contract_path.is_file():
@@ -178,9 +185,14 @@ class PrologEngine:
             raise FileNotFoundError(
                 f"No se encontró el archivo Prolog: {self._contradictions_path}"
             )
+        if not self._explanation_hints_path.is_file():
+            raise FileNotFoundError(
+                f"No se encontró el archivo Prolog: {self._explanation_hints_path}"
+            )
         self._prolog.consult(self._contract_path.as_posix())
         self._prolog.consult(self._compatibility_path.as_posix())
         self._prolog.consult(self._contradictions_path.as_posix())
+        self._prolog.consult(self._explanation_hints_path.as_posix())
         self._loaded = True
 
     def _ensure_dynamic_declared_locked(self) -> None:
@@ -450,7 +462,13 @@ class PrologEngine:
         antecedents_list = f"[{', '.join(ant_terms)}]"
 
         raw_evaluations: list[
-            tuple[str, dict[str, Any] | None, dict[str, Any] | None, dict[str, Any] | None]
+            tuple[
+                str,
+                dict[str, Any] | None,
+                dict[str, Any] | None,
+                dict[str, Any] | None,
+                dict[str, Any] | None,
+            ]
         ] = []
 
         with self._lock:
@@ -491,7 +509,18 @@ class PrologEngine:
                     demo_rows = list(self._prolog.query(demo_query))
                     demo_row = demo_rows[0] if demo_rows else None
 
-                raw_evaluations.append((safe_cand, comp_row, prog_row, demo_row))
+                explanation_query = (
+                    f"explicacion_pistas:explicar_conclusion("
+                    f"{safe_caso}, {safe_sesion}, {safe_cand}, "
+                    f"{evidences_list}, {antecedents_list}, "
+                    "ResumenMotivo, ReglasExplicacion, EvidenciasClave)"
+                )
+                explanation_rows = list(self._prolog.query(explanation_query))
+                explanation_row = explanation_rows[0] if explanation_rows else None
+
+                raw_evaluations.append(
+                    (safe_cand, comp_row, prog_row, demo_row, explanation_row)
+                )
 
         evaluated: list[dict[str, Any]] = []
         revealed_id_set = {
@@ -502,7 +531,7 @@ class PrologEngine:
             for item in antecedentes_revelados
         }
 
-        for safe_cand, comp_row, prog_row, demo_row in raw_evaluations:
+        for safe_cand, comp_row, prog_row, demo_row, explanation_row in raw_evaluations:
             raw_cumplidos = (
                 [str(x) for x in (comp_row["CriteriosCumplidos"] or [])]
                 if comp_row
@@ -564,6 +593,29 @@ class PrologEngine:
                 else:
                     motivo = "criterios_minimos_incompletos"
 
+            reglas_explicacion = (
+                [str(x) for x in (explanation_row["ReglasExplicacion"] or [])]
+                if explanation_row
+                else reglas_activadas
+            )
+            evidencias_clave = (
+                [str(x) for x in (explanation_row["EvidenciasClave"] or [])]
+                if explanation_row
+                else evidencias_soporte
+            )
+            explicacion = (
+                str(explanation_row["ResumenMotivo"])
+                if explanation_row
+                else _format_candidate_explanation(
+                    estado=estado,
+                    criterios_cumplidos=criterios_cumplidos,
+                    evidencias_soporte=evidencias_soporte,
+                    reglas_activadas=reglas_activadas,
+                    motivo=motivo,
+                    revealed_id_set=revealed_id_set,
+                )
+            )
+
             evaluated.append(
                 {
                     "candidata_id": safe_cand,
@@ -572,20 +624,114 @@ class PrologEngine:
                     "criterios_faltantes": criterios_faltantes,
                     "tiene_criterios_ocultos_pendientes": tiene_criterios_ocultos_pendientes,
                     "evidencias_soporte": evidencias_soporte,
-                    "reglas_activadas": reglas_activadas,
+                    "reglas_activadas": reglas_explicacion,
+                    "evidencias_clave": evidencias_clave,
                     "motivo": motivo,
-                    "explicacion": _format_candidate_explanation(
-                        estado=estado,
-                        criterios_cumplidos=criterios_cumplidos,
-                        evidencias_soporte=evidencias_soporte,
-                        reglas_activadas=reglas_activadas,
-                        motivo=motivo,
-                        revealed_id_set=revealed_id_set,
-                    ),
+                    "explicacion": explicacion,
                 }
             )
 
         return evaluated
+
+    def sugerir_pista(
+        self,
+        case_id: str,
+        session_id: str,
+        difficulty: str,
+        evidencias_reveladas: Sequence[RevealedEvidence | tuple[str, str]],
+        antecedentes_revelados: Sequence[RevealedAntecedent | tuple[str, str]],
+        declaraciones_reveladas: Sequence[
+            RevealedStatement | tuple[str, str, int | str | None, str, str]
+        ],
+    ) -> dict[str, str]:
+        """Pide una acción pendiente a Prolog usando solo el contexto de la sesión."""
+        safe_caso = validate_safe_atom(case_id, "case_id")
+        safe_sesion = normalize_session_atom(session_id)
+        safe_difficulty = validate_safe_atom(difficulty, "difficulty")
+
+        ev_terms: list[str] = []
+        for idx, item in enumerate(evidencias_reveladas):
+            if isinstance(item, RevealedEvidence):
+                ev_id, valor = item.id, item.valor
+            elif isinstance(item, tuple) and len(item) == 2:
+                ev_id, valor = item
+            else:
+                raise ValueError(f"Evidencia revelada inválida en índice {idx}")
+            safe_ev = validate_safe_atom(ev_id, f"evidencias_reveladas[{idx}].id")
+            safe_val = validate_safe_atom(valor, f"evidencias_reveladas[{idx}].valor")
+            if safe_val not in ALLOWED_EVIDENCE_VALUES:
+                raise ValueError(f"Valor de evidencia no permitido: {safe_val}")
+            ev_terms.append(f"ev({safe_ev}, {safe_val})")
+
+        ant_terms: list[str] = []
+        for idx, item in enumerate(antecedentes_revelados):
+            if isinstance(item, RevealedAntecedent):
+                ant_id, valor = item.id, item.valor
+            elif isinstance(item, tuple) and len(item) == 2:
+                ant_id, valor = item
+            else:
+                raise ValueError(f"Antecedente revelado inválido en índice {idx}")
+            safe_ant = validate_safe_atom(ant_id, f"antecedentes_revelados[{idx}].id")
+            safe_val = validate_safe_atom(valor, f"antecedentes_revelados[{idx}].valor")
+            if safe_val not in ALLOWED_ANTECEDENT_VALUES:
+                raise ValueError(f"Valor de antecedente no permitido: {safe_val}")
+            ant_terms.append(f"ant({safe_ant}, {safe_val})")
+
+        dec_terms: list[str] = []
+        for idx, item in enumerate(declaraciones_reveladas):
+            if isinstance(item, RevealedStatement):
+                dec_id = item.id
+                fuente = item.fuente
+                momento = item.momento_temporal
+                concepto = item.ref_concepto
+                valor = item.valor_declarado
+            elif isinstance(item, tuple) and len(item) == 5:
+                dec_id, fuente, momento, concepto, valor = item
+            else:
+                raise ValueError(f"Declaración revelada inválida en índice {idx}")
+            safe_dec = validate_safe_atom(dec_id, f"declaraciones_reveladas[{idx}].id")
+            safe_fuente = validate_safe_atom(
+                fuente, f"declaraciones_reveladas[{idx}].fuente"
+            )
+            if safe_fuente not in ALLOWED_STATEMENT_SOURCES:
+                raise ValueError(f"Fuente de declaración no permitida: {safe_fuente}")
+            safe_concepto = validate_safe_atom(
+                concepto, f"declaraciones_reveladas[{idx}].ref_concepto"
+            )
+            safe_val = validate_safe_atom(
+                valor, f"declaraciones_reveladas[{idx}].valor_declarado"
+            )
+            if safe_val not in ALLOWED_STATEMENT_VALUES:
+                raise ValueError(f"Valor declarado no permitido: {safe_val}")
+            momento_numero = _statement_day(momento)
+            momento_term = (
+                str(momento_numero)
+                if momento_numero is not None
+                else "momento_desconocido"
+            )
+            dec_terms.append(
+                f"dec({safe_dec}, {safe_fuente}, {momento_term}, "
+                f"{safe_concepto}, {safe_val})"
+            )
+
+        query = (
+            f"explicacion_pistas:sugerir_pista({safe_caso}, {safe_sesion}, "
+            f"{safe_difficulty}, [{', '.join(ev_terms)}], "
+            f"[{', '.join(ant_terms)}], [{', '.join(dec_terms)}], "
+            "TipoPista, ObjetivoSugerido, ReglaId, MensajeAtom)"
+        )
+        with self._lock:
+            self._ensure_loaded_locked()
+            results = list(self._prolog.query(query))
+        if not results:
+            raise RuntimeError("sugerir_pista/10 no devolvió resultados")
+        row = results[0]
+        return {
+            "tipo_pista": str(row["TipoPista"]),
+            "objetivo_sugerido": str(row["ObjetivoSugerido"]),
+            "regla_id": str(row["ReglaId"]),
+            "mensaje": str(row["MensajeAtom"]),
+        }
 
     def detectar_contradicciones(
         self,

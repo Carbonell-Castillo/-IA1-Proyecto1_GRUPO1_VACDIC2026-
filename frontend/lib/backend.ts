@@ -126,6 +126,7 @@ export interface CandidateEvaluationItem {
   criterios_faltantes: string[];
   tiene_criterios_ocultos_pendientes?: boolean;
   evidencias_soporte: string[];
+  evidencias_clave: string[];
   reglas_activadas: string[];
   motivo: string;
   explicacion: string;
@@ -179,6 +180,21 @@ export interface SessionActionExecutionResponse {
   already_revealed: boolean;
   action: SessionActionLogItem;
   session: SessionDetailResponse;
+}
+
+export interface HintSuggestedAction {
+  action_type: ActionInputType;
+  target_id: string;
+  etiqueta_accion: string;
+}
+
+export interface SessionHintResponse {
+  session_id: string;
+  tipo_pista: "orientacion" | "accion_sugerida" | "sin_pista_disponible";
+  objetivo_sugerido: string | null;
+  regla_id: string;
+  mensaje: string;
+  accion_sugerida: HintSuggestedAction | null;
 }
 
 export interface SessionActionsListResponse {
@@ -604,6 +620,52 @@ export async function revealSessionActionFromClient(
         error instanceof Error
           ? `No se pudo contactar el servicio (${error.message}).`
           : "No se pudo contactar el servicio al revelar el hallazgo.",
+    };
+  }
+}
+
+export async function requestSessionHintFromClient(
+  sessionId: string,
+  options?: { signal?: AbortSignal }
+): Promise<BackendResult<SessionHintResponse>> {
+  try {
+    const response = await fetch(
+      `/api/sessions/${encodeURIComponent(sessionId)}/hint`,
+      {
+        method: "POST",
+        cache: "no-store",
+        signal: options?.signal,
+      }
+    );
+    const text = await response.text();
+    let data: Record<string, unknown> | null = null;
+    try {
+      data = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      data = null;
+    }
+    if (!response.ok) {
+      const errorMessage =
+        typeof data?.error === "string"
+          ? data.error
+          : typeof data?.detail === "string"
+            ? data.detail
+            : `No se pudo solicitar la pista (HTTP ${response.status}).`;
+      return { ok: false, status: response.status, error: errorMessage };
+    }
+    return {
+      ok: true,
+      status: response.status,
+      data: data as unknown as SessionHintResponse,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        error instanceof Error
+          ? `No se pudo contactar el servicio (${error.message}).`
+          : "No se pudo contactar el servicio al solicitar la pista.",
     };
   }
 }

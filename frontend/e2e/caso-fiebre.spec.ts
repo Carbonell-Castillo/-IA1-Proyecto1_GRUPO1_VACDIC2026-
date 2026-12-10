@@ -88,6 +88,29 @@ test("caso de fiebre: abrir, revelar, registrar y cerrar", async ({ page }) => {
     await expect(page.getByText("Aún no se han revelado hallazgos")).toBeVisible();
   });
 
+  await test.step("la pista básica sugiere una acción sin exponer su resultado (#18)", async () => {
+    const hintResponse = page.waitForResponse(
+      (response) =>
+        response.url().includes(`/api/sessions/${sesionId}/hint`) &&
+        response.request().method() === "POST",
+    );
+    await investigacion(page).getByRole("button", { name: "Pedir pista" }).click();
+    const response = await hintResponse;
+    expect(response.ok()).toBeTruthy();
+    const hint = await response.json();
+    expect(hint.tipo_pista).toBe("accion_sugerida");
+    expect(hint.accion_sugerida.target_id).toBe(hint.objetivo_sugerido);
+    expect(JSON.stringify(hint).toLowerCase()).not.toMatch(
+      /positivo|negativo|dengue|influenza|covid/,
+    );
+    await expect(investigacion(page)).toContainText("Pedir pista");
+    await expect(investigacion(page)).toContainText(
+      hint.accion_sugerida.etiqueta_accion,
+    );
+    const html = await page.content();
+    for (const texto of Object.values(OCULTO)) expect(html).not.toContain(texto);
+  });
+
   await test.step("paso 1: la fiebre sola no basta", async () => {
     await revelar(page, "Signos", "ev_fiebre_alta");
     await expect(investigacion(page)).toContainText(OCULTO.fiebre);
@@ -171,4 +194,57 @@ test("caso de fiebre: abrir, revelar, registrar y cerrar", async ({ page }) => {
     await page.goto("/historial");
     await expect(page.locator(`a[href="/consulta/${sesionId}/informe"]`)).toBeVisible();
   });
+});
+
+test("la pista de una declaración pendiente conserva texto neutral hasta revelarla", async ({ page }) => {
+  const targetId = "dec_prueba_previa_negativa";
+  const targetText =
+    "El paciente refiere que ayer en una clínica particular le indicaron que su antígeno NS1 de dengue era negativo.";
+  const created = await page.request.post("/api/sessions", {
+    data: { case_id: CASO.id, difficulty: "normal" },
+  });
+  expect(created.ok()).toBeTruthy();
+  const { id: sessionId } = await created.json();
+
+  const initial = await page.request.get(`/api/sessions/${sessionId}`);
+  expect(initial.ok()).toBeTruthy();
+  const session = await initial.json();
+  for (const items of Object.values(session.acciones_disponibles) as Array<
+    Array<{ id: string; action_type: string; revelado: boolean }>
+  >) {
+    for (const item of items) {
+      if (item.revelado || item.id === targetId) continue;
+      const revealed = await page.request.post(
+        `/api/sessions/${sessionId}/actions`,
+        { data: { action_type: item.action_type, target_id: item.id } },
+      );
+      expect(revealed.ok()).toBeTruthy();
+    }
+  }
+
+  await page.goto(`/consulta/${sessionId}`);
+  const workspace = investigacion(page);
+  await workspace.getByRole("tab", { name: /Declaraciones/ }).click();
+  await expect(
+    workspace.getByText("Interrogar al paciente sobre una prueba previa", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(workspace.getByText(targetId, { exact: true })).toHaveCount(0);
+  await expect(workspace.getByText(targetText, { exact: true })).toHaveCount(0);
+
+  await workspace.getByRole("button", { name: "Pedir pista" }).click();
+  const hint = workspace.getByRole("status");
+  await expect(hint).toContainText("Interrogar al paciente sobre una prueba previa");
+  await expect(hint).not.toContainText(/negativa|negativo|NS1|dengue/i);
+  await expect(workspace.getByText(targetId, { exact: true })).toHaveCount(0);
+  await expect(workspace.getByText(targetText, { exact: true })).toHaveCount(0);
+
+  await hint.getByRole("button", { name: "Solicitar esta acción" }).click();
+  const revealedStatement = workspace
+    .locator("article")
+    .filter({ hasText: targetId });
+  await expect(revealedStatement).toBeVisible();
+  await expect(revealedStatement).toContainText(targetText);
+  await expect(revealedStatement).toContainText("negativo");
 });
