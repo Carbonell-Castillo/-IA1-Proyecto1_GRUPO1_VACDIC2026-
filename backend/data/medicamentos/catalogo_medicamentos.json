@@ -1,0 +1,992 @@
+{
+  "catalogo_id": "catalogo_farmaceutico_v1",
+  "version": "1.0.0",
+  "fecha_consulta": "2026-12-09",
+  "fuente_principal": "DailyMed - National Library of Medicine (NLM)",
+  "total_medicamentos": 21,
+  "medications": [
+    {
+      "id": "med_acetaminofen_500_tab",
+      "nombre_comercial_o_generico": "Acetaminofen 500 mg (tableta recubierta)",
+      "principio_activo": "acetaminofen",
+      "clase_farmacologica": "analgesico_antipiretico",
+      "grupos_alergia": ["acetaminofen"],
+      "presentacion": "Tableta recubierta 500 mg",
+      "via": "oral",
+      "indicaciones": [
+        "dengue",
+        "influenza",
+        "covid_19",
+        "faringitis_bacteriana",
+        "resfriado_comun",
+        "sinusitis",
+        "bronquitis"
+      ],
+      "contraindicaciones": [
+        "alergia_acetaminofen",
+        "insuficiencia_hepatica_grave"
+      ],
+      "interacciones": [
+        "warfarina",
+        "alcohol"
+      ],
+      "edad_min_anios": 12,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 1000,
+        "unidad": "mg",
+        "poblacion": "adultos_y_adolescentes_12_mas",
+        "frecuencia_horas": 6,
+        "max_diario": 3000,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": "2 tabletas (1000 mg) cada 6 h segun necesidad; maximo 6 tabletas (3000 mg) en 24 h segun etiqueta OTC."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=60b17fc3-3a97-e613-e063-6394a90a8934",
+        "setid": "60b17fc3-3a97-e613-e063-6394a90a8934",
+        "producto_etiqueta": "Acetaminophen 500 mg tablet, coated",
+        "seccion": "DRUG FACTS (Uses, Warnings, Directions, Overdose warning)",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_acetaminofen_160_susp",
+      "nombre_comercial_o_generico": "Acetaminofen infantil 160 mg/5 mL (suspension oral)",
+      "principio_activo": "acetaminofen",
+      "clase_farmacologica": "analgesico_antipiretico",
+      "grupos_alergia": ["acetaminofen"],
+      "presentacion": "Suspension oral 160 mg/5 mL",
+      "via": "oral",
+      "indicaciones": [
+        "dengue",
+        "influenza",
+        "covid_19",
+        "faringitis_bacteriana",
+        "resfriado_comun",
+        "sinusitis"
+      ],
+      "contraindicaciones": [
+        "alergia_acetaminofen",
+        "insuficiencia_hepatica_grave"
+      ],
+      "interacciones": [
+        "warfarina",
+        "alcohol"
+      ],
+      "edad_min_anios": 2,
+      "edad_max_anios": 11,
+      "seguro_embarazo": "desconocido",
+      "dosis_referencia": {
+        "valor": 160,
+        "unidad": "mg",
+        "poblacion": "pediatrico_2_a_11_anios_por_peso",
+        "frecuencia_horas": 4,
+        "max_diario": 2400,
+        "max_diario_unidad": "mg",
+        "tabla_peso_kg": [
+          {"min_kg": 10.9, "max_kg": 15.9, "dosis_mg": 160, "volumen_ml": 5.0},
+          {"min_kg": 16.0, "max_kg": 21.3, "dosis_mg": 240, "volumen_ml": 7.5},
+          {"min_kg": 21.4, "max_kg": 26.8, "dosis_mg": 320, "volumen_ml": 10.0},
+          {"min_kg": 26.9, "max_kg": 32.2, "dosis_mg": 400, "volumen_ml": 12.5},
+          {"min_kg": 32.3, "max_kg": 43.1, "dosis_mg": 480, "volumen_ml": 15.0}
+        ],
+        "estado_verificacion": "verificado",
+        "nota_posologia": "Etiqueta pediatrica OTC (sin indicaciones de embarazo ni adulto): dosificacion cada 4 h segun peso (24-95 lb en tabla), maximo 5 dosis en 24 h; menores de 2 anios o <10.9 kg requieren consulta medica."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8ebd2cb6-ab13-432f-a60b-f9a8e089abf0",
+        "setid": "8ebd2cb6-ab13-432f-a60b-f9a8e089abf0",
+        "producto_etiqueta": "CHILDRENS PAIN AND FEVER (acetaminophen) oral suspension 160 mg/5 mL",
+        "seccion": "Active ingredient, Uses, Warnings, Directions (chart)",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_ibuprofeno_400_tab",
+      "nombre_comercial_o_generico": "Ibuprofeno 400 mg (tableta recubierta)",
+      "principio_activo": "ibuprofeno",
+      "clase_farmacologica": "aine",
+      "grupos_alergia": ["ibuprofeno", "aines"],
+      "presentacion": "Tableta recubierta 400 mg",
+      "via": "oral",
+      "indicaciones": [
+        "influenza",
+        "covid_19",
+        "faringitis_bacteriana",
+        "resfriado_comun",
+        "sinusitis",
+        "bronquitis"
+      ],
+      "contraindicaciones": [
+        "dengue",
+        "ulcera_peptica",
+        "hemorragia_digestiva",
+        "gastritis",
+        "gastritis_cronica",
+        "insuficiencia_renal_grave",
+        "cirugia_bypass_coronario",
+        "asma_sensible_aines",
+        "alergia_ibuprofeno",
+        "alergia_aines",
+        "embarazo_tercer_trimestre"
+      ],
+      "interacciones": [
+        "losartan",
+        "warfarina",
+        "clopidogrel",
+        "aspirina",
+        "ieca",
+        "naproxeno",
+        "litio",
+        "metotrexato"
+      ],
+      "edad_min_anios": 18,
+      "edad_max_anios": null,
+      "seguro_embarazo": "no",
+      "dosis_referencia": {
+        "valor": 400,
+        "unidad": "mg",
+        "poblacion": "adultos",
+        "frecuencia_horas": 6,
+        "max_diario": 3200,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": "Dolor leve a moderado en adultos: 400 mg cada 4-6 h segun necesidad; no exceder 3200 mg al dia. Seguridad y eficacia no establecidas en pediatria para tableta Rx 400 mg."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2572ed69-d5a7-4513-a202-aca3230e7ec5",
+        "setid": "2572ed69-d5a7-4513-a202-aca3230e7ec5",
+        "producto_etiqueta": "Ibuprofen Tablet, Film Coated 400 mg (Rx)",
+        "seccion": "INDICATIONS AND USAGE, CONTRAINDICATIONS, WARNINGS, Drug Interactions, Pregnancy, Pediatric Use, DOSAGE AND ADMINISTRATION",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_naproxeno_220_tab",
+      "nombre_comercial_o_generico": "Naproxeno sodico 220 mg / Aleve (capleta)",
+      "principio_activo": "naproxeno",
+      "clase_farmacologica": "aine",
+      "grupos_alergia": ["naproxeno", "aines"],
+      "presentacion": "Capleta oral 220 mg",
+      "via": "oral",
+      "indicaciones": [
+        "influenza",
+        "covid_19",
+        "faringitis_bacteriana",
+        "resfriado_comun",
+        "sinusitis"
+      ],
+      "contraindicaciones": [
+        "dengue",
+        "ulcera_peptica",
+        "hemorragia_digestiva",
+        "gastritis",
+        "gastritis_cronica",
+        "asma_sensible_aines",
+        "alergia_naproxeno",
+        "alergia_aines",
+        "embarazo_tercer_trimestre"
+      ],
+      "interacciones": [
+        "losartan",
+        "warfarina",
+        "clopidogrel",
+        "aspirina",
+        "ibuprofeno"
+      ],
+      "edad_min_anios": 12,
+      "edad_max_anios": null,
+      "seguro_embarazo": "no",
+      "dosis_referencia": {
+        "valor": 220,
+        "unidad": "mg",
+        "poblacion": "adultos_y_adolescentes_12_mas",
+        "frecuencia_horas": 8,
+        "max_diario": 660,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": "1 capleta (220 mg) cada 8-12 h mientras duren los sintomas (primera toma hasta 2 capletas en primera hora; max 2 en 8-12 h y 3 capletas / 660 mg en 24 h)."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=46e7b298-9e19-49b6-be71-e4fdcb09a5d4",
+        "setid": "46e7b298-9e19-49b6-be71-e4fdcb09a5d4",
+        "producto_etiqueta": "Aleve (naproxen sodium) Caplet 220 mg (OTC)",
+        "seccion": "Uses, Warnings, Allergy alert, Stomach bleeding warning, Do not use, Directions, If pregnant or breast-feeding",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_oseltamivir_75_cap",
+      "nombre_comercial_o_generico": "Oseltamivir fosfato 75 mg (capsula)",
+      "principio_activo": "oseltamivir",
+      "clase_farmacologica": "antiviral_inhibidor_neuraminidasa",
+      "grupos_alergia": ["oseltamivir"],
+      "presentacion": "Capsula oral 75 mg",
+      "via": "oral",
+      "indicaciones": [
+        "influenza"
+      ],
+      "contraindicaciones": [
+        "alergia_oseltamivir"
+      ],
+      "interacciones": [
+        "vacuna_influenza_viva_atenuada"
+      ],
+      "edad_min_anios": 13,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 75,
+        "unidad": "mg",
+        "poblacion": "adultos_y_adolescentes_13_mas",
+        "frecuencia_horas": 12,
+        "max_diario": 150,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": "Tratamiento de influenza en >=13 anios (inicio <=48 h): 75 mg cada 12 h por 5 dias; ajustar si depuracion renal <=60 mL/min (Seccion 2.4)."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=339778ee-0b6f-6d81-e063-6394a90a2d32",
+        "setid": "339778ee-0b6f-6d81-e063-6394a90a2d32",
+        "producto_etiqueta": "Oseltamivir Phosphate Capsule 75 mg",
+        "seccion": "1.1 Treatment of Influenza, 2.2 Recommended Dosage, 4 CONTRAINDICATIONS, 7 DRUG INTERACTIONS, 8.1 Pregnancy",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_amoxicilina_500_cap",
+      "nombre_comercial_o_generico": "Amoxicilina 500 mg (capsula)",
+      "principio_activo": "amoxicilina",
+      "clase_farmacologica": "penicilina",
+      "grupos_alergia": ["amoxicilina", "penicilina", "betalactamicos"],
+      "presentacion": "Capsula oral 500 mg",
+      "via": "oral",
+      "indicaciones": [
+        "faringitis_bacteriana",
+        "sinusitis"
+      ],
+      "contraindicaciones": [
+        "alergia_amoxicilina",
+        "alergia_penicilina",
+        "alergia_betalactamicos"
+      ],
+      "interacciones": [
+        "warfarina",
+        "alopurinol",
+        "probenecid",
+        "anticonceptivos_orales"
+      ],
+      "edad_min_anios": 0.25,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 500,
+        "unidad": "mg",
+        "poblacion": "adultos_y_pediatrico_mayor_40_kg",
+        "frecuencia_horas": 12,
+        "max_diario": 1750,
+        "max_diario_unidad": "mg",
+        "dosis_por_kg_dia": {
+          "min": 20,
+          "max": 45,
+          "unidad": "mg/kg/dia",
+          "poblacion": "pediatrico_3_meses_hasta_40_kg",
+          "frecuencia_horas": 12
+        },
+        "estado_verificacion": "verificado",
+        "nota_posologia": "Infeccion ORL leve/moderada en >40 kg: 500 mg c/12 h (o 250 mg c/8 h); grave: 875 mg c/12 h o 500 mg c/8 h (techo etiqueta adultos 1750 mg/dia; min 10 dias en Streptococcus pyogenes). Pediatrico >=3 meses y <40 kg: 20-45 mg/kg/dia dividido c/8-12 h."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2772a745-1276-405b-b229-95edf5534b2a",
+        "setid": "2772a745-1276-405b-b229-95edf5534b2a",
+        "producto_etiqueta": "Amoxicillin Capsule 500 mg",
+        "seccion": "1 INDICATIONS AND USAGE, 2.2 Dosage for Adults and Pediatric Patients >=3 Months (Table 1), 4 CONTRAINDICATIONS, 7 DRUG INTERACTIONS, 8.1 Pregnancy",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_azitromicina_500_tab",
+      "nombre_comercial_o_generico": "Azitromicina 500 mg (tableta recubierta)",
+      "principio_activo": "azitromicina",
+      "clase_farmacologica": "macrolidos",
+      "grupos_alergia": ["azitromicina", "macrolidos"],
+      "presentacion": "Tableta recubierta 500 mg",
+      "via": "oral",
+      "indicaciones": [
+        "faringitis_bacteriana",
+        "sinusitis",
+        "bronquitis"
+      ],
+      "contraindicaciones": [
+        "alergia_azitromicina",
+        "alergia_macrolidos",
+        "disfuncion_hepatica_por_azitromicina"
+      ],
+      "interacciones": [
+        "warfarina",
+        "nelfinavir",
+        "ondansetron",
+        "farmacos_prolongan_qt"
+      ],
+      "edad_min_anios": 18,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 500,
+        "unidad": "mg",
+        "poblacion": "adultos",
+        "frecuencia_horas": 24,
+        "max_diario": 500,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": "Tabla 1 adultos: 500 mg dosis unica el dia 1 seguidos de 250 mg c/24 h dias 2-5 (faringitis segunda linea), o 500 mg c/24 h por 3 dias (sinusitis/exacerbacion bronquitica). En pediatria (<18 anios) usar suspension segun Secciones 2.2/2.3."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=12e39d3d-de16-4735-8897-cbf82148a3f5",
+        "setid": "12e39d3d-de16-4735-8897-cbf82148a3f5",
+        "producto_etiqueta": "Azithromycin Tablet, Film Coated 500 mg",
+        "seccion": "1.1 Indications in Adult Patients, 2.1 Recommended Dosage for Adult Patients (Table 1), 4 CONTRAINDICATIONS, 7 DRUG INTERACTIONS, 8.1 Pregnancy, 8.4 Pediatric Use",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_doxiciclina_100_cap",
+      "nombre_comercial_o_generico": "Doxiciclina 100 mg (capsula)",
+      "principio_activo": "doxiciclina",
+      "clase_farmacologica": "tetraciclina",
+      "grupos_alergia": ["doxiciclina", "tetraciclinas"],
+      "presentacion": "Capsula oral 100 mg",
+      "via": "oral",
+      "indicaciones": [
+        "bronquitis",
+        "sinusitis"
+      ],
+      "contraindicaciones": [
+        "alergia_doxiciclina",
+        "alergia_tetraciclinas",
+        "embarazo"
+      ],
+      "interacciones": [
+        "subsalicilato_bismuto",
+        "warfarina",
+        "antiacidos_calcio_hierro_magnesio"
+      ],
+      "edad_min_anios": 8,
+      "edad_max_anios": null,
+      "seguro_embarazo": "no",
+      "dosis_referencia": {
+        "valor": 100,
+        "unidad": "mg",
+        "poblacion": "adultos_y_pediatrico_mayor_45_kg",
+        "frecuencia_horas": 12,
+        "max_diario": 200,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": "Adultos y >45 kg: 200 mg el dia 1 (100 mg c/12 h), seguido de 100 mg/dia de mantenimiento (o 100 mg c/12 h en infecciones graves). Contraindicada en <=8 anios salvo riesgo vital por decoloracion dental."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=619993ae-8de2-ba45-e063-6394a90a4eca",
+        "setid": "619993ae-8de2-ba45-e063-6394a90a4eca",
+        "producto_etiqueta": "Doxycycline Capsule 100 mg",
+        "seccion": "INDICATIONS AND USAGE, CONTRAINDICATIONS, WARNINGS, Drug Interactions, Pregnancy, DOSAGE AND ADMINISTRATION",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_pseudoefedrina_30_tab",
+      "nombre_comercial_o_generico": "Pseudoefedrina HCl 30 mg / SudoGest (tableta)",
+      "principio_activo": "pseudoefedrina",
+      "clase_farmacologica": "descongestionante_simpaticomimetico",
+      "grupos_alergia": ["pseudoefedrina", "simpaticomimeticos"],
+      "presentacion": "Tableta oral 30 mg",
+      "via": "oral",
+      "indicaciones": [
+        "resfriado_comun",
+        "rinitis_alergica",
+        "sinusitis"
+      ],
+      "contraindicaciones": [
+        "hipertension_arterial",
+        "cardiopatia",
+        "uso_imao",
+        "alergia_pseudoefedrina"
+      ],
+      "interacciones": [
+        "imao",
+        "losartan",
+        "antihipertensivos",
+        "albuterol"
+      ],
+      "edad_min_anios": 6,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 60,
+        "unidad": "mg",
+        "poblacion": "adultos_y_adolescentes_12_mas",
+        "frecuencia_horas": 6,
+        "max_diario": 240,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": ">=12 anios: 2 tabletas (60 mg) c/4-6 h, max 4 dosis (240 mg) en 24 h. De 6 a <12 anios: 1 tableta (30 mg) c/4-6 h, max 120 mg en 24 h. Menores de 6 anios: no usar."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=78faa497-6743-b85b-e053-2a91aa0ae822",
+        "setid": "78faa497-6743-b85b-e053-2a91aa0ae822",
+        "producto_etiqueta": "SudoGest (pseudoephedrine HCl) Tablet 30 mg (OTC)",
+        "seccion": "Uses, Do not use (MAOI), Ask a doctor before use (high blood pressure/heart disease), Directions, If pregnant or breast-feeding",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_loratadina_10_tab",
+      "nombre_comercial_o_generico": "Loratadina 10 mg (tableta)",
+      "principio_activo": "loratadina",
+      "clase_farmacologica": "antihistaminico_h1",
+      "grupos_alergia": ["loratadina", "antihistaminicos"],
+      "presentacion": "Tableta oral 10 mg",
+      "via": "oral",
+      "indicaciones": [
+        "rinitis_alergica"
+      ],
+      "contraindicaciones": [
+        "alergia_loratadina",
+        "alergia_antihistaminicos",
+        "insuficiencia_hepatica_o_renal_sin_supervision"
+      ],
+      "interacciones": [
+        "alcohol"
+      ],
+      "edad_min_anios": 6,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 10,
+        "unidad": "mg",
+        "poblacion": "adultos_y_ninos_6_mas",
+        "frecuencia_horas": 24,
+        "max_diario": 10,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": "Adultos y ninos >=6 anios: 1 tableta (10 mg) cada 24 h; no exceder 1 tableta en 24 h. Consultar medico en hepatopatia o nefropatia."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=5a71de5c-a844-9dd4-e063-6294a90af015",
+        "setid": "5a71de5c-a844-9dd4-e063-6294a90af015",
+        "producto_etiqueta": "Loratadine Tablet 10 mg (OTC)",
+        "seccion": "Uses, Warnings, Directions, If pregnant or breast-feeding",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_cetirizina_10_tab",
+      "nombre_comercial_o_generico": "Cetirizina HCl 10 mg (tableta recubierta)",
+      "principio_activo": "cetirizina",
+      "clase_farmacologica": "antihistaminico_h1",
+      "grupos_alergia": ["cetirizina", "antihistaminicos", "hidroxizina"],
+      "presentacion": "Tableta recubierta 10 mg",
+      "via": "oral",
+      "indicaciones": [
+        "rinitis_alergica"
+      ],
+      "contraindicaciones": [
+        "alergia_cetirizina",
+        "alergia_hidroxizina",
+        "alergia_antihistaminicos",
+        "insuficiencia_renal_grave"
+      ],
+      "interacciones": [
+        "alcohol",
+        "depresores_snc"
+      ],
+      "edad_min_anios": 6,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 10,
+        "unidad": "mg",
+        "poblacion": "adultos_y_ninos_6_mas",
+        "frecuencia_horas": 24,
+        "max_diario": 10,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": ">=6 anios: 10 mg cada 24 h (puede bastar 5 mg en sintomas leves). Adultos >=65 anios y pacientes con enfermedad hepatica o renal deben consultar medico."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=1ba51042-de28-4350-aa13-23aec263b051",
+        "setid": "1ba51042-de28-4350-aa13-23aec263b051",
+        "producto_etiqueta": "Cetirizine Hydrochloride Tablet 10 mg (OTC)",
+        "seccion": "Uses, Warnings, Directions, If pregnant or breast-feeding",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_fluticasona_50mcg_spr",
+      "nombre_comercial_o_generico": "Propionato de fluticasona 50 mcg/aplicacion (spray nasal)",
+      "principio_activo": "propionato_fluticasona",
+      "clase_farmacologica": "corticosteroide_nasal",
+      "grupos_alergia": ["propionato_fluticasona", "corticosteroides_nasales"],
+      "presentacion": "Spray nasal medido 50 mcg/aplicacion",
+      "via": "nasal",
+      "indicaciones": [
+        "rinitis_alergica"
+      ],
+      "contraindicaciones": [
+        "alergia_propionato_fluticasona"
+      ],
+      "interacciones": [
+        "ritonavir",
+        "ketoconazol"
+      ],
+      "edad_min_anios": 4,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 200,
+        "unidad": "mcg",
+        "poblacion": "adultos_y_adolescentes_12_mas",
+        "frecuencia_horas": 24,
+        "max_diario": 200,
+        "max_diario_unidad": "mcg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": ">=12 anios: 2 aplicaciones (100 mcg) por fosa nasal una vez al dia semana 1 (200 mcg/dia), luego 1-2 aplicaciones/fosa/dia. Ninos 4-11 anios: 1 aplicacion por fosa una vez al dia (100 mcg/dia). <4 anios: no usar."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=4250d331-17b0-46be-a779-fb4f09bade16",
+        "setid": "4250d331-17b0-46be-a779-fb4f09bade16",
+        "producto_etiqueta": "Fluticasone Propionate Nasal Spray 50 mcg/spray (OTC)",
+        "seccion": "Use(s), Warnings, Do not use, Directions, If pregnant or breastfeeding",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_albuterol_90mcg_inh",
+      "nombre_comercial_o_generico": "Albuterol sulfato 90 mcg/inhalacion (aerosol inhalador)",
+      "principio_activo": "albuterol",
+      "clase_farmacologica": "broncodilatador_beta2_agonista",
+      "grupos_alergia": ["albuterol", "beta2_agonistas"],
+      "presentacion": "Aerosol para inhalacion oral 90 mcg/aplicacion",
+      "via": "inhalatoria_oral",
+      "indicaciones": [
+        "bronquitis"
+      ],
+      "contraindicaciones": [
+        "alergia_albuterol",
+        "broncoespasmo_paradojico_previo"
+      ],
+      "interacciones": [
+        "betabloqueadores",
+        "pseudoefedrina",
+        "diureticos",
+        "imao",
+        "antidepresivos_triciclicos"
+      ],
+      "edad_min_anios": 4,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 180,
+        "unidad": "mcg",
+        "poblacion": "adultos_y_ninos_4_mas",
+        "frecuencia_horas": 4,
+        "max_diario": null,
+        "max_diario_unidad": "no_aplica",
+        "estado_verificacion": "parcial_pendiente_techo_24h",
+        "nota_posologia": "Broncoespasmo en >=4 anios: 2 inhalaciones (180 mcg) cada 4-6 h (o 1 inhalacion c/4 h). La etiqueta indica no aumentar frecuencia ni numero de inhalaciones sin declarar un techo numerico fijo en 24 h."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=52e209ac-7156-4496-ba5a-42ee59d45deb",
+        "setid": "52e209ac-7156-4496-ba5a-42ee59d45deb",
+        "producto_etiqueta": "Albuterol Sulfate Inhalation Aerosol 90 mcg/actuation",
+        "seccion": "1.1 Bronchospasm, 2.1 Bronchospasm, 4 CONTRAINDICATIONS, 5 WARNINGS AND PRECAUTIONS, 7 DRUG INTERACTIONS, 8.1 Pregnancy",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_dextrometorfano_30_susp",
+      "nombre_comercial_o_generico": "Dextrometorfano polistirex 30 mg/5 mL (suspension liberacion prolongada)",
+      "principio_activo": "dextrometorfano_polistirex",
+      "clase_farmacologica": "antitusivo",
+      "grupos_alergia": ["dextrometorfano_polistirex", "dextrometorfano", "sulfitos"],
+      "presentacion": "Suspension oral LP 30 mg/5 mL",
+      "via": "oral",
+      "indicaciones": [
+        "bronquitis",
+        "resfriado_comun"
+      ],
+      "contraindicaciones": [
+        "uso_imao",
+        "alergia_dextrometorfano",
+        "alergia_sulfitos",
+        "tos_productiva_cronica_asma"
+      ],
+      "interacciones": [
+        "imao",
+        "isrs",
+        "ondansetron"
+      ],
+      "edad_min_anios": 4,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 60,
+        "unidad": "mg",
+        "poblacion": "adultos_y_adolescentes_12_mas",
+        "frecuencia_horas": 12,
+        "max_diario": 120,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": ">=12 anios: 10 mL (60 mg) c/12 h, max 20 mL (120 mg)/24 h. 6-<12 anios: 5 mL (30 mg) c/12 h, max 60 mg/24 h. 4-<6 anios: 2.5 mL (15 mg) c/12 h, max 30 mg/24 h. <4 anios: no usar."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=956f0bd4-3266-4754-9bd2-ac480e3bcbce",
+        "setid": "956f0bd4-3266-4754-9bd2-ac480e3bcbce",
+        "producto_etiqueta": "Cough DM (Dextromethorphan Polistirex) Suspension 30 mg/5 mL",
+        "seccion": "Uses, Warnings, Do not use (MAOI), Ask a doctor before use, Directions, If pregnant or breast-feeding",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_metronidazol_500_tab",
+      "nombre_comercial_o_generico": "Metronidazol 500 mg (tableta)",
+      "principio_activo": "metronidazol",
+      "clase_farmacologica": "antiparasitario_nitroimidazol",
+      "grupos_alergia": ["metronidazol", "nitroimidazoles"],
+      "presentacion": "Tableta oral 500 mg",
+      "via": "oral",
+      "indicaciones": [
+        "amebiasis"
+      ],
+      "contraindicaciones": [
+        "alergia_metronidazol",
+        "alergia_nitroimidazoles",
+        "embarazo_primer_trimestre",
+        "consumo_alcohol",
+        "uso_disulfiram"
+      ],
+      "interacciones": [
+        "alcohol",
+        "disulfiram",
+        "warfarina",
+        "litio"
+      ],
+      "edad_min_anios": null,
+      "edad_max_anios": null,
+      "seguro_embarazo": "no",
+      "dosis_referencia": {
+        "valor": 750,
+        "unidad": "mg",
+        "poblacion": "adultos",
+        "frecuencia_horas": 8,
+        "max_diario": 2250,
+        "max_diario_unidad": "mg",
+        "dosis_por_kg_dia": {
+          "min": 35,
+          "max": 50,
+          "unidad": "mg/kg/dia",
+          "poblacion": "pediatrico_amebiasis",
+          "frecuencia_horas": 8
+        },
+        "estado_verificacion": "verificado",
+        "nota_posologia": "Amebiasis intestinal aguda adultos: 750 mg c/8 h por 5-10 dias (max 2250 mg/dia; absceso hepatico 500-750 mg c/8 h; en hepatopatia grave Child-Pugh C reducir 50%). Pediatrico amebiasis: 35-50 mg/kg/24 h dividido en 3 tomas x 10 dias."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=7a235c58-49af-48c2-86c9-d3a876148e6b",
+        "setid": "7a235c58-49af-48c2-86c9-d3a876148e6b",
+        "producto_etiqueta": "Metronidazole Tablet, USP 500 mg",
+        "seccion": "INDICATIONS AND USAGE (Amebiasis), CONTRAINDICATIONS, WARNINGS, Drug Interactions, Pregnancy, Pediatric Use, DOSAGE AND ADMINISTRATION",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_paromomicina_250_cap",
+      "nombre_comercial_o_generico": "Paromomicina sulfato 250 mg / Humatin (capsula)",
+      "principio_activo": "paromomicina",
+      "clase_farmacologica": "aminoglucosido_luminal",
+      "grupos_alergia": ["paromomicina", "aminoglucosidos"],
+      "presentacion": "Capsula oral 250 mg",
+      "via": "oral",
+      "indicaciones": [
+        "amebiasis"
+      ],
+      "contraindicaciones": [
+        "alergia_paromomicina",
+        "alergia_aminoglucosidos",
+        "obstruccion_intestinal",
+        "lesiones_ulcerativas_intestinales_graves"
+      ],
+      "interacciones": [],
+      "edad_min_anios": null,
+      "edad_max_anios": null,
+      "seguro_embarazo": "desconocido",
+      "dosis_referencia": {
+        "valor": null,
+        "unidad": "mg/kg/dia",
+        "poblacion": "adultos_y_pediatrico_por_peso",
+        "frecuencia_horas": 8,
+        "max_diario": null,
+        "max_diario_unidad": "no_aplica",
+        "dosis_por_kg_dia": {
+          "min": 25,
+          "max": 35,
+          "unidad": "mg/kg/dia",
+          "poblacion": "adultos_y_pediatrico",
+          "frecuencia_horas": 8
+        },
+        "estado_verificacion": "parcial_pendiente_techo_peso",
+        "nota_posologia": "Amebiasis intestinal (no util en extraintestinal): 25-35 mg/kg/dia dividido en 3 dosis con comidas por 5-10 dias. La ficha de Humatin omite seccion explicita de embarazo ('desconocido') y techo numerico fijo para amebiasis (solo reporta intolerancia GI >3000 mg/dia)."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=a725f022-ec3c-430d-8021-96c861b9893c",
+        "setid": "a725f022-ec3c-430d-8021-96c861b9893c",
+        "producto_etiqueta": "Humatin (paromomycin sulfate) Capsule 250 mg",
+        "seccion": "INDICATIONS AND USAGE, CONTRAINDICATIONS, PRECAUTIONS, ADVERSE REACTIONS, DOSAGE AND ADMINISTRATION",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_loperamida_2_cap",
+      "nombre_comercial_o_generico": "Loperamida HCl 2 mg (capsula blanda)",
+      "principio_activo": "loperamida",
+      "clase_farmacologica": "antidiarreico_antimotilidad",
+      "grupos_alergia": ["loperamida"],
+      "presentacion": "Capsula blanda 2 mg",
+      "via": "oral",
+      "indicaciones": [
+        "gastroenteritis_viral"
+      ],
+      "contraindicaciones": [
+        "amebiasis",
+        "heces_con_sangre_o_negras",
+        "fiebre_alta_disenteria",
+        "alergia_loperamida"
+      ],
+      "interacciones": [
+        "farmacos_prolongan_qt"
+      ],
+      "edad_min_anios": 12,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 4,
+        "unidad": "mg",
+        "poblacion": "adultos_y_adolescentes_12_mas",
+        "frecuencia_horas": 6,
+        "max_diario": 8,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": ">=12 anios: 2 capsulas (4 mg) tras la primera evacuacion liquida, luego 1 capsula (2 mg) tras cada evacuacion suelta; maximo 4 capsulas (8 mg) en 24 h. Contraindicada en heces con sangre, disenteria febril o <12 anios."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=5a728c6d-26ec-3316-e063-6394a90ade08",
+        "setid": "5a728c6d-26ec-3316-e063-6394a90ade08",
+        "producto_etiqueta": "Loperamide Hydrochloride Capsule 2 mg (OTC)",
+        "seccion": "Use, Warnings, Do not use, Ask a doctor before use, Directions",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_subsalicilato_bismuto_262_tab",
+      "nombre_comercial_o_generico": "Subsalicilato de bismuto 262 mg (tableta masticable)",
+      "principio_activo": "subsalicilato_bismuto",
+      "clase_farmacologica": "antidiarreico_gastroprotector_salicilato",
+      "grupos_alergia": ["subsalicilato_bismuto", "salicilatos", "aines"],
+      "presentacion": "Tableta masticable 262 mg",
+      "via": "oral",
+      "indicaciones": [
+        "gastroenteritis_viral",
+        "intoxicacion_alimentaria"
+      ],
+      "contraindicaciones": [
+        "alergia_salicilatos",
+        "ulcera_peptica",
+        "hemorragia_digestiva",
+        "heces_con_sangre_o_negras",
+        "dengue",
+        "amebiasis",
+        "sindrome_reye_pediatrico"
+      ],
+      "interacciones": [
+        "doxiciclina",
+        "warfarina",
+        "clopidogrel",
+        "aspirina",
+        "ibuprofeno",
+        "naproxeno"
+      ],
+      "edad_min_anios": 12,
+      "edad_max_anios": null,
+      "seguro_embarazo": "no",
+      "dosis_referencia": {
+        "valor": 524,
+        "unidad": "mg",
+        "poblacion": "adultos_y_adolescentes_12_mas",
+        "frecuencia_horas": 1,
+        "max_diario": 4192,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": ">=12 anios: masticar 2 tabletas (524 mg) cada 30-60 min (o 4 tabletas / 1048 mg c/1 h en diarrea); maximo 8 dosis (16 tabletas = 4192 mg) en 24 h por hasta 2 dias. Evitar en cuadros virales pediatricos por sindrome de Reye y en ulcera/sangrado."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=09967ac3-0013-c6ea-e063-6294a90a38d4",
+        "setid": "09967ac3-0013-c6ea-e063-6294a90a38d4",
+        "producto_etiqueta": "Equate Bismuth Stomach Relief Chew 262 mg (OTC)",
+        "seccion": "Active ingredient, Uses, Warnings (Reye's syndrome, Allergy alert salicylates, Do not use), Directions",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_omeprazol_20_cap",
+      "nombre_comercial_o_generico": "Omeprazol magnesio 20 mg (capsula liberacion retardada)",
+      "principio_activo": "omeprazol",
+      "clase_farmacologica": "inhibidor_bomba_protones",
+      "grupos_alergia": ["omeprazol", "ibp"],
+      "presentacion": "Capsula liberacion retardada 20 mg",
+      "via": "oral",
+      "indicaciones": [
+        "gastritis"
+      ],
+      "contraindicaciones": [
+        "alergia_omeprazol",
+        "alergia_ibp",
+        "disfagia_hematemesis_alarma",
+        "heces_con_sangre_o_negras"
+      ],
+      "interacciones": [
+        "clopidogrel",
+        "warfarina",
+        "metotrexato",
+        "atazanavir"
+      ],
+      "edad_min_anios": 18,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 20,
+        "unidad": "mg",
+        "poblacion": "adultos_18_mas",
+        "frecuencia_horas": 24,
+        "max_diario": 20,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": "Adultos >=18 anios: 1 capsula (20 mg) una vez al dia antes de desayunar durante 14 dias; no exceder 20 mg/24 h. Descartar signos de alarma (disfagia, hematemesis, melena)."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=1dc00f13-d1f5-15a0-32cc-4fc041865e72",
+        "setid": "1dc00f13-d1f5-15a0-32cc-4fc041865e72",
+        "producto_etiqueta": "Acid Reducer (Omeprazole Magnesium) Delayed-Release Capsule 20 mg (OTC)",
+        "seccion": "Use, Warnings, Do not use if you have, Ask a doctor or pharmacist, Directions, If pregnant or breast-feeding",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_famotidina_10_tab",
+      "nombre_comercial_o_generico": "Famotidina 10 mg (tableta)",
+      "principio_activo": "famotidina",
+      "clase_farmacologica": "antagonista_h2",
+      "grupos_alergia": ["famotidina", "antagonistas_h2"],
+      "presentacion": "Tableta oral 10 mg",
+      "via": "oral",
+      "indicaciones": [
+        "gastritis"
+      ],
+      "contraindicaciones": [
+        "alergia_famotidina",
+        "alergia_antagonistas_h2",
+        "disfagia_hematemesis_alarma",
+        "heces_con_sangre_o_negras"
+      ],
+      "interacciones": [
+        "otros_reductores_acido"
+      ],
+      "edad_min_anios": 12,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 10,
+        "unidad": "mg",
+        "poblacion": "adultos_y_adolescentes_12_mas",
+        "frecuencia_horas": 12,
+        "max_diario": 20,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "verificado",
+        "nota_posologia": "Etiqueta OTC 10 mg en >=12 anios: 1 tableta (10 mg) para aliviar o prevenir acidez; maximo 2 tabletas (20 mg) en 24 h."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=8c6d07b3-6891-4aca-89a2-0c22abfb27b7",
+        "setid": "8c6d07b3-6891-4aca-89a2-0c22abfb27b7",
+        "producto_etiqueta": "Famotidine Tablet 10 mg (OTC)",
+        "seccion": "ACTIVE INGREDIENT, USES, WARNINGS, DIRECTIONS (For Famotidine 10 mg)",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    },
+    {
+      "id": "med_ondansetron_4_tab",
+      "nombre_comercial_o_generico": "Ondansetron HCl 4 mg (tableta recubierta)",
+      "principio_activo": "ondansetron",
+      "clase_farmacologica": "antiemetico_antagonista_5ht3",
+      "grupos_alergia": ["ondansetron", "antagonistas_5ht3"],
+      "presentacion": "Tableta recubierta 4 mg",
+      "via": "oral",
+      "indicaciones": [
+        "gastroenteritis_viral",
+        "intoxicacion_alimentaria"
+      ],
+      "contraindicaciones": [
+        "alergia_ondansetron",
+        "uso_apomorfina",
+        "sindrome_qt_largo_congenito"
+      ],
+      "interacciones": [
+        "apomorfina",
+        "dextrometorfano",
+        "isrs",
+        "azitromicina",
+        "farmacos_prolongan_qt"
+      ],
+      "edad_min_anios": 4,
+      "edad_max_anios": null,
+      "seguro_embarazo": "precaucion",
+      "dosis_referencia": {
+        "valor": 4,
+        "unidad": "mg",
+        "poblacion": "adultos_y_ninos_4_mas_nausea_emesis",
+        "frecuencia_horas": 8,
+        "max_diario": 24,
+        "max_diario_unidad": "mg",
+        "estado_verificacion": "parcial_indicacion_antiemetica_general",
+        "nota_posologia": "Ficha FDA evaluada para nausea/vomito emetogeno o postoperatorio (4 mg c/8 h en 4-11 anios; hasta 8 mg c/8-12 h o 24 mg dosis unica segun protocolo; maximo 8 mg/dia en insuficiencia hepatica grave segun Seccion 2.2). Uso sintomatico en gastroenteritis marcado para revision."
+      },
+      "fuente_dailymed": {
+        "url": "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dafe875e-391f-47a2-97b7-89840a760e44",
+        "setid": "dafe875e-391f-47a2-97b7-89840a760e44",
+        "producto_etiqueta": "Ondansetron Hydrochloride Tablet, Film Coated 4 mg",
+        "seccion": "2.1 Recommended Dosage, 2.2 Dosage in Hepatic Impairment, 4 CONTRAINDICATIONS, 5.2 QT Prolongation, 7 DRUG INTERACTIONS, 8.1 Pregnancy",
+        "fecha_consulta": "2026-12-09"
+      },
+      "activo": true
+    }
+  ]
+}
