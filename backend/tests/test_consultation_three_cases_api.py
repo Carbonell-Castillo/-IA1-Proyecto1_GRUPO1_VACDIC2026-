@@ -1,5 +1,6 @@
 """Pruebas de API para los 3 casos clínicos: diagnóstico probable, ranking, exclusiones, línea temporal y aislamiento (#25)."""
 
+from concurrent.futures import ThreadPoolExecutor
 from uuid import UUID
 
 from fastapi.testclient import TestClient
@@ -252,5 +253,196 @@ def test_caso_digestivo_progressive_exclusions_and_diagnosis() -> None:
                 for a in final["alarmas"]
             )
             assert len(final["linea_temporal"]) == 10
+    finally:
+        _cleanup(created_ids)
+
+
+def test_hint_to_executable_action_and_anti_leak_three_cases() -> None:
+    """En los 3 casos, POST /hint sugiere una acción válida sin fugas ejecutable con POST /actions."""
+    created_ids: list[str] = []
+    unrevealed_markers = {
+        "caso_fiebre_01": ("ev_ns1_dengue", "ev_dolor_abdominal_intenso", "92000"),
+        "caso_respiratorio_01": (
+            "ev_endoscopia_transiluminacion_sinusal",
+            "ev_edema_periorbitario_alarma",
+            "38.3",
+        ),
+        "caso_digestivo_01": (
+            "ev_inicio_subito_postprandial",
+            "ev_deshidratacion_alarma",
+            "37.2",
+        ),
+    }
+    try:
+        with TestClient(app) as client:
+            for cid, forbidden_tokens in unrevealed_markers.items():
+                sess = client.post(
+                    "/sessions",
+                    json={"case_id": cid, "difficulty": "normal"},
+                ).json()
+                sid = sess["id"]
+                created_ids.append(sid)
+
+                hint1 = client.post(f"/sessions/{sid}/hint")
+                assert hint1.status_code == 200, hint1.text
+                h1 = hint1.json()
+                assert h1["tipo_pista"] == "accion_sugerida"
+                assert h1["accion_sugerida"] is not None
+                suggested = h1["accion_sugerida"]
+
+                # Cero fuga de resultados ocultos ni IDs aún no revelados en diagnóstico/evaluación/pista.
+                prolog_blob = (
+                    str(sess["diagnostico_prolog"])
+                    + str(sess["evaluacion_prolog"])
+                    + str(h1["mensaje"])
+                    + str(suggested["etiqueta_accion"])
+                ).lower()
+                for token in forbidden_tokens:
+                    assert token not in prolog_blob
+
+                revealed_resp = client.post(
+                    f"/sessions/{sid}/actions",
+                    json={
+                        "action_type": suggested["action_type"],
+                        "target_id": suggested["target_id"],
+                    },
+                )
+                assert revealed_resp.status_code == 200, revealed_resp.text
+                updated_sess = revealed_resp.json()["session"]
+                assert updated_sess["actions_count"] == 1
+                assert any(
+                    item["id"] == suggested["target_id"] and item["revelado"] is True
+                    for cat_items in updated_sess["acciones_disponibles"].values()
+                    for item in cat_items
+                )
+
+                hint2 = client.post(f"/sessions/{sid}/hint")
+                assert hint2.status_code == 200
+                h2 = hint2.json()
+                assert h2["tipo_pista"] == "accion_sugerida"
+                assert h2["objetivo_sugerido"] != suggested["target_id"]
+    finally:
+        _cleanup(created_ids)
+
+
+def test_linea_temporal_chronological_order_out_of_sequence_without_leaks() -> None:
+    """Al revelar hallazgos fuera de orden cronológico, linea_temporal los ordena por día sin filtrar ocultos."""
+    created_ids: list[str] = []
+    try:
+        with TestClient(app) as client:
+            sess_f = client.post(
+                "/sessions",
+                json={"case_id": "caso_fiebre_01", "difficulty": "normal"},
+            ).json()
+            sid_f = sess_f["id"]
+            created_ids.append(sid_f)
+
+            _reveal(client, sid_f, "revelar_evidencia", "ev_ns1_dengue")  # día 3
+            _reveal(
+                client, sid_f, "revelar_declaracion", "dec_prueba_previa_negativa"
+            )  # día 2
+            res_f = _reveal(client, sid_f, "revelar_evidencia", "ev_fiebre_alta")  # día 1
+
+            tl_f = res_f["linea_temporal"]
+            assert [ev["id"] for ev in tl_f] == [
+                "ev_fiebre_alta",
+                "dec_prueba_previa_negativa",
+                "ev_ns1_dengue",
+            ]
+            assert [ev["dia"] for ev in tl_f] == [1, 2, 3]
+            assert "ev_dolor_retroocular" not in {ev["id"] for ev in tl_f}
+
+            sess_r = client.post(
+                "/sessions",
+                json={"case_id": "caso_respiratorio_01", "difficulty": "normal"},
+            ).json()
+            sid_r = sess_r["id"]
+            created_ids.append(sid_r)
+
+            _reveal(
+                client,
+                sid_r,
+                "revelar_evidencia",
+                "ev_endoscopia_transiluminacion_sinusal",
+            )  # día 8
+            _reveal(client, sid_r, "revelar_evidencia", "ev_congestion_nasal")  # día 1
+            res_r = _reveal(
+                client, sid_r, "revelar_evidencia", "ev_fiebre_moderada"
+            )  # día 5
+
+            tl_r = res_r["linea_temporal"]
+            assert [ev["id"] for ev in tl_r] == [
+                "ev_congestion_nasal",
+                "ev_fiebre_moderada",
+                "ev_endoscopia_transiluminacion_sinusal",
+            ]
+            assert [ev["dia"] for ev in tl_r] == [1, 5, 8]
+    finally:
+        _cleanup(created_ids)
+
+
+def test_concurrent_three_case_sessions_isolated() -> None:
+    """Ejecución concurrente en los 3 casos sin contaminación entre sesiones ni en Prolog."""
+    created_ids: list[str] = []
+    plan = [
+        ("caso_fiebre_01", "revelar_evidencia", "ev_fiebre_alta", "dengue"),
+        (
+            "caso_respiratorio_01",
+            "revelar_evidencia",
+            "ev_congestion_nasal",
+            "sinusitis",
+        ),
+        (
+            "caso_digestivo_01",
+            "revelar_evidencia",
+            "ev_vomitos_repetidos",
+            "intoxicacion_alimentaria",
+        ),
+    ]
+    try:
+        sessions_by_case: dict[str, tuple[str, str, str, str]] = {}
+        with TestClient(app) as client:
+            for cid, action_type, target_id, expected_cand in plan:
+                created = client.post(
+                    "/sessions",
+                    json={"case_id": cid, "difficulty": "normal"},
+                )
+                assert created.status_code == 201
+                sid = created.json()["id"]
+                created_ids.append(sid)
+                sessions_by_case[cid] = (sid, action_type, target_id, expected_cand)
+
+            def _worker(entry: tuple[str, str, str, str]) -> tuple[str, str, dict, dict]:
+                sid, action_type, target_id, expected_cand = entry
+                with TestClient(app) as local_client:
+                    h_resp = local_client.post(f"/sessions/{sid}/hint")
+                    assert h_resp.status_code == 200
+                    a_resp = local_client.post(
+                        f"/sessions/{sid}/actions",
+                        json={
+                            "action_type": action_type,
+                            "target_id": target_id,
+                            "idempotency_key": f"conc:{sid}:{target_id}",
+                        },
+                    )
+                    assert a_resp.status_code == 200
+                    s_resp = local_client.get(f"/sessions/{sid}")
+                    assert s_resp.status_code == 200
+                    return (
+                        expected_cand,
+                        target_id,
+                        a_resp.json()["session"],
+                        s_resp.json(),
+                    )
+
+            tasks = list(sessions_by_case.values()) * 3
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                outputs = list(pool.map(_worker, tasks))
+
+            for expected_cand, target_id, action_sess, detail_sess in outputs:
+                cand_ids = {c["id"] for c in detail_sess["evaluacion_prolog"]}
+                assert expected_cand in cand_ids
+                assert [ev["id"] for ev in action_sess["linea_temporal"]] == [target_id]
+                assert detail_sess["actions_count"] == 1
     finally:
         _cleanup(created_ids)
