@@ -184,6 +184,51 @@ Para que FastAPI, el caso respiratorio (`#16`–`#18`), el caso digestivo (`#23`
 | `recomendar_tratamiento/9` | `#22` | `recomendar_tratamiento(+CasoId, +SesionId, +DiagnosticoId, +PacienteCtx, +AlarmasActivas, -EstadoFarmacia, -Recomendados, -Descartados, -Alternativas)`<br>`EstadoFarmacia ∈ {recomendado, alternativa_recomendada, referencia_prioritaria, sin_opcion_segura, datos_insuficientes}`. Cada elemento en `Descartados` indica medicamento, categoría (`alergia`, `contraindicacion`, `edad`, `embarazo`, `interaccion`, `alarma`), dato del paciente que lo activó y `ReglaId`; cada alternativa usa otro `principio_activo` validado por los mismos filtros. |
 | `calcular_dosis/8` | `#45` | `calcular_dosis(+MedicamentoId, +PacienteCtx, -EstadoDosis, -DosisValor, -Unidad, -FrecuenciaHoras, -ReglaId, -Motivo)`<br>`EstadoDosis ∈ {calculada, dato_faltante, fuera_de_alcance, contraindicado}` contrastado contra la ficha documentada del medicamento. |
 
+#### API de explicación y pista básica para consulta (#18)
+
+`POST /sessions/{session_id}/hint` pide una pista con las revelaciones guardadas
+para esa sesión. No persiste una acción ni incrementa `hints_used`; el límite y
+la progresión de pistas quedan para #42 y #43. La respuesta siempre distingue
+`accion_sugerida` de `sin_pista_disponible` y no incluye el resultado de la
+acción sugerida ni una solución clínica.
+
+Respuesta con una acción pendiente:
+
+```json
+{
+  "session_id": "<uuid>",
+  "tipo_pista": "accion_sugerida",
+  "objetivo_sugerido": "ev_fiebre_alta",
+  "regla_id": "r_pista_accion_pendiente",
+  "mensaje": "Explora una acción pendiente para reunir más información del expediente.",
+  "accion_sugerida": {
+    "action_type": "revelar_evidencia",
+    "target_id": "ev_fiebre_alta",
+    "etiqueta_accion": "Evaluar signo: Fiebre alta"
+  }
+}
+```
+
+Respuesta cuando el catálogo ya está revelado:
+
+```json
+{
+  "session_id": "<uuid>",
+  "tipo_pista": "sin_pista_disponible",
+  "objetivo_sugerido": null,
+  "regla_id": "r_pista_sin_disponible",
+  "mensaje": "No hay acciones pendientes para esta sesión.",
+  "accion_sugerida": null
+}
+```
+
+`SessionDetailResponse.evaluacion_prolog[]` conserva los campos previos y añade
+`evidencias_clave`, los IDs de evidencias reveladas que Prolog usó para la
+explicación. `explicacion` contiene el resumen del estado y motivo devuelto por
+`explicar_conclusion/8`; `reglas_activadas` y `evidencias_clave` identifican la
+trazabilidad visible en la pantalla de consulta. Con evidencia insuficiente, el
+resumen no anticipa criterios ni hallazgos ocultos.
+
 ### 4.3 Convención de IDs estables de reglas (`ReglaId`)
 
 | Prefijo | Dominio | Ejemplos |
