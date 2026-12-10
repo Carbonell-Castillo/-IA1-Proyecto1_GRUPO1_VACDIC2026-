@@ -8,6 +8,7 @@
     regla_caso_r/5,
     criterio_compatibilidad_r/6,
     criterio_exclusion_r/6,
+    criterio_alarma_r/5,
     evaluar_progresivo_respiratorio/7
 ]).
 
@@ -106,7 +107,7 @@ declaracion_caso_r(caso_respiratorio_01, dec_familiar_reaccion_amoxicilina, fami
 declaracion_caso_r(caso_respiratorio_01, dec_niega_empeoramiento,           paciente, dia_7, empeoramiento_tras_mejoria, negativo).
 declaracion_caso_r(caso_respiratorio_01, dec_acepta_congestion_nasal,       paciente, dia_1, congestion_nasal,           positivo).
 
-% --- 6. Catalogo ejecutable de 11 reglas con trazabilidad MedlinePlus ---
+% --- 6. Catalogo de 12 reglas con trazabilidad MedlinePlus (11 de compatibilidad, 1 de alarma) ---
 
 %! regla_caso_r(?CasoId, ?ReglaId, ?CandidataId, ?Categoria, ?FuenteId) is nondet.
 regla_caso_r(caso_respiratorio_01, r_comp_sinusitis_clinica,       sinusitis,        compatibilidad,               medlineplus_sinusitis).
@@ -120,6 +121,7 @@ regla_caso_r(caso_respiratorio_01, r_comp_rinitis_sintomatica,     rinitis_alerg
 regla_caso_r(caso_respiratorio_01, r_comp_bronquitis_clinica,      bronquitis,       compatibilidad,               medlineplus_bronquitis).
 regla_caso_r(caso_respiratorio_01, r_comp_bronquitis_tos_fiebre,   bronquitis,       compatibilidad,               medlineplus_bronquitis).
 regla_caso_r(caso_respiratorio_01, r_comp_bronquitis_tabaquismo,   bronquitis,       compatibilidad,               medlineplus_bronquitis).
+regla_caso_r(caso_respiratorio_01, r_alarm_sinusitis_celulitis_orbitaria, sinusitis, alarma,                   medlineplus_sinusitis_adultos).
 
 % --- 7. Criterios declarativos por candidata (evidencias, antecedentes y ventana temporal) ---
 
@@ -250,6 +252,10 @@ criterio_compatibilidad_r(
 %  negativa aislada, ni radiografia de torax normal, ni panel viral limitado
 %  negativo descartan por si solos las candidatas del caso respiratorio.
 criterio_exclusion_r(caso_respiratorio_01, none, none, none, none, none) :- fail.
+
+%! criterio_alarma_r(?CasoId, ?ReglaId, ?EvId, ?CandidataId, ?Complicaciones) is nondet.
+% MedlinePlus (sinusitis en adultos): celulitis orbitaria como complicacion (#24).
+criterio_alarma_r(caso_respiratorio_01, r_alarm_sinusitis_celulitis_orbitaria, ev_edema_periorbitario_alarma, sinusitis, [celulitis_periorbitaria, absceso_orbitario]).
 
 %! evaluar_progresivo_respiratorio(+SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -Estado, -ReglasActivadas, -Motivo) is det.
 %

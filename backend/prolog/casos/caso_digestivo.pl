@@ -8,6 +8,7 @@
     regla_caso_d/5,
     criterio_compatibilidad_d/6,
     criterio_exclusion_d/6,
+    criterio_alarma_d/5,
     evaluar_progresivo_digestivo/7
 ]).
 
@@ -106,7 +107,7 @@ declaracion_caso_d(caso_digestivo_01, dec_familiar_confirma_comida_reunion, fami
 declaracion_caso_d(caso_digestivo_01, dec_refiere_sangre_heces,            paciente, dia_2, diarrea_sanguinolenta,   positivo).
 declaracion_caso_d(caso_digestivo_01, dec_niega_fiebre,                    paciente, dia_1, fiebre,                  negativo).
 
-% --- 6. Catalogo de 12 reglas (11 ejecutables aqui; la alarma se implementa en #24) ---
+% --- 6. Catalogo de 12 reglas (11 de compatibilidad y exclusion, 1 de alarma) ---
 
 %! regla_caso_d(?CasoId, ?ReglaId, ?CandidataId, ?Categoria, ?FuenteId) is nondet.
 regla_caso_d(caso_digestivo_01, r_comp_intox_clinica,              intoxicacion_alimentaria, compatibilidad, cdc_staph).
@@ -234,6 +235,9 @@ criterio_compatibilidad_d(
 % Gastritis no tiene exclusion: un H. pylori negativo no descarta gastritis por AINE o alcohol.
 criterio_exclusion_d(caso_digestivo_01, gastroenteritis_viral, r_excl_gastro_viral_panel_neg, ev_panel_viral_gastrointestinal, negativo, criterio_exclusion_panel_viral_negativo).
 criterio_exclusion_d(caso_digestivo_01, amebiasis,             r_excl_amebiasis_antigeno_neg, ev_antigeno_entamoeba_heces,     negativo, criterio_exclusion_antigeno_entamoeba_negativo).
+
+%! criterio_alarma_d(?CasoId, ?ReglaId, ?EvId, ?CandidataId, ?Complicaciones) is nondet.
+criterio_alarma_d(caso_digestivo_01, r_alarm_intox_deshidratacion, ev_deshidratacion_alarma, intoxicacion_alimentaria, [deshidratacion_moderada_grave, desequilibrio_electrolitico]).
 
 %! evaluar_progresivo_digestivo(+SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -Estado, -ReglasActivadas, -Motivo) is det.
 %
