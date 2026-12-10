@@ -286,6 +286,30 @@ export default async function SessionReportPage({
               El expediente cerró con al menos un signo de alarma positivo,
               indicando prioridad de referencia clínica en este caso académico.
             </p>
+            {(report.alarmas ?? []).length > 0 && (
+              <ul className="mt-2 space-y-1">
+                {(report.alarmas ?? []).map((alarma) => (
+                  <li key={alarma.regla_id} className="font-mono text-[11px]">
+                    {alarma.evidencia_id} → {alarma.regla_id}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {(report.complicaciones ?? []).length > 0 && (
+              <div className="mt-2">
+                <p className="font-semibold">Complicaciones a vigilar</p>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {(report.complicaciones ?? []).map((comp) => (
+                    <span
+                      key={`${comp.regla_id}-${comp.complicacion_id}`}
+                      className="rounded-md border border-[#BE123C]/30 bg-white px-2 py-0.5 font-mono text-[10px]"
+                    >
+                      {comp.complicacion_id}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
