@@ -711,12 +711,13 @@ export async function createSessionFromClient(payload: {
 }
 
 export async function fetchSessionFromClient(
-  sessionId: string
+  sessionId: string,
+  options?: { signal?: AbortSignal }
 ): Promise<BackendResult<SessionDetailResponse>> {
   try {
     const response = await fetch(
       `/api/sessions/${encodeURIComponent(sessionId)}`,
-      { cache: "no-store" }
+      { cache: "no-store", signal: options?.signal }
     );
     const text = await response.text();
     let data: Record<string, unknown> | null = null;

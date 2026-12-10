@@ -245,13 +245,16 @@ export function ConsultationWorkspace({
   const isClosedRef = useRef<boolean>(initialSession.status === "closed");
   const pendingRevealsRef = useRef<number>(0);
   const pendingHintRef = useRef<boolean>(false);
+  const isSyncingRef = useRef<boolean>(false);
   const isFinishingRef = useRef<boolean>(false);
+  const stateVersionRef = useRef<number>(0);
   const revealAbortRef = useRef<AbortController | null>(null);
   const hintAbortRef = useRef<AbortController | null>(null);
+  const syncAbortRef = useRef<AbortController | null>(null);
 
   const hasPendingReveal = pendingTargetId !== null;
   const hasPendingAsyncAction =
-    hasPendingReveal || requestingHint || executingHintAction;
+    hasPendingReveal || requestingHint || executingHintAction || retryingSync;
 
   useEffect(() => {
     if (session.status === "closed") {
@@ -263,6 +266,7 @@ export function ConsultationWorkspace({
     return () => {
       revealAbortRef.current?.abort();
       hintAbortRef.current?.abort();
+      syncAbortRef.current?.abort();
     };
   }, []);
 
@@ -304,6 +308,35 @@ export function ConsultationWorkspace({
     return () => clearInterval(timer);
   }, [session.status, session.started_at, session.duration_seconds]);
 
+  async function syncClosedSessionFromServer(noticeMessage?: string) {
+    isClosedRef.current = true;
+    stateVersionRef.current += 1;
+    revealAbortRef.current?.abort();
+    hintAbortRef.current?.abort();
+    syncAbortRef.current?.abort();
+    setShowFinishModal(false);
+    setHint(null);
+    setHintError(null);
+    setActionError(
+      noticeMessage ??
+        "La sesión ya se encontraba cerrada en el servidor y permanece en solo lectura."
+    );
+    setSession((prev) =>
+      prev.status === "closed" ? prev : { ...prev, status: "closed" }
+    );
+
+    const latest = await fetchSessionFromClient(session.id);
+    if (latest.ok && latest.data) {
+      const serverSession = latest.data;
+      setSession((prev) => {
+        if (serverSession.status === "closed") {
+          return serverSession;
+        }
+        return prev.status === "closed" ? prev : { ...prev, status: "closed" };
+      });
+    }
+  }
+
   async function handleReveal(
     actionType: ActionInputType,
     targetId: string,
@@ -311,6 +344,7 @@ export function ConsultationWorkspace({
   ) {
     if (
       pendingRevealsRef.current > 0 ||
+      isSyncingRef.current ||
       isFinishingRef.current ||
       isClosedRef.current ||
       session.status !== "open"
@@ -318,6 +352,7 @@ export function ConsultationWorkspace({
       return;
     }
 
+    syncAbortRef.current?.abort();
     pendingRevealsRef.current += 1;
     const controller = new AbortController();
     revealAbortRef.current = controller;
@@ -346,21 +381,7 @@ export function ConsultationWorkspace({
 
       if (!result.ok || !result.data) {
         if (result.status === 409) {
-          isClosedRef.current = true;
-          const latest = await fetchSessionFromClient(session.id);
-          setSession((prev) => {
-            if (latest.ok && latest.data && latest.data.status === "closed") {
-              return latest.data;
-            }
-            return prev.status === "closed"
-              ? prev
-              : { ...prev, status: "closed" };
-          });
-          setShowFinishModal(false);
-          setHint(null);
-          setActionError(
-            "La sesión ya se encontraba cerrada en el servidor y permanece en solo lectura."
-          );
+          await syncClosedSessionFromServer();
           return;
         }
 
@@ -370,6 +391,7 @@ export function ConsultationWorkspace({
         return;
       }
 
+      stateVersionRef.current += 1;
       const nextSession = result.data.session;
       setSession((prev) => {
         if (prev.status === "closed" || isClosedRef.current) {
@@ -397,29 +419,60 @@ export function ConsultationWorkspace({
   }
 
   async function handleRetrySync() {
-    if (retryingSync || isFinishingRef.current) {
+    if (
+      isSyncingRef.current ||
+      retryingSync ||
+      pendingRevealsRef.current > 0 ||
+      pendingHintRef.current ||
+      isFinishingRef.current
+    ) {
       return;
     }
+    isSyncingRef.current = true;
+    const requestVersion = stateVersionRef.current;
+    const controller = new AbortController();
+    syncAbortRef.current = controller;
     setRetryingSync(true);
     try {
-      const latest = await fetchSessionFromClient(session.id);
+      const latest = await fetchSessionFromClient(session.id, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || requestVersion !== stateVersionRef.current) {
+        return;
+      }
       if (!latest.ok || !latest.data) {
         setActionError(
           latest.error ?? "No se pudo sincronizar la sesión con el servidor."
         );
         return;
       }
+      const nextSession = latest.data;
+      if (nextSession.status === "closed") {
+        isClosedRef.current = true;
+      }
       setSession((prev) => {
         if (
           (prev.status === "closed" || isClosedRef.current) &&
-          latest.data!.status !== "closed"
+          nextSession.status !== "closed"
         ) {
           return prev;
         }
-        return latest.data!;
+        if (
+          prev.status === "open" &&
+          nextSession.status === "open" &&
+          (nextSession.actions_count < prev.actions_count ||
+            nextSession.bitacora.length < prev.bitacora.length)
+        ) {
+          return prev;
+        }
+        return nextSession;
       });
       setActionError(null);
     } finally {
+      isSyncingRef.current = false;
+      if (syncAbortRef.current === controller) {
+        syncAbortRef.current = null;
+      }
       setRetryingSync(false);
     }
   }
@@ -429,6 +482,7 @@ export function ConsultationWorkspace({
       pendingHintRef.current ||
       requestingHint ||
       pendingRevealsRef.current > 0 ||
+      isSyncingRef.current ||
       isFinishingRef.current ||
       isClosedRef.current ||
       session.status !== "open"
@@ -450,7 +504,8 @@ export function ConsultationWorkspace({
       }
       if (!result.ok || !result.data) {
         if (result.status === 409) {
-          isClosedRef.current = true;
+          await syncClosedSessionFromServer();
+          return;
         }
         setHintError(result.error ?? "No se pudo solicitar una pista.");
         return;
@@ -470,6 +525,7 @@ export function ConsultationWorkspace({
       !hint?.accion_sugerida ||
       pendingHintRef.current ||
       pendingRevealsRef.current > 0 ||
+      isSyncingRef.current ||
       isFinishingRef.current ||
       isClosedRef.current ||
       session.status !== "open"
@@ -499,6 +555,7 @@ export function ConsultationWorkspace({
     if (
       pendingRevealsRef.current > 0 ||
       pendingHintRef.current ||
+      isSyncingRef.current ||
       isFinishingRef.current ||
       isClosedRef.current ||
       session.status !== "open"
@@ -514,6 +571,7 @@ export function ConsultationWorkspace({
     if (
       pendingRevealsRef.current > 0 ||
       pendingHintRef.current ||
+      isSyncingRef.current ||
       isFinishingRef.current ||
       isClosedRef.current ||
       submittingFinish ||
@@ -526,6 +584,7 @@ export function ConsultationWorkspace({
     isFinishingRef.current = true;
     revealAbortRef.current?.abort();
     hintAbortRef.current?.abort();
+    syncAbortRef.current?.abort();
     setSubmittingFinish(true);
     setFinishError(null);
 
@@ -544,6 +603,7 @@ export function ConsultationWorkspace({
       }
 
       isClosedRef.current = true;
+      stateVersionRef.current += 1;
       const report = result.data.report;
       setActionError(null);
       setElapsedSeconds(report.duration_seconds);
@@ -776,8 +836,8 @@ export function ConsultationWorkspace({
           <button
             type="button"
             onClick={handleRetrySync}
-            disabled={retryingSync}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#BE123C]/35 bg-white px-3 py-1.5 font-semibold text-[#9F1239] transition-colors hover:bg-[#FFF5F6] disabled:opacity-50"
+            disabled={hasPendingAsyncAction || submittingFinish}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#BE123C]/35 bg-white px-3 py-1.5 font-semibold text-[#9F1239] transition-colors hover:bg-[#FFF5F6] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {retryingSync ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -862,25 +922,26 @@ export function ConsultationWorkspace({
                   title="Referencia informativa según la dificultad seleccionada"
                 >
                   <Lightbulb className="h-3 w-3 text-[#104B5A]" strokeWidth={1.75} />
-                  <span>Cupo sugerido: {session.hints_limit} pistas</span>
+                  <span>
+                    Cupo sugerido: {session.hints_limit}{" "}
+                    {session.hints_limit === 1 ? "pista" : "pistas"}
+                  </span>
                 </span>
-                <button
-                  type="button"
-                  onClick={handleRequestHint}
-                  disabled={
-                    session.status !== "open" ||
-                    hasPendingAsyncAction ||
-                    submittingFinish
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {requestingHint ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Lightbulb className="h-3.5 w-3.5" strokeWidth={1.8} />
-                  )}
-                  <span>{requestingHint ? "Buscando…" : "Pedir pista"}</span>
-                </button>
+                {session.status === "open" && (
+                  <button
+                    type="button"
+                    onClick={handleRequestHint}
+                    disabled={hasPendingAsyncAction || submittingFinish}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {requestingHint ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Lightbulb className="h-3.5 w-3.5" strokeWidth={1.8} />
+                    )}
+                    <span>{requestingHint ? "Buscando…" : "Pedir pista"}</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1091,7 +1152,7 @@ export function ConsultationWorkspace({
                         <button
                           type="button"
                           disabled={
-                            hasPendingReveal ||
+                            hasPendingAsyncAction ||
                             submittingFinish ||
                             session.status !== "open"
                           }
