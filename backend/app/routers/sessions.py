@@ -26,6 +26,7 @@ from app.schemas.sessions import (
     CandidateEvaluationItem,
     ComplicationItem,
     ContradictionItem,
+    DiagnosticoPrologSummary,
     FinishSessionRequest,
     FinishSessionResponse,
     GroupedActionsCatalog,
@@ -33,6 +34,7 @@ from app.schemas.sessions import (
     HiddenClinicalActionItem,
     HiddenStatementActionItem,
     PatientPublicInfo,
+    RankingCandidataItem,
     RevealedEvidenceItem,
     RevealedRiskItem,
     RevealedStatementItem,
@@ -49,11 +51,13 @@ from app.schemas.sessions import (
     SessionReportResponse,
     SessionHintResponse,
     SessionStatus,
+    TimelineEventItem,
 )
 from app.services.prolog_engine import (
     RevealedAntecedent,
     RevealedEvidence,
     RevealedStatement,
+    _statement_day,
     prolog_engine,
 )
 
@@ -284,13 +288,13 @@ def _extract_revealed_context(
     )
 
 
-def _evaluate_candidates_for_session(
+def _evaluate_candidates_and_diagnosis(
     case_obj: Case,
     prolog_session_token: str,
     revealed_evs: list[RevealedEvidence],
     revealed_ants: list[RevealedAntecedent],
-) -> list[CandidateEvaluationItem]:
-    """Ejecuta la inferencia de todas las candidatas en SWI-Prolog."""
+) -> tuple[list[CandidateEvaluationItem], DiagnosticoPrologSummary]:
+    """Ejecuta compatibilidad, exclusiones y ranking diagnóstico en SWI-Prolog."""
     sorted_candidates = sorted(case_obj.candidates, key=lambda cand: cand.id)
     candidate_names = {cand.id: cand.nombre for cand in sorted_candidates}
 
@@ -301,11 +305,29 @@ def _evaluate_candidates_for_session(
         evidencias_reveladas=revealed_evs,
         antecedentes_revelados=revealed_ants,
     )
-    return [
+    diag_raw = prolog_engine.evaluar_diagnostico(
+        case_id=case_obj.id,
+        session_id=prolog_session_token,
+        evidencias_reveladas=revealed_evs,
+        antecedentes_revelados=revealed_ants,
+    )
+    ranking_raw = diag_raw["ranking_candidatas"]
+    ranking_by_id = {row["candidata_id"]: row for row in ranking_raw}
+    rank_order = {
+        row["candidata_id"]: idx for idx, row in enumerate(ranking_raw)
+    }
+
+    evaluaciones = [
         CandidateEvaluationItem(
             id=row["candidata_id"],
             nombre=candidate_names[row["candidata_id"]],
             estado=row["estado"],
+            nivel_probabilidad=ranking_by_id.get(row["candidata_id"], {}).get(
+                "nivel_probabilidad", "indeterminado"
+            ),
+            puntaje_academico=ranking_by_id.get(row["candidata_id"], {}).get(
+                "puntaje_academico", 0
+            ),
             criterios_cumplidos=row["criterios_cumplidos"],
             criterios_faltantes=row["criterios_faltantes"],
             tiene_criterios_ocultos_pendientes=row[
@@ -313,12 +335,126 @@ def _evaluate_candidates_for_session(
             ],
             evidencias_soporte=row["evidencias_soporte"],
             evidencias_clave=row["evidencias_clave"],
+            evidencias_a_favor=ranking_by_id.get(row["candidata_id"], {}).get(
+                "evidencias_a_favor", []
+            ),
+            motivos_descarte=ranking_by_id.get(row["candidata_id"], {}).get(
+                "motivos_descarte", []
+            ),
             reglas_activadas=row["reglas_activadas"],
             motivo=row["motivo"],
             explicacion=row["explicacion"],
         )
         for row in prolog_results
     ]
+    evaluaciones.sort(
+        key=lambda item: (rank_order.get(item.id, 999_999), item.id)
+    )
+
+    diag_id = diag_raw["diagnostico_probable"]
+    diagnostico_prolog = DiagnosticoPrologSummary(
+        diagnostico_probable=diag_id,
+        diagnostico_probable_nombre=candidate_names.get(diag_id),
+        estado_diagnostico=diag_raw["estado_diagnostico"],
+        nivel_probabilidad=diag_raw["nivel_probabilidad"],
+        reglas_activadas=diag_raw["reglas_activadas"],
+        ranking_candidatas=[
+            RankingCandidataItem(
+                id=row["candidata_id"],
+                nombre=candidate_names.get(row["candidata_id"], row["candidata_id"]),
+                estado=row["estado"],
+                nivel_probabilidad=row["nivel_probabilidad"],
+                puntaje_academico=row["puntaje_academico"],
+                evidencias_a_favor=row["evidencias_a_favor"],
+                motivos_descarte=row["motivos_descarte"],
+                reglas_activadas=row["reglas_candidata"],
+            )
+            for row in ranking_raw
+        ],
+    )
+    return evaluaciones, diagnostico_prolog
+
+
+def _evaluate_candidates_for_session(
+    case_obj: Case,
+    prolog_session_token: str,
+    revealed_evs: list[RevealedEvidence],
+    revealed_ants: list[RevealedAntecedent],
+) -> list[CandidateEvaluationItem]:
+    """Ejecuta la inferencia de todas las candidatas en SWI-Prolog."""
+    evaluaciones, _diag = _evaluate_candidates_and_diagnosis(
+        case_obj=case_obj,
+        prolog_session_token=prolog_session_token,
+        revealed_evs=revealed_evs,
+        revealed_ants=revealed_ants,
+    )
+    return evaluaciones
+
+
+def _build_linea_temporal(
+    case_obj: Case,
+    revealed_ev_ids: set[str],
+    revealed_dec_ids: set[str],
+) -> list[TimelineEventItem]:
+    """Construye la línea temporal clínica exclusivamente con hallazgos revelados."""
+    events: list[TimelineEventItem] = []
+
+    for ev in case_obj.evidences:
+        if ev.id not in revealed_ev_ids:
+            continue
+        etiqueta_temporal = (
+            f"Día {ev.dia_inicio}"
+            if ev.dia_inicio is not None
+            else "Momento clínico"
+        )
+        events.append(
+            TimelineEventItem(
+                id=ev.id,
+                categoria=ev.tipo,
+                fuente=None,
+                titulo=_build_action_label(ev.tipo, ev.id),
+                detalle=ev.descripcion,
+                resultado=ev.resultado,
+                dia=ev.dia_inicio,
+                etiqueta_temporal=etiqueta_temporal,
+                orden_temporal=ev.orden_temporal,
+                es_alarma=ev.es_alarma,
+            )
+        )
+
+    for idx, st in enumerate(sorted(case_obj.statements, key=lambda item: item.id)):
+        if st.id not in revealed_dec_ids:
+            continue
+        dia = _statement_day(st.momento_temporal)
+        etiqueta_temporal = (
+            f"Día {dia}"
+            if dia is not None
+            else (st.momento_temporal or "Declaración en consulta")
+        )
+        events.append(
+            TimelineEventItem(
+                id=st.id,
+                categoria="declaracion",
+                fuente=st.fuente,
+                titulo=_build_action_label("declaracion", st.id, fuente=st.fuente),
+                detalle=st.texto,
+                resultado=st.valor_declarado,
+                dia=dia,
+                etiqueta_temporal=etiqueta_temporal,
+                orden_temporal=1000 + idx,
+                es_alarma=False,
+            )
+        )
+
+    events.sort(
+        key=lambda item: (
+            0 if item.dia is not None else 1,
+            item.dia if item.dia is not None else 999_999,
+            item.orden_temporal,
+            item.id,
+        )
+    )
+    return events
 
 
 def _pick_primary_engine_diagnosis(
@@ -559,7 +695,7 @@ def _build_session_detail(
                 )
             )
 
-    evaluacion_prolog = _evaluate_candidates_for_session(
+    evaluacion_prolog, diagnostico_prolog = _evaluate_candidates_and_diagnosis(
         case_obj=case_obj,
         prolog_session_token=str(session_obj.id),
         revealed_evs=revealed_for_prolog_evs,
@@ -575,6 +711,11 @@ def _build_session_detail(
         case_id=case_obj.id,
         session_id=str(session_obj.id),
         evidencias_reveladas=revealed_for_prolog_evs,
+    )
+    linea_temporal = _build_linea_temporal(
+        case_obj=case_obj,
+        revealed_ev_ids=revealed_ev_ids,
+        revealed_dec_ids=revealed_dec_ids,
     )
 
     bitacora: list[SessionActionLogItem] = []
@@ -629,12 +770,14 @@ def _build_session_detail(
             declaracion=declaracion_items,
         ),
         evaluacion_prolog=evaluacion_prolog,
+        diagnostico_prolog=diagnostico_prolog,
         contradicciones=[ContradictionItem(**item) for item in contradicciones],
         requiere_referencia=alarmas_eval["requiere_referencia"],
         alarmas=[AlarmItem(**item) for item in alarmas_eval["alarmas"]],
         complicaciones=[
             ComplicationItem(**item) for item in alarmas_eval["complicaciones"]
         ],
+        linea_temporal=linea_temporal,
         bitacora=bitacora,
         resumen_cierre=resumen_cierre,
     )

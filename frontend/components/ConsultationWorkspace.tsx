@@ -20,6 +20,7 @@ import {
   Loader2,
   Lock,
   MessageSquareQuote,
+  RefreshCw,
   ShieldAlert,
   Stethoscope,
   UserRound,
@@ -61,6 +62,72 @@ const DIFFICULTY_LABELS: Record<string, string> = {
   facil: "Fácil",
   normal: "Normal",
   dificil: "Difícil",
+};
+
+type WorkspaceTab = ActionCategory | "linea_temporal";
+
+function findActionLocationInSession(
+  sessionData: SessionDetailResponse,
+  targetId: string
+): {
+  category: ActionCategory;
+  actionType: ActionInputType;
+  item: EvidenceCatalogItem | RiskCatalogItem | StatementCatalogItem;
+} | null {
+  const categories: ActionCategory[] = [
+    "sintoma",
+    "signo",
+    "prueba",
+    "antecedente",
+    "declaracion",
+  ];
+  for (const category of categories) {
+    const found = sessionData.acciones_disponibles[category].find(
+      (entry) => entry.id === targetId
+    );
+    if (found) {
+      return {
+        category,
+        actionType: found.action_type,
+        item: found,
+      };
+    }
+  }
+  return null;
+}
+
+const GLOBAL_DIAG_META: Record<
+  string,
+  { label: string; containerClass: string; badgeClass: string }
+> = {
+  confirmado_probable: {
+    label: "Diagnóstico probable",
+    containerClass: "border-[#0F766E]/30 bg-[#F0FDFA]",
+    badgeClass: "border-[#0F766E]/30 bg-white text-[#0F766E]",
+  },
+  empate_clinico: {
+    label: "Empate clínico",
+    containerClass: "border-amber-300 bg-amber-50",
+    badgeClass: "border-amber-300 bg-white text-amber-900",
+  },
+  evidencia_insuficiente: {
+    label: "Evidencia insuficiente",
+    containerClass: "border-[#DCE5E9] bg-[#F7FAFB]",
+    badgeClass: "border-[#DCE5E9] bg-white text-[#3B525E]",
+  },
+  todas_descartadas: {
+    label: "Hipótesis descartadas",
+    containerClass: "border-[#BE123C]/30 bg-[#FFF1F2]",
+    badgeClass: "border-[#BE123C]/30 bg-white text-[#BE123C]",
+  },
+};
+
+const PROBABILITY_LABELS: Record<string, string> = {
+  alto: "Alta",
+  medio: "Media",
+  bajo: "Baja",
+  indeterminado: "Indeterminada",
+  descartada: "Descartada",
 };
 
 const OUTCOME_META: Record<
@@ -155,12 +222,14 @@ export function ConsultationWorkspace({
   initialSession,
 }: ConsultationWorkspaceProps) {
   const [session, setSession] = useState<SessionDetailResponse>(initialSession);
-  const [activeTab, setActiveTab] = useState<ActionCategory>("sintoma");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>("sintoma");
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [retryingSync, setRetryingSync] = useState(false);
   const [hint, setHint] = useState<SessionHintResponse | null>(null);
   const [hintError, setHintError] = useState<string | null>(null);
   const [requestingHint, setRequestingHint] = useState(false);
+  const [executingHintAction, setExecutingHintAction] = useState(false);
 
   const [showFinishModal, setShowFinishModal] = useState(false);
   const [selectedDiagnosis, setSelectedDiagnosis] = useState<string>(
@@ -175,10 +244,17 @@ export function ConsultationWorkspace({
 
   const isClosedRef = useRef<boolean>(initialSession.status === "closed");
   const pendingRevealsRef = useRef<number>(0);
+  const pendingHintRef = useRef<boolean>(false);
+  const isSyncingRef = useRef<boolean>(false);
   const isFinishingRef = useRef<boolean>(false);
+  const stateVersionRef = useRef<number>(0);
   const revealAbortRef = useRef<AbortController | null>(null);
+  const hintAbortRef = useRef<AbortController | null>(null);
+  const syncAbortRef = useRef<AbortController | null>(null);
 
   const hasPendingReveal = pendingTargetId !== null;
+  const hasPendingAsyncAction =
+    hasPendingReveal || requestingHint || executingHintAction || retryingSync;
 
   useEffect(() => {
     if (session.status === "closed") {
@@ -189,6 +265,8 @@ export function ConsultationWorkspace({
   useEffect(() => {
     return () => {
       revealAbortRef.current?.abort();
+      hintAbortRef.current?.abort();
+      syncAbortRef.current?.abort();
     };
   }, []);
 
@@ -230,9 +308,43 @@ export function ConsultationWorkspace({
     return () => clearInterval(timer);
   }, [session.status, session.started_at, session.duration_seconds]);
 
-  async function handleReveal(actionType: ActionInputType, targetId: string) {
+  async function syncClosedSessionFromServer(noticeMessage?: string) {
+    isClosedRef.current = true;
+    stateVersionRef.current += 1;
+    revealAbortRef.current?.abort();
+    hintAbortRef.current?.abort();
+    syncAbortRef.current?.abort();
+    setShowFinishModal(false);
+    setHint(null);
+    setHintError(null);
+    setActionError(
+      noticeMessage ??
+        "La sesión ya se encontraba cerrada en el servidor y permanece en solo lectura."
+    );
+    setSession((prev) =>
+      prev.status === "closed" ? prev : { ...prev, status: "closed" }
+    );
+
+    const latest = await fetchSessionFromClient(session.id);
+    if (latest.ok && latest.data) {
+      const serverSession = latest.data;
+      setSession((prev) => {
+        if (serverSession.status === "closed") {
+          return serverSession;
+        }
+        return prev.status === "closed" ? prev : { ...prev, status: "closed" };
+      });
+    }
+  }
+
+  async function handleReveal(
+    actionType: ActionInputType,
+    targetId: string,
+    options?: { fromHint?: boolean; targetCategory?: ActionCategory }
+  ) {
     if (
       pendingRevealsRef.current > 0 ||
+      isSyncingRef.current ||
       isFinishingRef.current ||
       isClosedRef.current ||
       session.status !== "open"
@@ -240,12 +352,17 @@ export function ConsultationWorkspace({
       return;
     }
 
+    syncAbortRef.current?.abort();
     pendingRevealsRef.current += 1;
     const controller = new AbortController();
     revealAbortRef.current = controller;
     setPendingTargetId(targetId);
     setActionError(null);
-    setHint(null);
+    if (options?.fromHint) {
+      setExecutingHintAction(true);
+    } else {
+      setHint(null);
+    }
 
     try {
       const result = await revealSessionActionFromClient(
@@ -264,20 +381,7 @@ export function ConsultationWorkspace({
 
       if (!result.ok || !result.data) {
         if (result.status === 409) {
-          isClosedRef.current = true;
-          const latest = await fetchSessionFromClient(session.id);
-          setSession((prev) => {
-            if (latest.ok && latest.data && latest.data.status === "closed") {
-              return latest.data;
-            }
-            return prev.status === "closed"
-              ? prev
-              : { ...prev, status: "closed" };
-          });
-          setShowFinishModal(false);
-          setActionError(
-            "La sesión ya se encontraba cerrada en el servidor y permanece en solo lectura."
-          );
+          await syncClosedSessionFromServer();
           return;
         }
 
@@ -287,6 +391,7 @@ export function ConsultationWorkspace({
         return;
       }
 
+      stateVersionRef.current += 1;
       const nextSession = result.data.session;
       setSession((prev) => {
         if (prev.status === "closed" || isClosedRef.current) {
@@ -294,19 +399,90 @@ export function ConsultationWorkspace({
         }
         return nextSession;
       });
+      if (options?.fromHint) {
+        setHint(null);
+        setHintError(null);
+        if (options.targetCategory) {
+          setActiveTab(options.targetCategory);
+        }
+      }
     } finally {
       pendingRevealsRef.current = Math.max(0, pendingRevealsRef.current - 1);
       if (revealAbortRef.current === controller) {
         revealAbortRef.current = null;
       }
       setPendingTargetId(null);
+      if (options?.fromHint) {
+        setExecutingHintAction(false);
+      }
+    }
+  }
+
+  async function handleRetrySync() {
+    if (
+      isSyncingRef.current ||
+      retryingSync ||
+      pendingRevealsRef.current > 0 ||
+      pendingHintRef.current ||
+      isFinishingRef.current
+    ) {
+      return;
+    }
+    isSyncingRef.current = true;
+    const requestVersion = stateVersionRef.current;
+    const controller = new AbortController();
+    syncAbortRef.current = controller;
+    setRetryingSync(true);
+    try {
+      const latest = await fetchSessionFromClient(session.id, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || requestVersion !== stateVersionRef.current) {
+        return;
+      }
+      if (!latest.ok || !latest.data) {
+        setActionError(
+          latest.error ?? "No se pudo sincronizar la sesión con el servidor."
+        );
+        return;
+      }
+      const nextSession = latest.data;
+      if (nextSession.status === "closed") {
+        isClosedRef.current = true;
+      }
+      setSession((prev) => {
+        if (
+          (prev.status === "closed" || isClosedRef.current) &&
+          nextSession.status !== "closed"
+        ) {
+          return prev;
+        }
+        if (
+          prev.status === "open" &&
+          nextSession.status === "open" &&
+          (nextSession.actions_count < prev.actions_count ||
+            nextSession.bitacora.length < prev.bitacora.length)
+        ) {
+          return prev;
+        }
+        return nextSession;
+      });
+      setActionError(null);
+    } finally {
+      isSyncingRef.current = false;
+      if (syncAbortRef.current === controller) {
+        syncAbortRef.current = null;
+      }
+      setRetryingSync(false);
     }
   }
 
   async function handleRequestHint() {
     if (
+      pendingHintRef.current ||
       requestingHint ||
       pendingRevealsRef.current > 0 ||
+      isSyncingRef.current ||
       isFinishingRef.current ||
       isClosedRef.current ||
       session.status !== "open"
@@ -314,23 +490,72 @@ export function ConsultationWorkspace({
       return;
     }
 
+    pendingHintRef.current = true;
+    const controller = new AbortController();
+    hintAbortRef.current = controller;
     setRequestingHint(true);
     setHintError(null);
     try {
-      const result = await requestSessionHintFromClient(session.id);
+      const result = await requestSessionHintFromClient(session.id, {
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted || isClosedRef.current) {
+        return;
+      }
       if (!result.ok || !result.data) {
+        if (result.status === 409) {
+          await syncClosedSessionFromServer();
+          return;
+        }
         setHintError(result.error ?? "No se pudo solicitar una pista.");
         return;
       }
       setHint(result.data);
     } finally {
+      pendingHintRef.current = false;
+      if (hintAbortRef.current === controller) {
+        hintAbortRef.current = null;
+      }
       setRequestingHint(false);
     }
+  }
+
+  async function handleExecuteHintAction() {
+    if (
+      !hint?.accion_sugerida ||
+      pendingHintRef.current ||
+      pendingRevealsRef.current > 0 ||
+      isSyncingRef.current ||
+      isFinishingRef.current ||
+      isClosedRef.current ||
+      session.status !== "open"
+    ) {
+      return;
+    }
+    const located = findActionLocationInSession(
+      session,
+      hint.accion_sugerida.target_id
+    );
+    if (located?.item.revelado) {
+      setActiveTab(located.category);
+      setHint(null);
+      return;
+    }
+    await handleReveal(
+      located?.actionType ?? hint.accion_sugerida.action_type,
+      located?.item.id ?? hint.accion_sugerida.target_id,
+      {
+        fromHint: true,
+        targetCategory: located?.category,
+      }
+    );
   }
 
   function handleOpenFinishModal() {
     if (
       pendingRevealsRef.current > 0 ||
+      pendingHintRef.current ||
+      isSyncingRef.current ||
       isFinishingRef.current ||
       isClosedRef.current ||
       session.status !== "open"
@@ -345,6 +570,8 @@ export function ConsultationWorkspace({
     e.preventDefault();
     if (
       pendingRevealsRef.current > 0 ||
+      pendingHintRef.current ||
+      isSyncingRef.current ||
       isFinishingRef.current ||
       isClosedRef.current ||
       submittingFinish ||
@@ -356,6 +583,8 @@ export function ConsultationWorkspace({
 
     isFinishingRef.current = true;
     revealAbortRef.current?.abort();
+    hintAbortRef.current?.abort();
+    syncAbortRef.current?.abort();
     setSubmittingFinish(true);
     setFinishError(null);
 
@@ -374,6 +603,7 @@ export function ConsultationWorkspace({
       }
 
       isClosedRef.current = true;
+      stateVersionRef.current += 1;
       const report = result.data.report;
       setActionError(null);
       setElapsedSeconds(report.duration_seconds);
@@ -421,7 +651,10 @@ export function ConsultationWorkspace({
     allGroups.antecedente.filter((i) => i.revelado).length +
     allGroups.declaracion.filter((i) => i.revelado).length;
 
-  const activeItems = allGroups[activeTab];
+  const timelineEvents = session.linea_temporal ?? [];
+  const contradictions = session.contradicciones ?? [];
+  const diagnosticoProlog = session.diagnostico_prolog ?? null;
+  const activeItems = activeTab === "linea_temporal" ? [] : allGroups[activeTab];
 
   return (
     <div className="space-y-6">
@@ -493,10 +726,10 @@ export function ConsultationWorkspace({
             {session.status === "open" ? (
               <button
                 type="button"
-                disabled={hasPendingReveal || submittingFinish}
+                disabled={hasPendingAsyncAction || submittingFinish}
                 title={
-                  hasPendingReveal
-                    ? "Espera a que finalice la consulta de hallazgo en curso"
+                  hasPendingAsyncAction
+                    ? "Espera a que finalice la consulta en curso"
                     : undefined
                 }
                 onClick={handleOpenFinishModal}
@@ -504,7 +737,7 @@ export function ConsultationWorkspace({
               >
                 <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>
-                  {hasPendingReveal
+                  {hasPendingAsyncAction
                     ? "Consulta en curso..."
                     : "Finalizar y emitir diagnóstico"}
                 </span>
@@ -591,13 +824,28 @@ export function ConsultationWorkspace({
       {actionError && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-2xl border border-[#BE123C]/30 bg-[#FFF1F2] p-4 text-xs text-[#9F1239]"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#BE123C]/30 bg-[#FFF1F2] p-4 text-xs text-[#9F1239]"
         >
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
-          <div>
-            <p className="font-semibold">Error al revelar hallazgo</p>
-            <p className="mt-0.5">{actionError}</p>
+          <div className="flex items-start gap-3">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
+            <div>
+              <p className="font-semibold">Error de comunicación al consultar</p>
+              <p className="mt-0.5">{actionError}</p>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={handleRetrySync}
+            disabled={hasPendingAsyncAction || submittingFinish}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-[#BE123C]/35 bg-white px-3 py-1.5 font-semibold text-[#9F1239] transition-colors hover:bg-[#FFF5F6] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {retryingSync ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
+            )}
+            <span>Reintentar</span>
+          </button>
         </div>
       )}
 
@@ -669,29 +917,31 @@ export function ConsultationWorkspace({
                     <span>Solo lectura</span>
                   </span>
                 )}
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-3 py-1 text-[11px] font-medium text-[#3B525E]">
-                  <Lock className="h-3 w-3 text-[#104B5A]" strokeWidth={1.75} />
+                <span
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-3 py-1 text-[11px] font-medium text-[#3B525E]"
+                  title="Referencia informativa según la dificultad seleccionada"
+                >
+                  <Lightbulb className="h-3 w-3 text-[#104B5A]" strokeWidth={1.75} />
                   <span>
-                    Pistas: {session.hints_used}/{session.hints_limit}
+                    Cupo sugerido: {session.hints_limit}{" "}
+                    {session.hints_limit === 1 ? "pista" : "pistas"}
                   </span>
                 </span>
-                <button
-                  type="button"
-                  onClick={handleRequestHint}
-                  disabled={
-                    session.status !== "open" ||
-                    requestingHint ||
-                    hasPendingReveal
-                  }
-                  className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {requestingHint ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Lightbulb className="h-3.5 w-3.5" strokeWidth={1.8} />
-                  )}
-                  <span>{requestingHint ? "Buscando…" : "Pedir pista"}</span>
-                </button>
+                {session.status === "open" && (
+                  <button
+                    type="button"
+                    onClick={handleRequestHint}
+                    disabled={hasPendingAsyncAction || submittingFinish}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {requestingHint ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Lightbulb className="h-3.5 w-3.5" strokeWidth={1.8} />
+                    )}
+                    <span>{requestingHint ? "Buscando…" : "Pedir pista"}</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -708,26 +958,43 @@ export function ConsultationWorkspace({
                     <p className="text-xs leading-relaxed text-amber-950">
                       {hint.mensaje}
                     </p>
-                    {hint.accion_sugerida && (
-                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-3">
-                        <span className="text-xs font-semibold text-amber-950">
-                          {hint.accion_sugerida.etiqueta_accion}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            void handleReveal(
-                              hint.accion_sugerida!.action_type,
-                              hint.accion_sugerida!.target_id
-                            )
-                          }
-                          disabled={hasPendingReveal || session.status !== "open"}
-                          className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          Solicitar esta acción
-                        </button>
-                      </div>
-                    )}
+                    {hint.accion_sugerida && (() => {
+                      const located = findActionLocationInSession(
+                        session,
+                        hint.accion_sugerida.target_id
+                      );
+                      const alreadyRevealed = Boolean(located?.item.revelado);
+
+                      return (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-3">
+                          <span className="text-xs font-semibold text-amber-950">
+                            {hint.accion_sugerida.etiqueta_accion}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void handleExecuteHintAction()}
+                            disabled={
+                              alreadyRevealed ||
+                              hasPendingAsyncAction ||
+                              submittingFinish ||
+                              session.status !== "open"
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            {executingHintAction ? (
+                              <>
+                                <Loader2 className="h-3 w-3 animate-spin" strokeWidth={2} />
+                                <span>Revelando…</span>
+                              </>
+                            ) : alreadyRevealed ? (
+                              <span>Hallazgo ya revelado</span>
+                            ) : (
+                              <span>Solicitar esta acción</span>
+                            )}
+                          </button>
+                        </div>
+                      );
+                    })()}
                   </>
                 ) : null}
               </div>
@@ -736,7 +1003,7 @@ export function ConsultationWorkspace({
             <div
               role="tablist"
               aria-label="Categorías clínicas"
-              className="mt-4 flex flex-wrap gap-1 rounded-2xl border border-[#DCE5E9] bg-[#EEF3F5] p-1"
+              className="mt-4 flex flex-wrap gap-1.5 rounded-2xl border border-[#DCE5E9] bg-[#EEF3F5] p-1.5"
             >
               {TABS.map((tab) => {
                 const Icon = tab.icon;
@@ -753,7 +1020,7 @@ export function ConsultationWorkspace({
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => setActiveTab(tab.key)}
-                    className={`inline-flex min-w-0 flex-1 items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 py-2 text-[11px] font-medium transition-colors ${
+                    className={`inline-flex shrink-0 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition-colors sm:grow-0 ${
                       isActive
                         ? "bg-[#0E2630] text-white"
                         : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
@@ -773,10 +1040,84 @@ export function ConsultationWorkspace({
                   </button>
                 );
               })}
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "linea_temporal"}
+                onClick={() => setActiveTab("linea_temporal")}
+                className={`inline-flex shrink-0 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition-colors sm:grow-0 ${
+                  activeTab === "linea_temporal"
+                    ? "bg-[#0E2630] text-white"
+                    : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
+                }`}
+              >
+                <Clock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                <span>Línea temporal</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
+                    activeTab === "linea_temporal"
+                      ? "bg-white/15 text-white"
+                      : "bg-white text-[#556C77]"
+                  }`}
+                >
+                  {timelineEvents.length}
+                </span>
+              </button>
             </div>
 
             <div className="mt-4 space-y-3">
-              {activeItems.length === 0 ? (
+              {activeTab === "linea_temporal" ? (
+                timelineEvents.length === 0 ? (
+                  <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-6 text-center text-xs text-[#556C77]">
+                    La línea temporal se construye automáticamente conforme revelas síntomas, signos, pruebas y declaraciones.
+                  </p>
+                ) : (
+                  <ol className="space-y-2.5" aria-label="Línea temporal clínica">
+                    {timelineEvents.map((ev) => (
+                      <li
+                        key={`${ev.categoria}-${ev.id}`}
+                        className={`rounded-xl border p-4 ${
+                          ev.es_alarma
+                            ? "border-[#BE123C]/35 border-l-4 border-l-[#BE123C] bg-[#FFF1F2]"
+                            : "border-[#DCE5E9] border-l-4 border-l-[#104B5A] bg-white"
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-md bg-[#0E2630] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                              {ev.etiqueta_temporal}
+                            </span>
+                            <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 text-[11px] font-medium capitalize text-[#3B525E]">
+                              {ev.categoria === "declaracion" && ev.fuente
+                                ? `Declaración (${ev.fuente})`
+                                : ev.categoria}
+                            </span>
+                            {ev.es_alarma && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#BE123C] px-2 py-0.5 text-[10px] font-semibold text-white">
+                                <ShieldAlert className="h-3 w-3" strokeWidth={2} />
+                                <span>Alarma</span>
+                              </span>
+                            )}
+                          </div>
+                          <span
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${formatResultBadge(
+                              ev.resultado
+                            )}`}
+                          >
+                            {ev.resultado}
+                          </span>
+                        </div>
+                        <p className="mt-2 text-xs font-semibold text-[#0E2630]">
+                          {ev.titulo}
+                        </p>
+                        <p className="mt-1 text-xs leading-relaxed text-[#3B525E]">
+                          {ev.detalle}
+                        </p>
+                      </li>
+                    ))}
+                  </ol>
+                )
+              ) : activeItems.length === 0 ? (
                 <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-6 text-center text-xs text-[#556C77]">
                   No existen elementos registrados en esta categoría.
                 </p>
@@ -811,7 +1152,7 @@ export function ConsultationWorkspace({
                         <button
                           type="button"
                           disabled={
-                            hasPendingReveal ||
+                            hasPendingAsyncAction ||
                             submittingFinish ||
                             session.status !== "open"
                           }
@@ -1006,7 +1347,10 @@ export function ConsultationWorkspace({
               </p>
               <ul className="mt-2 space-y-1">
                 {(session.alarmas ?? []).map((alarma) => (
-                  <li key={alarma.regla_id} className="font-mono text-[11px]">
+                  <li
+                    key={`${alarma.evidencia_id}-${alarma.regla_id}`}
+                    className="font-mono text-[11px]"
+                  >
                     {alarma.evidencia_id} → {alarma.regla_id}
                   </li>
                 ))}
@@ -1023,6 +1367,44 @@ export function ConsultationWorkspace({
                   ))}
                 </div>
               )}
+            </section>
+          )}
+
+          {contradictions.length > 0 && (
+            <section
+              aria-label="Contradicciones clínicas"
+              className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-2 font-semibold">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.75} />
+                  <span>Contradicciones detectadas (SWI-Prolog)</span>
+                </p>
+                <span className="rounded-full border border-amber-300 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-900">
+                  {contradictions.length}
+                </span>
+              </div>
+              <ul className="mt-2.5 space-y-2">
+                {contradictions.map((item) => (
+                  <li
+                    key={`${item.regla_id}-${item.id_1}-${item.id_2}`}
+                    className="rounded-xl border border-amber-200 bg-white p-2.5 text-[11px]"
+                  >
+                    <p className="font-semibold text-amber-950">
+                      {item.tipo === "declaracion_vs_evidencia"
+                        ? "Declaración vs Evidencia"
+                        : "Declaración vs Declaración"}
+                      {" · "}
+                      <span className="font-mono">{item.id_1}</span> /{" "}
+                      <span className="font-mono">{item.id_2}</span>
+                    </p>
+                    <p className="mt-1 text-[#3B525E]">
+                      Motivo: <span className="font-mono">{item.motivo}</span> · Regla:{" "}
+                      <span className="font-mono">{item.regla_id}</span>
+                    </p>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
 
@@ -1046,11 +1428,61 @@ export function ConsultationWorkspace({
             </div>
 
             <div className="mt-4 space-y-3.5">
+              {diagnosticoProlog && (() => {
+                const diagMeta =
+                  GLOBAL_DIAG_META[diagnosticoProlog.estado_diagnostico] ??
+                  GLOBAL_DIAG_META.evidencia_insuficiente;
+                const probLabel =
+                  PROBABILITY_LABELS[diagnosticoProlog.nivel_probabilidad] ??
+                  diagnosticoProlog.nivel_probabilidad;
+
+                return (
+                  <div
+                    className={`rounded-xl border p-3.5 text-xs ${diagMeta.containerClass}`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span
+                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${diagMeta.badgeClass}`}
+                      >
+                        {diagMeta.label}
+                      </span>
+                      <span className="rounded-full border border-[#DCE5E9] bg-white px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#3B525E]">
+                        Probabilidad: {probLabel}
+                      </span>
+                    </div>
+                    <p className="mt-2 font-semibold text-[#0E2630]">
+                      {diagnosticoProlog.diagnostico_probable !== "ninguno"
+                        ? diagnosticoProlog.diagnostico_probable_nombre ??
+                          diagnosticoProlog.diagnostico_probable
+                        : diagnosticoProlog.estado_diagnostico === "empate_clinico"
+                          ? "Más de una candidata compatible con la evidencia actual."
+                          : "Continúa revelando hallazgos para definir un diagnóstico probable."}
+                    </p>
+                    {diagnosticoProlog.reglas_activadas.length > 0 && (
+                      <div className="mt-2 flex flex-wrap gap-1">
+                        {diagnosticoProlog.reglas_activadas.map((rule) => (
+                          <span
+                            key={rule}
+                            className="rounded-md border border-[#DCE5E9] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#3B525E]"
+                          >
+                            {rule}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               {session.evaluacion_prolog.map((cand) => {
                 const statusMeta =
                   CANDIDATE_STATUS_META[cand.estado] ??
                   CANDIDATE_STATUS_META.evidencia_insuficiente;
                 const StatusIcon = statusMeta.icon;
+                const probCandLabel = cand.nivel_probabilidad
+                  ? PROBABILITY_LABELS[cand.nivel_probabilidad] ??
+                    cand.nivel_probabilidad
+                  : null;
 
                 return (
                   <article
@@ -1066,17 +1498,42 @@ export function ConsultationWorkspace({
                           {cand.id}
                         </p>
                       </div>
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}
-                      >
-                        <StatusIcon className="h-3 w-3" strokeWidth={2} />
-                        <span>{statusMeta.label}</span>
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {probCandLabel && cand.puntaje_academico !== undefined && cand.puntaje_academico > 0 && (
+                          <span className="rounded-full border border-[#DCE5E9] bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-[#104B5A]">
+                            {probCandLabel} · {cand.puntaje_academico}/100
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}
+                        >
+                          <StatusIcon className="h-3 w-3" strokeWidth={2} />
+                          <span>{statusMeta.label}</span>
+                        </span>
+                      </div>
                     </div>
 
                     <p className="mt-2.5 text-xs leading-relaxed text-[#3B525E]">
                       {cand.explicacion}
                     </p>
+
+                    {cand.motivos_descarte && cand.motivos_descarte.length > 0 && (
+                      <div className="mt-2.5">
+                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#BE123C]">
+                          Motivos de descarte
+                        </p>
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {cand.motivos_descarte.map((mot) => (
+                            <span
+                              key={mot}
+                              className="rounded-md border border-[#BE123C]/25 bg-white px-2 py-0.5 font-mono text-[10px] text-[#BE123C]"
+                            >
+                              {mot}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
                     {cand.criterios_cumplidos.length > 0 && (
                       <div className="mt-2.5">
@@ -1333,7 +1790,7 @@ export function ConsultationWorkspace({
                 <button
                   type="submit"
                   disabled={
-                    submittingFinish || hasPendingReveal || !selectedDiagnosis
+                    submittingFinish || hasPendingAsyncAction || !selectedDiagnosis
                   }
                   className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945] disabled:cursor-not-allowed disabled:opacity-60"
                 >
