@@ -22,7 +22,9 @@ from app.models import (
 from app.schemas.sessions import (
     ActionCategory,
     ActionInputType,
+    AlarmItem,
     CandidateEvaluationItem,
+    ComplicationItem,
     ContradictionItem,
     FinishSessionRequest,
     FinishSessionResponse,
@@ -431,6 +433,11 @@ def _build_report_response(
         outcome=report_obj.outcome or "parcial",
         clinical_notes=report_obj.clinical_notes,
         referral_required=report_obj.referral_required,
+        alarmas=[AlarmItem.model_validate(a) for a in snapshot.get("alarmas") or []],
+        complicaciones=[
+            ComplicationItem.model_validate(c)
+            for c in snapshot.get("complicaciones") or []
+        ],
         activated_rules=[str(rule) for rule in (report_obj.activated_rules or [])],
         probability_breakdown=prob_breakdown,
         recommended_treatments=list(report_obj.recommended_treatments or []),
@@ -564,6 +571,11 @@ def _build_session_detail(
         declaraciones_reveladas=revealed_for_prolog_decs,
         evidencias_reveladas=revealed_for_prolog_evs,
     )
+    alarmas_eval = prolog_engine.evaluar_alarmas(
+        case_id=case_obj.id,
+        session_id=str(session_obj.id),
+        evidencias_reveladas=revealed_for_prolog_evs,
+    )
 
     bitacora: list[SessionActionLogItem] = []
     for act in ordered_actions:
@@ -618,6 +630,11 @@ def _build_session_detail(
         ),
         evaluacion_prolog=evaluacion_prolog,
         contradicciones=[ContradictionItem(**item) for item in contradicciones],
+        requiere_referencia=alarmas_eval["requiere_referencia"],
+        alarmas=[AlarmItem(**item) for item in alarmas_eval["alarmas"]],
+        complicaciones=[
+            ComplicationItem(**item) for item in alarmas_eval["complicaciones"]
+        ],
         bitacora=bitacora,
         resumen_cierre=resumen_cierre,
     )
@@ -1129,7 +1146,7 @@ def finish_session(
     )
 
     (
-        revealed_ev_ids,
+        _revealed_ev_ids,
         _revealed_ant_ids,
         _revealed_dec_ids,
         revealed_for_prolog_evs,
@@ -1184,13 +1201,20 @@ def finish_session(
     else:
         outcome = "desacierto"
 
+    alarmas_eval = prolog_engine.evaluar_alarmas(
+        case_id=case_obj.id,
+        session_id=str(locked_session.id),
+        evidencias_reveladas=revealed_for_prolog_evs,
+    )
+
     activated_rules: list[str] = []
     seen_rules: set[str] = set()
-    for item in evaluacion_prolog:
-        for rule in item.reglas_activadas:
-            if rule not in seen_rules:
-                seen_rules.add(rule)
-                activated_rules.append(rule)
+    candidate_rules = [r for item in evaluacion_prolog for r in item.reglas_activadas]
+    alarm_rules = [alarma["regla_id"] for alarma in alarmas_eval["alarmas"]]
+    for rule in candidate_rules + alarm_rules:
+        if rule not in seen_rules:
+            seen_rules.add(rule)
+            activated_rules.append(rule)
 
     probability_breakdown: dict[str, Any] = {
         "compatible": [c.id for c in evaluacion_prolog if c.estado == "compatible"],
@@ -1225,11 +1249,7 @@ def finish_session(
     ]
 
     normalized_diff = _normalize_difficulty(locked_session.difficulty)
-    referral_required = any(
-        ev.es_alarma and ev.resultado == "positivo"
-        for ev in sorted_evidences
-        if ev.id in revealed_ev_ids
-    )
+    referral_required = alarmas_eval["requiere_referencia"]
 
     closure_snapshot: dict[str, Any] = {
         "case_title": case_obj.titulo,
@@ -1243,6 +1263,8 @@ def finish_session(
         "difficulty": normalized_diff,
         "evaluacion_prolog": [c.model_dump(mode="json") for c in evaluacion_prolog],
         "bitacora": [b.model_dump(mode="json") for b in bitacora_items],
+        "alarmas": alarmas_eval["alarmas"],
+        "complicaciones": alarmas_eval["complicaciones"],
     }
 
     locked_session.status = "closed"

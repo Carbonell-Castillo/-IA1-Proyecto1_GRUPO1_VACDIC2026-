@@ -39,6 +39,18 @@ Este registro consolida las referencias médicas oficiales que respaldan las reg
 
 ---
 
+## 1.3 Alarmas y Complicaciones (`#24`)
+
+| Regla de alarma | Fuente oficial | Sección consultada | Fecha de consulta | Evidencia y complicaciones | Prueba que lo verifica |
+|---|---|---|---|---|---|
+| **`r_alarm_dengue_dolor_abdominal`** | [CDC — Symptoms of Dengue and Testing](https://www.cdc.gov/dengue/signs-symptoms/index.html) | *When to seek emergency help* ("Belly pain or tenderness"); los signos de alarma suelen empezar 24 a 48 horas después de que baja la fiebre; el dengue grave es una emergencia y puede causar choque y sangrado interno | `2026-12-09` | `ev_dolor_abdominal_intenso` → `dengue_grave_fuga_plasmatica` | [alarmas.plt](../backend/prolog/tests/alarmas.plt) y [test_alarmas.py](../backend/tests/test_alarmas.py) |
+| **`r_alarm_intox_deshidratacion`** | [CDC — Food Poisoning Symptoms](https://www.cdc.gov/food-safety/signs-symptoms/index.html) | Signos de deshidratación (orina escasa, boca seca, mareo al ponerse de pie) como motivo de consulta médica | `2026-12-09` | `ev_deshidratacion_alarma` → `deshidratacion_moderada_grave`, `desequilibrio_electrolitico` | [alarmas.plt](../backend/prolog/tests/alarmas.plt) (`U10`) y [test_alarmas.py](../backend/tests/test_alarmas.py) |
+| **`r_alarm_sinusitis_celulitis_orbitaria`** | [MedlinePlus — Sinusitis en adultos](https://medlineplus.gov/spanish/ency/article/000647.htm) | *Posibles complicaciones* ("Infección cutánea alrededor del ojo (celulitis orbitaria)", absceso, meningitis); *Medicamentos y otros tratamientos* ("Hinchazón grave alrededor de los ojos" adelanta el antibiótico) | `2026-12-09` | `ev_edema_periorbitario_alarma` → `celulitis_periorbitaria`, `absceso_orbitario` | [alarmas.plt](../backend/prolog/tests/alarmas.plt) y [test_alarmas.py](../backend/tests/test_alarmas.py) |
+
+> La página general [MedlinePlus — Sinusitis](https://medlineplus.gov/spanish/sinusitis.html) no menciona la hinchazón alrededor de los ojos; por eso la alarma respiratoria cita el artículo de sinusitis en adultos. Una evidencia de alarma sin regla específica (por ejemplo, en un caso creado desde administración) usa la regla genérica `r_alarm_ref_prioritaria`, sin complicaciones.
+
+---
+
 ## 2. Catálogo Farmacéutico (`#21`, `#22`, `#45`)
 
 Todos los medicamentos del catálogo maestro ([catalogo_medicamentos.json](../backend/data/medicamentos/catalogo_medicamentos.json) y [catalogo_farmacia.pl](../backend/prolog/catalogo_farmacia.pl)) fueron verificados directamente sobre fichas SPL reales publicadas en **DailyMed (NLM / NIH)** el **2026-12-09**, respetando la presentación exacta, vía, indicaciones, contraindicaciones, interacciones, límites poblacionales de edad/embarazo y posología declarada en etiqueta. Los campos sin dato numérico cerrado o sin apartado explícito en la etiqueta consultada quedan marcados expresamente como pendientes o parciales (`estado_verificacion`) conforme a la regla de trazabilidad del proyecto.

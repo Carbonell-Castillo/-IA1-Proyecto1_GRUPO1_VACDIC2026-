@@ -8,6 +8,7 @@
     regla_caso_f/5,
     criterio_compatibilidad_f/6,
     criterio_exclusion_f/6,
+    criterio_alarma_f/5,
     evaluar_progresivo_fiebre/7
 ]).
 
@@ -162,6 +163,10 @@ criterio_exclusion_f(caso_fiebre_01, dengue,                r_excl_dengue_ns1_ne
 criterio_exclusion_f(caso_fiebre_01, influenza,             r_excl_influenza_prueba_neg, ev_prueba_rapida_influenza, negativo, criterio_exclusion_prueba_influenza_negativa).
 criterio_exclusion_f(caso_fiebre_01, covid_19,              r_excl_covid19_prueba_neg,   ev_prueba_rapida_covid,     negativo, criterio_exclusion_prueba_covid_negativa).
 criterio_exclusion_f(caso_fiebre_01, faringitis_bacteriana, r_excl_faringitis_radt_neg,  ev_radt_estreptococo,       negativo, criterio_exclusion_radt_estreptococo_negativa).
+
+%! criterio_alarma_f(?CasoId, ?ReglaId, ?EvId, ?CandidataId, ?Complicaciones) is nondet.
+% CDC: el dolor abdominal al bajar la fiebre anuncia dengue grave (#24).
+criterio_alarma_f(caso_fiebre_01, r_alarm_dengue_dolor_abdominal, ev_dolor_abdominal_intenso, dengue, [dengue_grave_fuga_plasmatica]).
 
 %! evaluar_progresivo_fiebre(+SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -Estado, -ReglasActivadas, -Motivo) is det.
 %

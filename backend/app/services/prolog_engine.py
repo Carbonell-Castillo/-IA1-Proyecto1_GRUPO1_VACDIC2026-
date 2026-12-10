@@ -43,6 +43,9 @@ DEFAULT_EXPLANATION_HINTS_PATH = (
 DEFAULT_PHARMACY_CATALOG_PATH = (
     Path(__file__).resolve().parents[2] / "prolog" / "catalogo_farmacia.pl"
 )
+DEFAULT_ALARMS_PATH = (
+    Path(__file__).resolve().parents[2] / "prolog" / "alarmas.pl"
+)
 
 
 def validate_safe_atom(value: str, field_name: str) -> str:
@@ -146,6 +149,38 @@ class RevealedStatement:
     valor_declarado: str
 
 
+def _evidence_terms(
+    evidencias_reveladas: Sequence[
+        tuple[str, str] | tuple[str, str, int | None] | RevealedEvidence
+    ],
+) -> list[str]:
+    """Convierte evidencias reveladas en términos ev/2 o ev/3 validados."""
+    ev_terms: list[str] = []
+    for idx, item in enumerate(evidencias_reveladas):
+        if isinstance(item, RevealedEvidence):
+            ev_id, valor, dia = item.id, item.valor, item.dia_inicio
+        elif isinstance(item, tuple) and len(item) == 2:
+            ev_id, valor = item
+            dia = None
+        elif isinstance(item, tuple) and len(item) == 3:
+            ev_id, valor, dia = item
+        else:
+            raise ValueError(f"Elemento de evidencia inválido en índice {idx}")
+        safe_ev = validate_safe_atom(ev_id, f"evidencias_reveladas[{idx}].id")
+        safe_valor = validate_safe_atom(valor, f"evidencias_reveladas[{idx}].valor")
+        if safe_valor not in ALLOWED_EVIDENCE_VALUES:
+            raise ValueError(
+                f"Valor de evidencia no permitido en índice {idx}: {safe_valor}"
+            )
+        if dia is None:
+            ev_terms.append(f"ev({safe_ev}, {safe_valor})")
+        elif type(dia) is int and dia >= 0:
+            ev_terms.append(f"ev({safe_ev}, {safe_valor}, {dia})")
+        else:
+            raise ValueError(f"Día de evidencia inválido en índice {idx}")
+    return ev_terms
+
+
 class PrologEngine:
     """Envoltorio singleton con exclusión mutua para consultas SWI-Prolog."""
 
@@ -156,6 +191,7 @@ class PrologEngine:
         contradictions_path: Path | None = None,
         explanation_hints_path: Path | None = None,
         pharmacy_catalog_path: Path | None = None,
+        alarms_path: Path | None = None,
     ) -> None:
         self._lock = threading.Lock()
         self._contract_path = (contract_path or DEFAULT_CONTRACT_PATH).resolve()
@@ -171,6 +207,7 @@ class PrologEngine:
         self._pharmacy_catalog_path = (
             pharmacy_catalog_path or DEFAULT_PHARMACY_CATALOG_PATH
         ).resolve()
+        self._alarms_path = (alarms_path or DEFAULT_ALARMS_PATH).resolve()
         self._prolog = Prolog()
         self._loaded = False
         self._dynamic_declared = False
@@ -200,11 +237,16 @@ class PrologEngine:
             raise FileNotFoundError(
                 f"No se encontró el archivo Prolog: {self._pharmacy_catalog_path}"
             )
+        if not self._alarms_path.is_file():
+            raise FileNotFoundError(
+                f"No se encontró el archivo Prolog: {self._alarms_path}"
+            )
         self._prolog.consult(self._contract_path.as_posix())
         self._prolog.consult(self._compatibility_path.as_posix())
         self._prolog.consult(self._contradictions_path.as_posix())
         self._prolog.consult(self._explanation_hints_path.as_posix())
         self._prolog.consult(self._pharmacy_catalog_path.as_posix())
+        self._prolog.consult(self._alarms_path.as_posix())
         self._loaded = True
 
     def _ensure_dynamic_declared_locked(self) -> None:
@@ -930,33 +972,7 @@ class PrologEngine:
                 f"{safe_concepto}, {safe_valor})"
             )
 
-        ev_terms: list[str] = []
-        for idx, item in enumerate(evidencias_reveladas):
-            if isinstance(item, RevealedEvidence):
-                ev_id, valor, dia = item.id, item.valor, item.dia_inicio
-            elif isinstance(item, tuple) and len(item) == 2:
-                ev_id, valor = item
-                dia = None
-            elif isinstance(item, tuple) and len(item) == 3:
-                ev_id, valor, dia = item
-            else:
-                raise ValueError(f"Elemento de evidencia inválido en índice {idx}")
-            safe_ev = validate_safe_atom(
-                ev_id, f"evidencias_reveladas[{idx}].id"
-            )
-            safe_valor = validate_safe_atom(
-                valor, f"evidencias_reveladas[{idx}].valor"
-            )
-            if safe_valor not in ALLOWED_EVIDENCE_VALUES:
-                raise ValueError(
-                    f"Valor de evidencia no permitido en índice {idx}: {safe_valor}"
-                )
-            if dia is None:
-                ev_terms.append(f"ev({safe_ev}, {safe_valor})")
-            elif type(dia) is int and dia >= 0:
-                ev_terms.append(f"ev({safe_ev}, {safe_valor}, {dia})")
-            else:
-                raise ValueError(f"Día de evidencia inválido en índice {idx}")
+        ev_terms = _evidence_terms(evidencias_reveladas)
 
         declaraciones_list = f"[{', '.join(dec_terms)}]"
         evidencias_list = f"[{', '.join(ev_terms)}]"
@@ -993,6 +1009,52 @@ class PrologEngine:
                 }
             )
         return contradictions
+
+    def evaluar_alarmas(
+        self,
+        case_id: str,
+        session_id: str,
+        evidencias_reveladas: Sequence[
+            tuple[str, str]
+            | tuple[str, str, int | None]
+            | RevealedEvidence
+        ],
+    ) -> dict[str, Any]:
+        """Evalúa alarmas, referencia y complicaciones con evidencias reveladas."""
+        safe_caso = validate_safe_atom(case_id, "case_id")
+        safe_sesion = normalize_session_atom(session_id)
+        evidencias_list = f"[{', '.join(_evidence_terms(evidencias_reveladas))}]"
+        query = (
+            f"alarmas:evaluar_alarmas({safe_caso}, {safe_sesion}, {evidencias_list}, "
+            "Referencia, Alarmas, Complicaciones), "
+            "findall([EvId, ReglaId], member(alarma(EvId, ReglaId), Alarmas), FilasA), "
+            "findall([CompId, CandId, ReglaC], "
+            "member(complicacion(CompId, CandId, ReglaC), Complicaciones), FilasC)"
+        )
+
+        with self._lock:
+            self._ensure_loaded_locked()
+            results = list(self._prolog.query(query))
+
+        if not results:
+            raise RuntimeError("evaluar_alarmas/6 no devolvió resultados")
+
+        row = results[0]
+        return {
+            "requiere_referencia": str(row["Referencia"]) == "si",
+            "alarmas": [
+                {"evidencia_id": str(ev_id), "regla_id": str(regla_id)}
+                for ev_id, regla_id in (row["FilasA"] or [])
+            ],
+            "complicaciones": [
+                {
+                    "complicacion_id": str(comp_id),
+                    "candidata_id": str(cand_id),
+                    "regla_id": str(regla_id),
+                }
+                for comp_id, cand_id, regla_id in (row["FilasC"] or [])
+            ],
+        }
 
 
 prolog_engine = PrologEngine()

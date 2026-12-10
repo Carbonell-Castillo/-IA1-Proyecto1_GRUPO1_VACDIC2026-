@@ -994,6 +994,38 @@ export function ConsultationWorkspace({
         </div>
 
         <aside className="space-y-6 lg:col-span-5">
+          {session.requiere_referencia && (
+            <section
+              role="status"
+              aria-label="Referencia médica prioritaria"
+              className="rounded-2xl border border-[#BE123C]/30 bg-[#FFF1F2] p-4 text-xs text-[#9F1239]"
+            >
+              <p className="flex items-center gap-2 font-semibold">
+                <ShieldAlert className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span>Referencia médica prioritaria</span>
+              </p>
+              <ul className="mt-2 space-y-1">
+                {(session.alarmas ?? []).map((alarma) => (
+                  <li key={alarma.regla_id} className="font-mono text-[11px]">
+                    {alarma.evidencia_id} → {alarma.regla_id}
+                  </li>
+                ))}
+              </ul>
+              {(session.complicaciones ?? []).length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {(session.complicaciones ?? []).map((comp) => (
+                    <span
+                      key={`${comp.regla_id}-${comp.complicacion_id}`}
+                      className="rounded-md border border-[#BE123C]/30 bg-white px-2 py-0.5 font-mono text-[10px]"
+                    >
+                      {comp.complicacion_id}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
           <section className="rounded-2xl border border-[#DCE5E9] bg-white p-6">
             <div className="flex items-center justify-between gap-2 border-b border-[#EDF2F4] pb-3">
               <div className="flex items-center gap-2">

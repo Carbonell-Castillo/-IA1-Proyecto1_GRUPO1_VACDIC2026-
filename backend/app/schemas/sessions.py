@@ -207,6 +207,21 @@ class ContradictionItem(BaseModel):
     regla_id: str
 
 
+class AlarmItem(BaseModel):
+    """Alarma activada en SWI-Prolog por una evidencia ya revelada."""
+
+    evidencia_id: str
+    regla_id: str
+
+
+class ComplicationItem(BaseModel):
+    """Complicación vigilada por una regla de alarma activa."""
+
+    complicacion_id: str
+    candidata_id: str
+    regla_id: str
+
+
 class SessionActionLogItem(BaseModel):
     """Entrada cronológica en la bitácora de hallazgos revelados."""
 
@@ -254,6 +269,9 @@ class SessionDetailResponse(BaseModel):
     acciones_disponibles: GroupedActionsCatalog
     evaluacion_prolog: list[CandidateEvaluationItem]
     contradicciones: list[ContradictionItem] = Field(default_factory=list)
+    requiere_referencia: bool = False
+    alarmas: list[AlarmItem] = Field(default_factory=list)
+    complicaciones: list[ComplicationItem] = Field(default_factory=list)
     bitacora: list[SessionActionLogItem]
     resumen_cierre: SessionClosureSummary | None = None
 
@@ -353,6 +371,8 @@ class SessionReportResponse(BaseModel):
     outcome: str
     clinical_notes: str | None = None
     referral_required: bool
+    alarmas: list[AlarmItem] = Field(default_factory=list)
+    complicaciones: list[ComplicationItem] = Field(default_factory=list)
     activated_rules: list[str]
     probability_breakdown: dict[str, Any]
     recommended_treatments: list[Any]

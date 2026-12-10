@@ -178,7 +178,7 @@ Para que FastAPI, el caso respiratorio (`#16`–`#18`), el caso digestivo (`#23`
 | `evaluar_compatibilidad_detalle/10` | `#10` | `evaluar_compatibilidad_detalle(+CasoId, +SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -Estado, -CriteriosCumplidos, -CriteriosFaltantes, -EvidenciasSoporte, -ReglasActivadas)`<br>Devuelve listas de IDs para mostrar qué criterios mínimos faltan y qué evidencias/antecedentes respaldan cada candidata. |
 | `evaluar_diagnostico/9` | `#20` | `evaluar_diagnostico(+CasoId, +SesionId, +EvidenciasReveladas, +AntecedentesRevelados, -DiagnosticoProbable, -EstadoDiagnostico, -NivelProbabilidad, -RankingCandidatas, -ReglasActivadas)`<br>`EstadoDiagnostico ∈ {confirmado_probable, empate_clinico, evidencia_insuficiente, todas_descartadas}`; `NivelProbabilidad ∈ {alto, medio, bajo, indeterminado}` (clasificación académica del motor). |
 | `detectar_contradicciones/5` | `#17` | `detectar_contradicciones(+CasoId, +SesionId, +DeclaracionesReveladas, +EvidenciasReveladas, -Contradicciones)`<br>Detecta contradicciones `declaracion_vs_declaracion` y `declaracion_vs_evidencia` sobre elementos ya revelados; devuelve lista con tipo, ambos IDs, motivo y `ReglaId`. Compara días cuando están disponibles; no genera contradicción entre días distintos salvo el contraste documentado de Q04: `dec_prueba_previa_negativa` (día 2) frente a `ev_ns1_dengue` positiva (día 3). `ev/2` o un momento desconocido no bastan para inferir una contradicción temporal. |
-| `evaluar_alarmas/6` | `#24` | `evaluar_alarmas(+CasoId, +SesionId, +EvidenciasReveladas, -RequiereReferencia, -AlarmasActivas, -Complicaciones)`<br>`RequiereReferencia ∈ {si, no}`; lista reglas de alarma activadas por evidencias reveladas con `es_alarma = true` y complicaciones asociadas. |
+| `evaluar_alarmas/6` | `#24` | `evaluar_alarmas(+CasoId, +SesionId, +EvidenciasReveladas, -RequiereReferencia, -AlarmasActivas, -Complicaciones)`<br>`RequiereReferencia ∈ {si, no}`; lista reglas de alarma activadas por evidencias reveladas en `positivo` con `es_alarma = true` y complicaciones asociadas. `AlarmasActivas` es una lista ordenada de `alarma(EvidenciaId, ReglaId)`; `Complicaciones`, una lista ordenada de `complicacion(ComplicacionId, CandidataId, ReglaId)`. Una evidencia de alarma sin regla `r_alarm_*` propia usa `r_alarm_ref_prioritaria` sin complicaciones. Acepta `ev/2` y `ev/3`. |
 | `explicar_conclusion/8` | `#18` | `explicar_conclusion(+CasoId, +SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -ResumenMotivo, -ReglasActivadas, -EvidenciasClave)`<br>Traza conclusión → regla → evidencia revelada. |
 | `sugerir_pista/10` | `#18`, `#43` | `sugerir_pista(+CasoId, +SesionId, +Dificultad, +EvidenciasReveladas, +AntecedentesRevelados, +DeclaracionesReveladas, -TipoPista, -ObjetivoSugerido, -ReglaId, -MensajeAtom)`<br>`TipoPista ∈ {orientacion, accion_sugerida, sin_pista_disponible}`. Nunca expone resultados ocultos. |
 | `recomendar_tratamiento/9` | `#22` | `recomendar_tratamiento(+CasoId, +SesionId, +DiagnosticoId, +PacienteCtx, +AlarmasActivas, -EstadoFarmacia, -Recomendados, -Descartados, -Alternativas)`<br>`EstadoFarmacia ∈ {recomendado, alternativa_recomendada, referencia_prioritaria, sin_opcion_segura, datos_insuficientes}`. Cada elemento en `Descartados` indica medicamento, categoría (`alergia`, `contraindicacion`, `edad`, `embarazo`, `interaccion`, `alarma`), dato del paciente que lo activó y `ReglaId`; cada alternativa usa otro `principio_activo` validado por los mismos filtros. |
@@ -228,6 +228,28 @@ explicación. `explicacion` contiene el resumen del estado y motivo devuelto por
 `explicar_conclusion/8`; `reglas_activadas` y `evidencias_clave` identifican la
 trazabilidad visible en la pantalla de consulta. Con evidencia insuficiente, el
 resumen no anticipa criterios ni hallazgos ocultos.
+
+#### API de alarmas y complicaciones (#24)
+
+El estado de la sesión (`GET /sessions/{session_id}` y la respuesta de cada
+acción) y el informe (`POST /sessions/{session_id}/finish` y
+`GET /sessions/{session_id}/report`) incluyen la salida de `evaluar_alarmas/6`
+calculada con la evidencia revelada de esa sesión:
+
+```json
+{
+  "requiere_referencia": true,
+  "alarmas": [
+    {"evidencia_id": "ev_deshidratacion_alarma", "regla_id": "r_alarm_intox_deshidratacion"}
+  ],
+  "complicaciones": [
+    {"complicacion_id": "deshidratacion_moderada_grave", "candidata_id": "intoxicacion_alimentaria", "regla_id": "r_alarm_intox_deshidratacion"}
+  ]
+}
+```
+
+En el informe, la referencia sigue en `referral_required` (ahora calculada por
+Prolog) y las reglas de alarma se agregan a `activated_rules`.
 
 ### 4.3 Convención de IDs estables de reglas (`ReglaId`)
 

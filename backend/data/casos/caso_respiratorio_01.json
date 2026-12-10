@@ -456,6 +456,13 @@
       "tipo": "compatibilidad",
       "criterio": "Tos productiva prolongada + antecedente de tabaquismo activo o humo irritante",
       "fuente_id": "medlineplus_bronquitis"
+    },
+    {
+      "regla_id": "r_alarm_sinusitis_celulitis_orbitaria",
+      "candidata_id": "sinusitis",
+      "tipo": "alarma",
+      "criterio": "Edema y eritema periorbitario unilateral (es_alarma = true): posible celulitis orbitaria, referencia médica prioritaria",
+      "fuente_id": "medlineplus_sinusitis_adultos"
     }
   ],
   "demo_sequence": [

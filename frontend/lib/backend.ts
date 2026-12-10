@@ -170,6 +170,17 @@ export interface CandidateEvaluationItem {
   explicacion: string;
 }
 
+export interface AlarmItem {
+  evidencia_id: string;
+  regla_id: string;
+}
+
+export interface ComplicationItem {
+  complicacion_id: string;
+  candidata_id: string;
+  regla_id: string;
+}
+
 export interface SessionActionLogItem {
   id: string;
   sequence_order: number;
@@ -210,6 +221,9 @@ export interface SessionDetailResponse {
   paciente: PatientPublicInfo;
   acciones_disponibles: GroupedActionsCatalog;
   evaluacion_prolog: CandidateEvaluationItem[];
+  requiere_referencia?: boolean;
+  alarmas?: AlarmItem[];
+  complicaciones?: ComplicationItem[];
   bitacora: SessionActionLogItem[];
   resumen_cierre: SessionClosureSummary | null;
 }
@@ -295,6 +309,8 @@ export interface SessionReportResponse {
   outcome: string;
   clinical_notes: string | null;
   referral_required: boolean;
+  alarmas?: AlarmItem[];
+  complicaciones?: ComplicationItem[];
   activated_rules: string[];
   probability_breakdown: Record<string, unknown>;
   recommended_treatments: unknown[];

@@ -86,9 +86,9 @@ Repartidas en **6 síntomas**, **4 signos** y **5 pruebas** (`visible_inicio = f
 
 ---
 
-## 5. Catálogo de `11` Reglas de Inferencia Ejecutables (`ReglaId`, alcance B16)
+## 5. Catálogo de `12` Reglas de Inferencia (`ReglaId`: 11 de compatibilidad de B16 y 1 de alarma de `#24`)
 
-> Las reglas específicas de contradicciones (`#17`), descarte farmacéutico (`#22`) y alarmas/complicaciones (`#24`) se implementan y prueban en sus propias issues; aquí se modelan y verifican 11 reglas ejecutables de compatibilidad sin forzar descartes automáticos por pruebas negativas aisladas.
+> Las reglas específicas de contradicciones (`#17`) y descarte farmacéutico (`#22`) se implementan y prueban en sus propias issues; aquí se modelan y verifican 11 reglas ejecutables de compatibilidad sin forzar descartes automáticos por pruebas negativas aisladas. La regla de alarma `r_alarm_sinusitis_celulitis_orbitaria` se agregó en `#24` y se evalúa en `alarmas.pl`.
 
 | `ReglaId` | Candidata | Tipo | Criterio lógico | Elementos que la disparan | Fuente MedlinePlus |
 |---|---|---|---|---|---|
@@ -103,6 +103,7 @@ Repartidas en **6 síntomas**, **4 signos** y **5 pruebas** (`visible_inicio = f
 | `r_comp_bronquitis_clinica` | `bronquitis` | Compatibilidad | Tos productiva prolongada + sibilancias a la auscultación (días 1–14). | `ev_tos_productiva_prolongada`, `ev_sibilancias_auscultacion` | [MedlinePlus Bronquitis][mp_bronch] |
 | `r_comp_bronquitis_tos_fiebre` | `bronquitis` | Compatibilidad | Tos productiva prolongada + fiebre moderada (días 1–14). | `ev_tos_productiva_prolongada`, `ev_fiebre_moderada` | [MedlinePlus Bronquitis][mp_bronch] |
 | `r_comp_bronquitis_tabaquismo` | `bronquitis` | Compatibilidad | Tos productiva prolongada + antecedente de tabaquismo activo (días 1–14). | `ev_tos_productiva_prolongada`, `ant_tabaquismo_activo` | [MedlinePlus Bronquitis][mp_bronch] |
+| `r_alarm_sinusitis_celulitis_orbitaria` | `sinusitis` | Alarma (`#24`) | Edema y eritema periorbitario unilateral (`es_alarma = true`): posible celulitis orbitaria; referencia prioritaria. Complicaciones: `celulitis_periorbitaria`, `absceso_orbitario`. | `ev_edema_periorbitario_alarma` | [MedlinePlus Sinusitis en adultos][mp_sinus_adultos] |
 
 ---
 
@@ -126,4 +127,5 @@ docker run --rm logic-detective/backend:prolog-test
 [mp_cold]: https://medlineplus.gov/spanish/commoncold.html
 [mp_hayfever]: https://medlineplus.gov/spanish/hayfever.html
 [mp_sinus]: https://medlineplus.gov/spanish/sinusitis.html
+[mp_sinus_adultos]: https://medlineplus.gov/spanish/ency/article/000647.htm
 [mp_bronch]: https://www.medlineplus.gov/spanish/ency/article/001087.htm

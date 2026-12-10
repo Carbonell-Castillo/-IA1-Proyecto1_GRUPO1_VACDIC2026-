@@ -358,7 +358,7 @@
     { "regla_id": "r_excl_amebiasis_antigeno_neg", "candidata_id": "amebiasis", "tipo": "exclusion", "criterio": "Antígeno de Entamoeba histolytica negativo", "fuente_id": "cdc_amebiasis" },
     { "regla_id": "r_comp_gastritis_clinica", "candidata_id": "gastritis", "tipo": "compatibilidad", "criterio": "Dolor epigástrico + náuseas + uso de AINE o alcohol (días 1-30)", "fuente_id": "medlineplus_gastritis" },
     { "regla_id": "r_comp_gastritis_h_pylori", "candidata_id": "gastritis", "tipo": "compatibilidad_confirmatoria", "criterio": "Dolor epigástrico + antígeno de H. pylori positivo (días 1-30)", "fuente_id": "medlineplus_gastritis" },
-    { "regla_id": "r_alarm_intox_deshidratacion", "candidata_id": "intoxicacion_alimentaria", "tipo": "alarma", "criterio": "Signos de deshidratación con vómitos repetidos: referencia médica prioritaria (se implementa en #24)", "fuente_id": "cdc_food_poisoning" }
+    { "regla_id": "r_alarm_intox_deshidratacion", "candidata_id": "intoxicacion_alimentaria", "tipo": "alarma", "criterio": "Signos de deshidratación con vómitos repetidos (es_alarma = true): referencia médica prioritaria", "fuente_id": "cdc_food_poisoning" }
   ],
   "demo_sequence": [
     {
