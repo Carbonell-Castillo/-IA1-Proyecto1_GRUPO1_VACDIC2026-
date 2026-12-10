@@ -192,6 +192,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Crear credencial efímera para la vista administrativa
+        run: |
+          echo "ADMIN_API_TOKEN=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "ADMIN_COOKIE_SECURE=false" >> "$GITHUB_ENV"
       - name: Levantar el stack
         run: |
           cp .env.example .env
@@ -200,7 +204,7 @@ jobs:
       - name: Ejecutar Playwright
         run: |
           version=$(jq -r '.devDependencies["@playwright/test"]' frontend/package.json)
-          docker run --rm --network host --ipc=host -e CI=true -e E2E_BASE_URL=http://127.0.0.1:3000             -v "$PWD/frontend:/work" -w /work "mcr.microsoft.com/playwright:v${version}-noble"             sh -c 'npm ci --no-audit --no-fund && npx playwright test'
+          docker run --rm --network host --ipc=host -e CI=true -e E2E_ADMIN_TOKEN="$ADMIN_API_TOKEN" -e E2E_BASE_URL=http://127.0.0.1:3000             -v "$PWD/frontend:/work" -w /work "mcr.microsoft.com/playwright:v${version}-noble"             sh -c 'npm ci --no-audit --no-fund && npx playwright test'
       - name: Logs del stack
         if: failure()
         run: docker compose logs --no-color

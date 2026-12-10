@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     database_url: str = (
         "postgresql+psycopg://logic_detective:cambiar_esta_clave@db:5432/logic_detective"
     )
+    admin_api_token: str = ""
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     auto_seed_on_startup: bool = True
     seed_data_dir: str = str(DEFAULT_SEED_DIR)

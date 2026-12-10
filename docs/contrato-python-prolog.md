@@ -345,3 +345,51 @@ swipl -g run_tests -t halt backend/prolog/tests/contrato.plt
 La implementación reproducible de este contrato y su batería `plunit` se versionan en el siguiente commit bajo:
 - `backend/prolog/contrato.pl`
 - `backend/prolog/tests/contrato.plt` (detectado automáticamente por el job `prolog (plunit)` de [ci.yml](../.github/workflows/ci.yml)).
+
+## 7. Vista administrativa de hechos activos (B19)
+
+`GET /admin/knowledge-base` consulta los predicados `db_*` que ya están
+cargados en SWI-Prolog. No vuelve a cargar PostgreSQL durante la lectura; una
+edición solo aparecerá después de que el flujo administrativo ejecute
+`prolog_engine.sync_facts_from_db(db)`.
+
+La respuesta agrupa los hechos por `caso_id` y categoría. Pacientes y candidatas
+devuelven identificadores; evidencias incluyen identificador, tipo y orden;
+antecedentes incluyen identificador y categoría; declaraciones incluyen
+identificador, fuente y concepto. No devuelve resultados de pruebas, valores de
+antecedentes o declaraciones, texto clínico ni datos demográficos. Cada categoría
+por caso incluye `estado` (`integrada` o `no_integrada`) y `hechos`.
+
+El catálogo farmacéutico se devuelve una sola vez en el campo global
+`catalogo_farmacia`, separado de los casos. El adaptador carga el módulo B21
+`backend/prolog/catalogo_farmacia.pl` en SWI-Prolog y consulta
+`catalogo_farmacia:medicamento_catalogo/7` con `Activo=true`. Cada hecho incluye
+`id`, `nombre`, `principio_activo`, `clase_farmacologica`, `presentacion`, `via`
+y `activo`. La lectura consulta el motor activo y no vuelve a sincronizar la
+base de datos.
+
+El endpoint FastAPI exige `Authorization: Bearer <ADMIN_API_TOKEN>` y devuelve
+`401` si falta o no coincide. Si el secreto no está configurado o tiene menos
+de 32 bytes, la API falla cerrada con `503`. Next.js también protege
+`/api/admin/knowledge-base`: requiere una cookie de sesión `HttpOnly`, firmada
+por el servidor y con duración de ocho horas, antes de consultar FastAPI. La
+credencial se valida en `POST /api/admin/session`; no se devuelve al navegador,
+no se guarda en almacenamiento web y el proxy agrega el Bearer únicamente en
+el servidor. `DELETE /api/admin/session` cierra la sesión.
+
+El control es una credencial compartida del equipo y no identifica personas.
+Compose la inyecta en runtime a backend y frontend mediante `ADMIN_API_TOKEN`;
+no es una variable `NEXT_PUBLIC_*` ni un argumento de build. La cookie queda
+marcada `Secure` cuando `NODE_ENV=production`; solo se desactiva para pruebas
+locales por HTTP con `ADMIN_COOKIE_SECURE=false`. Para desarrollo
+puede guardarse en `.env` (ignorado por Git), generada con `openssl rand -hex
+32`. El despliegue del proyecto usa Docker Compose en una VM de Compute Engine:
+la opción recomendada para producción es guardar el valor en Google Cloud
+Secret Manager y exponerlo al proceso que ejecuta Compose con una cuenta de
+servicio de mínimo privilegio. El acceso a Docker en la VM también permite
+inspeccionar variables de contenedor, por lo que debe restringirse a operadores
+de confianza. El CI genera una credencial efímera por corrida.
+
+La interfaz solo enlaza esta vista desde Administración y el flujo normal de
+consulta no solicita su endpoint. La respuesta incluye
+`control_acceso: "token_compartido"`.

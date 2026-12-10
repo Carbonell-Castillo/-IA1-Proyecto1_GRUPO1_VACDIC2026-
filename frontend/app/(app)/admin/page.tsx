@@ -42,7 +42,7 @@ export default function AdminPortalPage() {
 
       <section
         aria-label="Módulos administrativos preparados"
-        className="grid gap-5 md:grid-cols-2"
+        className="grid gap-5 md:grid-cols-2 xl:grid-cols-3"
       >
         <article className="flex flex-col justify-between rounded-2xl border border-[#E2E8EC] bg-white p-6">
           <div>
@@ -97,6 +97,32 @@ export default function AdminPortalPage() {
             disponibles al habilitar el módulo administrativo.
           </div>
         </article>
+
+        <Link
+          href="/admin/knowledge-base"
+          className="group flex flex-col justify-between rounded-2xl border border-[#D5E3E8] bg-white p-6 transition-colors hover:border-[#104B5A]/40 hover:bg-[#F7FAFB]"
+        >
+          <div>
+            <div className="flex items-start justify-between gap-3">
+              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#EDF5F7] text-[#104B5A]">
+                <Database className="h-5 w-5" strokeWidth={1.75} />
+              </span>
+              <span className="rounded-lg border border-[#E2E8EC] bg-[#F3F6F7] px-2.5 py-1 font-mono text-xs text-[#3B525E]">
+                /admin/knowledge-base
+              </span>
+            </div>
+            <h2 className="mt-4 text-lg font-semibold text-[#0E2630] group-hover:text-[#104B5A]">
+              Base de conocimiento
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-[#556C77]">
+              Inspecciona los identificadores y categorías de los hechos activos
+              cargados en SWI-Prolog, agrupados por caso.
+            </p>
+          </div>
+          <p className="mt-5 rounded-xl border border-[#DCE5E9] bg-[#F3F6F7] p-3.5 text-xs font-semibold text-[#104B5A]">
+            Consultar hechos activos
+          </p>
+        </Link>
       </section>
 
       <section className="rounded-2xl border border-[#E2E8EC] bg-white p-5">
