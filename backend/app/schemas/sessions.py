@@ -196,6 +196,16 @@ class CandidateEvaluationItem(BaseModel):
     explicacion: str
 
 
+class ContradictionItem(BaseModel):
+    """Contradicción explicada por SWI-Prolog entre datos ya revelados."""
+
+    tipo: Literal["declaracion_vs_declaracion", "declaracion_vs_evidencia"]
+    id_1: str
+    id_2: str
+    motivo: str
+    regla_id: str
+
+
 class SessionActionLogItem(BaseModel):
     """Entrada cronológica en la bitácora de hallazgos revelados."""
 
@@ -242,6 +252,7 @@ class SessionDetailResponse(BaseModel):
     paciente: PatientPublicInfo
     acciones_disponibles: GroupedActionsCatalog
     evaluacion_prolog: list[CandidateEvaluationItem]
+    contradicciones: list[ContradictionItem] = Field(default_factory=list)
     bitacora: list[SessionActionLogItem]
     resumen_cierre: SessionClosureSummary | None = None
 

@@ -23,6 +23,7 @@ from app.schemas.sessions import (
     ActionCategory,
     ActionInputType,
     CandidateEvaluationItem,
+    ContradictionItem,
     FinishSessionRequest,
     FinishSessionResponse,
     GroupedActionsCatalog,
@@ -48,6 +49,7 @@ from app.schemas.sessions import (
 from app.services.prolog_engine import (
     RevealedAntecedent,
     RevealedEvidence,
+    RevealedStatement,
     prolog_engine,
 )
 
@@ -207,7 +209,14 @@ def _build_log_item(
 def _extract_revealed_context(
     case_obj: Case,
     ordered_actions: list[SessionAction],
-) -> tuple[set[str], set[str], set[str], list[RevealedEvidence], list[RevealedAntecedent]]:
+) -> tuple[
+    set[str],
+    set[str],
+    set[str],
+    list[RevealedEvidence],
+    list[RevealedAntecedent],
+    list[RevealedStatement],
+]:
     """Determina los IDs revelados y los pares validados que se enviarán a Prolog."""
     revealed_ev_ids = {ev.id for ev in case_obj.evidences if ev.visible_inicio}
     revealed_ant_ids = {rf.id for rf in case_obj.risk_factors if rf.visible_inicio}
@@ -228,7 +237,11 @@ def _extract_revealed_context(
     sorted_risks = sorted(case_obj.risk_factors, key=lambda rf: rf.id)
 
     revealed_for_prolog_evs = [
-        RevealedEvidence(id=ev.id, valor=ev.resultado)
+        RevealedEvidence(
+            id=ev.id,
+            valor=ev.resultado,
+            dia_inicio=ev.dia_inicio,
+        )
         for ev in sorted_evidences
         if ev.id in revealed_ev_ids
     ]
@@ -237,12 +250,24 @@ def _extract_revealed_context(
         for rf in sorted_risks
         if rf.id in revealed_ant_ids
     ]
+    revealed_for_prolog_decs = [
+        RevealedStatement(
+            id=st.id,
+            fuente=st.fuente,
+            momento_temporal=st.momento_temporal,
+            ref_concepto=st.ref_concepto,
+            valor_declarado=st.valor_declarado,
+        )
+        for st in sorted(case_obj.statements, key=lambda statement: statement.id)
+        if st.id in revealed_dec_ids
+    ]
     return (
         revealed_ev_ids,
         revealed_ant_ids,
         revealed_dec_ids,
         revealed_for_prolog_evs,
         revealed_for_prolog_ants,
+        revealed_for_prolog_decs,
     )
 
 
@@ -420,6 +445,7 @@ def _build_session_detail(
         revealed_dec_ids,
         revealed_for_prolog_evs,
         revealed_for_prolog_ants,
+        revealed_for_prolog_decs,
     ) = _extract_revealed_context(case_obj, ordered_actions)
 
     sorted_evidences = sorted(
@@ -520,6 +546,12 @@ def _build_session_detail(
         revealed_evs=revealed_for_prolog_evs,
         revealed_ants=revealed_for_prolog_ants,
     )
+    contradicciones = prolog_engine.detectar_contradicciones(
+        case_id=case_obj.id,
+        session_id=str(session_obj.id),
+        declaraciones_reveladas=revealed_for_prolog_decs,
+        evidencias_reveladas=revealed_for_prolog_evs,
+    )
 
     bitacora: list[SessionActionLogItem] = []
     for act in ordered_actions:
@@ -573,6 +605,7 @@ def _build_session_detail(
             declaracion=declaracion_items,
         ),
         evaluacion_prolog=evaluacion_prolog,
+        contradicciones=[ContradictionItem(**item) for item in contradicciones],
         bitacora=bitacora,
         resumen_cierre=resumen_cierre,
     )
@@ -985,6 +1018,7 @@ def finish_session(
         _revealed_dec_ids,
         revealed_for_prolog_evs,
         revealed_for_prolog_ants,
+        _revealed_for_prolog_decs,
     ) = _extract_revealed_context(case_obj, ordered_actions)
 
     evaluacion_prolog = _evaluate_candidates_for_session(
