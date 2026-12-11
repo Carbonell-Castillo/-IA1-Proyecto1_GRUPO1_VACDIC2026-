@@ -229,6 +229,7 @@ export function ConsultationWorkspace({
   const [hint, setHint] = useState<SessionHintResponse | null>(null);
   const [hintError, setHintError] = useState<string | null>(null);
   const [requestingHint, setRequestingHint] = useState(false);
+  const [hasPendingHintRetry, setHasPendingHintRetry] = useState(false);
   const [executingHintAction, setExecutingHintAction] = useState(false);
 
   const [showFinishModal, setShowFinishModal] = useState(false);
@@ -241,10 +242,12 @@ export function ConsultationWorkspace({
   const [finishIdempotencyKey] = useState(
     () => `finish:${initialSession.id}:${Date.now()}`
   );
+  const hintIdempotencyStorageKey = `logic-detective:hint-request:${session.id}`;
 
   const isClosedRef = useRef<boolean>(initialSession.status === "closed");
   const pendingRevealsRef = useRef<number>(0);
   const pendingHintRef = useRef<boolean>(false);
+  const hintIdempotencyKeyRef = useRef<string | null>(null);
   const isSyncingRef = useRef<boolean>(false);
   const isFinishingRef = useRef<boolean>(false);
   const stateVersionRef = useRef<number>(0);
@@ -253,6 +256,10 @@ export function ConsultationWorkspace({
   const syncAbortRef = useRef<AbortController | null>(null);
 
   const hasPendingReveal = pendingTargetId !== null;
+  const hintsRemaining = Math.max(0, session.hints_limit - session.hints_used);
+  const hintsExhausted = hintsRemaining === 0;
+  const hintsRemainingLabel =
+    hintsRemaining === 1 ? "pista restante" : "pistas restantes";
   const hasPendingAsyncAction =
     hasPendingReveal || requestingHint || executingHintAction || retryingSync;
 
@@ -261,6 +268,17 @@ export function ConsultationWorkspace({
       isClosedRef.current = true;
     }
   }, [session.status]);
+
+  useEffect(() => {
+    try {
+      const pendingKey = window.sessionStorage.getItem(hintIdempotencyStorageKey);
+      hintIdempotencyKeyRef.current = pendingKey;
+      setHasPendingHintRetry(pendingKey !== null);
+    } catch {
+      hintIdempotencyKeyRef.current = null;
+      setHasPendingHintRetry(false);
+    }
+  }, [hintIdempotencyStorageKey]);
 
   useEffect(() => {
     return () => {
@@ -429,9 +447,9 @@ export function ConsultationWorkspace({
         }
         return nextSession;
       });
+      setHint(null);
+      setHintError(null);
       if (options?.fromHint) {
-        setHint(null);
-        setHintError(null);
         if (options.targetCategory) {
           setActiveTab(options.targetCategory);
         }
@@ -526,7 +544,35 @@ export function ConsultationWorkspace({
     setRequestingHint(true);
     setHintError(null);
     try {
+      let idempotencyKey = hintIdempotencyKeyRef.current;
+      if (idempotencyKey === null) {
+        try {
+          idempotencyKey = window.sessionStorage.getItem(
+            hintIdempotencyStorageKey
+          );
+        } catch {
+          idempotencyKey = null;
+        }
+        if (idempotencyKey === null) {
+          const randomBytes = crypto.getRandomValues(new Uint8Array(16));
+          idempotencyKey = Array.from(randomBytes, (value) =>
+            value.toString(16).padStart(2, "0")
+          ).join("");
+        }
+        hintIdempotencyKeyRef.current = idempotencyKey;
+        setHasPendingHintRetry(true);
+        try {
+          window.sessionStorage.setItem(
+            hintIdempotencyStorageKey,
+            idempotencyKey
+          );
+        } catch {
+          // El ref conserva la clave durante reintentos aunque el storage no esté disponible.
+        }
+      }
+
       const result = await requestSessionHintFromClient(session.id, {
+        idempotencyKey,
         signal: controller.signal,
       });
       if (controller.signal.aborted || isClosedRef.current) {
@@ -540,7 +586,33 @@ export function ConsultationWorkspace({
         setHintError(result.error ?? "No se pudo solicitar una pista.");
         return;
       }
-      setHint(result.data);
+      hintIdempotencyKeyRef.current = null;
+      setHasPendingHintRetry(false);
+      try {
+        window.sessionStorage.removeItem(hintIdempotencyStorageKey);
+      } catch {
+        // El siguiente clic recibe una clave nueva en memoria aunque el storage no esté disponible.
+      }
+      const hintData = result.data;
+      setSession((prev) => {
+        if (prev.status === "closed" || isClosedRef.current) {
+          return prev;
+        }
+        return {
+          ...prev,
+          hints_used: hintData.hints_used,
+          puntuacion: hintData.puntuacion,
+        };
+      });
+      setHint(hintData);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setHintError(
+          error instanceof Error
+            ? error.message
+            : "No se pudo preparar la solicitud de pista."
+        );
+      }
     } finally {
       pendingHintRef.current = false;
       if (hintAbortRef.current === controller) {
@@ -973,19 +1045,24 @@ export function ConsultationWorkspace({
                 )}
                 <span
                   className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-3 py-1 text-[11px] font-medium text-[#3B525E]"
-                  title="Referencia informativa según la dificultad seleccionada"
+                  title="Consumo persistido de pistas según la dificultad seleccionada"
                 >
                   <Lightbulb className="h-3 w-3 text-[#104B5A]" strokeWidth={1.75} />
                   <span>
-                    Cupo sugerido: {session.hints_limit}{" "}
-                    {session.hints_limit === 1 ? "pista" : "pistas"}
+                    Pistas: {session.hints_used}/{session.hints_limit} usadas ·{" "}
+                    {hintsRemaining} {hintsRemainingLabel}
                   </span>
                 </span>
                 {session.status === "open" && (
                   <button
                     type="button"
                     onClick={handleRequestHint}
-                    disabled={hasPendingAsyncAction || submittingFinish}
+                    disabled={
+                      hasPendingAsyncAction ||
+                      submittingFinish ||
+                      (hintsExhausted && !hasPendingHintRetry) ||
+                      hint?.estado_pista === "sin_acciones_pendientes"
+                    }
                     className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {requestingHint ? (
@@ -999,7 +1076,7 @@ export function ConsultationWorkspace({
               </div>
             </div>
 
-            {(hint || hintError) && (
+            {(hint || hintError || (hintsExhausted && session.status === "open")) && (
               <div
                 className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4"
                 role="status"
@@ -1009,6 +1086,15 @@ export function ConsultationWorkspace({
                   <p className="text-xs text-amber-950">{hintError}</p>
                 ) : hint ? (
                   <>
+                    <p className="text-[11px] font-semibold text-amber-900">
+                      {hint.numero_pista !== null
+                        ? hint.hints_remaining === 0
+                          ? `Pista ${hint.numero_pista} · Cupo agotado · Quedan 0 pistas`
+                          : `Pista ${hint.numero_pista} · ${hint.hints_remaining === 1 ? "Queda 1 pista" : `Quedan ${hint.hints_remaining} pistas`}`
+                        : hint.estado_pista === "cupo_agotado"
+                          ? "Cupo agotado · Quedan 0 pistas"
+                          : `Sin acciones pendientes · Quedan ${hint.hints_remaining} ${hint.hints_remaining === 1 ? "pista" : "pistas"}`}
+                    </p>
                     <p className="text-xs leading-relaxed text-amber-950">
                       {hint.mensaje}
                     </p>
@@ -1050,7 +1136,16 @@ export function ConsultationWorkspace({
                       );
                     })()}
                   </>
-                ) : null}
+                ) : (
+                  <>
+                    <p className="text-[11px] font-semibold text-amber-900">
+                      Cupo agotado · Quedan 0 pistas
+                    </p>
+                    <p className="text-xs leading-relaxed text-amber-950">
+                      Agotaste el cupo de pistas de esta sesión.
+                    </p>
+                  </>
+                )}
               </div>
             )}
 

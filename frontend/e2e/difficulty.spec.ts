@@ -69,11 +69,15 @@ test("el nivel manual elegido sobrevive consulta y recarga", async ({ page }) =>
     page.getByRole("heading", { level: 1, name: CASE.titulo }),
   ).toBeVisible();
   await expect(page.getByText("Dificultad: Difícil", { exact: true })).toBeVisible();
-  await expect(page.getByText("Cupo sugerido: 1 pista", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pistas: 0/1 usadas · 1 pista restante")).toBeVisible();
+  await page.getByRole("button", { name: "Pedir pista" }).click();
+  await expect(page.getByText("Pista 1 · Cupo agotado · Quedan 0 pistas")).toBeVisible();
+  await expect(page.getByText("Pistas: 1/1 usadas · 0 pistas restantes")).toBeVisible();
 
   await page.reload();
   await expect(page.getByText("Dificultad: Difícil", { exact: true })).toBeVisible();
-  await expect(page.getByText("Cupo sugerido: 1 pista", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pistas: 1/1 usadas · 0 pistas restantes")).toBeVisible();
+  await expect(page.getByText("Agotaste el cupo de pistas de esta sesión.")).toBeVisible();
 });
 
 test("el sorteo desde Inicio conserva la dificultad elegida en el modal", async ({
@@ -114,8 +118,8 @@ test("el sorteo desde Inicio conserva la dificultad elegida en el modal", async 
 
   await expect(page).toHaveURL(`/consulta/${createdSession.id}`);
   await expect(page.getByText("Dificultad: Normal", { exact: true })).toBeVisible();
-  await expect(page.getByText("Cupo sugerido: 3 pistas", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pistas: 0/3 usadas · 3 pistas restantes")).toBeVisible();
   await page.reload();
   await expect(page.getByText("Dificultad: Normal", { exact: true })).toBeVisible();
-  await expect(page.getByText("Cupo sugerido: 3 pistas", { exact: true })).toBeVisible();
+  await expect(page.getByText("Pistas: 0/3 usadas · 3 pistas restantes")).toBeVisible();
 });

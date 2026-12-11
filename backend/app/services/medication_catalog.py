@@ -72,11 +72,15 @@ def load_medication_metadata_map(db: OrmSession) -> dict[str, dict[str, Any]]:
     db_rows = list(db.scalars(select(Medication)).all())
     for row in db_rows:
         existing = catalog.get(row.id, {})
+        dosis_dict = row.dosis_referencia if isinstance(row.dosis_referencia, dict) else {}
         catalog[row.id] = {
             "id": row.id,
             "nombre": row.nombre_comercial_o_generico,
             "principio_activo": row.principio_activo,
-            "clase_farmacologica": existing.get("clase_farmacologica"),
+            "clase_farmacologica": (
+                dosis_dict.get("clase_farmacologica")
+                or existing.get("clase_farmacologica")
+            ),
             "presentacion": row.presentacion,
             "via": row.via,
             "dosis_referencia": row.dosis_referencia,
