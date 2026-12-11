@@ -1,0 +1,409 @@
+"""Pruebas de API para alta, listado y edición transaccional de casos y pacientes (#26)."""
+
+from copy import deepcopy
+from secrets import token_urlsafe
+from uuid import UUID
+
+from fastapi.testclient import TestClient
+
+from app import main
+from app.config import settings
+from app.db import SessionLocal
+from app.models import Case, Evidence, Patient, Session as SessionModel
+from app.services.prolog_engine import prolog_engine
+
+ADMIN_TEST_TOKEN = token_urlsafe(32)
+
+
+def _auth_headers(token: str = ADMIN_TEST_TOKEN) -> dict[str, str]:
+    return {"Authorization": f"Bearer {token}"}
+
+
+def _cleanup(case_ids: list[str], session_ids: list[str] | None = None) -> None:
+    with SessionLocal() as db:
+        for sid in session_ids or ():
+            sess = db.get(SessionModel, UUID(sid))
+            if sess is not None:
+                db.delete(sess)
+        db.flush()
+        for cid in case_ids:
+            case_obj = db.get(Case, cid)
+            if case_obj is not None:
+                db.delete(case_obj)
+        db.commit()
+        prolog_engine.sync_facts_from_db(db)
+
+
+def _sample_case_payload(case_id: str = "caso_admin_prueba_01") -> dict:
+    return {
+        "case": {
+            "id": case_id,
+            "titulo": "Cuadro febril vespertino de prueba administrativa",
+            "motivo_consulta": "Paciente ficticio de 31 años con fiebre intermitente y cefalea frontal de 2 días.",
+            "dificultad_sugerida": "intermedio",
+            "activo": True,
+        },
+        "patient": {
+            "edad_anios": 31,
+            "peso_kg": 68.5,
+            "sexo": "femenino",
+            "embarazo": "negativo",
+            "alergias": [{"id": "penicilina", "tipo": "principio_activo", "estado": "negativo"}],
+            "enfermedades_cronicas": [{"id": "hipertension_arterial", "estado": "negativo"}],
+            "medicamentos_actuales": [{"id": "acetaminofen", "estado": "positivo"}],
+        },
+        "candidates": [
+            {
+                "id": "enf_admin_a",
+                "nombre": "Síndrome viral agudo de prueba",
+                "complicaciones_asociadas": ["deshidratacion_leve"],
+            },
+            {
+                "id": "enf_admin_b",
+                "nombre": "Cuadro diferencial secundario",
+                "complicaciones_asociadas": [],
+            },
+        ],
+        "evidences": [
+            {
+                "id": "ev_admin_cefalea",
+                "tipo": "sintoma",
+                "descripcion": "Cefalea frontal moderada de inicio en día 1.",
+                "resultado": "positivo",
+                "valor_medido": None,
+                "unidad": "no_aplica",
+                "dia_inicio": 1,
+                "orden_temporal": 1,
+                "visible_inicio": False,
+                "es_alarma": False,
+            },
+            {
+                "id": "ev_admin_febricula",
+                "tipo": "signo",
+                "descripcion": "Temperatura axilar cuantificada en 38.4 °C.",
+                "resultado": "positivo",
+                "valor_medido": "38.4",
+                "unidad": "C",
+                "dia_inicio": 1,
+                "orden_temporal": 2,
+                "visible_inicio": False,
+                "es_alarma": False,
+            },
+            {
+                "id": "ev_admin_pcr_basal",
+                "tipo": "prueba",
+                "descripcion": "Proteína C reactiva basal en rango límite.",
+                "resultado": "inconcluso",
+                "valor_medido": "12",
+                "unidad": "mg/L",
+                "dia_inicio": 2,
+                "orden_temporal": 3,
+                "visible_inicio": False,
+                "es_alarma": False,
+            },
+        ],
+        "risk_factors": [
+            {
+                "id": "ant_admin_contacto",
+                "categoria": "epidemiologico",
+                "descripcion": "Contacto cercano con compañero con cuadro viral leve.",
+                "valor": "positivo",
+                "visible_inicio": False,
+            }
+        ],
+        "statements": [
+            {
+                "id": "dec_admin_niega_fiebre",
+                "fuente": "paciente",
+                "texto": "Asegura no haber sentido temperatura elevada antes de hoy.",
+                "momento_temporal": "dia_1",
+                "ref_concepto": "fiebre_moderada",
+                "valor_declarado": "negativo",
+                "visible_inicio": False,
+            }
+        ],
+    }
+
+
+def test_admin_cases_requires_valid_bearer_token(monkeypatch) -> None:
+    """Todos los endpoints /admin/cases* rechazan peticiones sin credencial o mal configuradas."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    payload = _sample_case_payload("caso_admin_unauth_01")
+
+    with TestClient(main.app) as client:
+        assert client.get("/admin/cases").status_code == 401
+        assert client.get("/admin/cases/caso_fiebre_01").status_code == 401
+        assert client.post("/admin/cases", json=payload).status_code == 401
+        assert client.put("/admin/cases/caso_fiebre_01", json=payload).status_code == 401
+
+        bad_headers = _auth_headers("token_invalido")
+        assert client.get("/admin/cases", headers=bad_headers).status_code == 401
+        assert client.post("/admin/cases", headers=bad_headers, json=payload).status_code == 401
+
+    monkeypatch.setattr(settings, "admin_api_token", "")
+    with TestClient(main.app) as client:
+        assert client.get("/admin/cases", headers=_auth_headers()).status_code == 503
+
+
+def test_admin_cases_list_and_detail_of_seeded_cases(monkeypatch) -> None:
+    """Lista los 3 casos sembrados y devuelve el detalle editable completo o 404."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+
+    with TestClient(main.app) as client:
+        list_resp = client.get("/admin/cases", headers=_auth_headers())
+        assert list_resp.status_code == 200
+        body = list_resp.json()
+        by_id = {item["id"]: item for item in body["items"]}
+        assert {"caso_fiebre_01", "caso_respiratorio_01", "caso_digestivo_01"}.issubset(
+            by_id.keys()
+        )
+        assert by_id["caso_fiebre_01"]["counts"]["candidates"] == 4
+        assert by_id["caso_fiebre_01"]["patient"]["sexo"] == "masculino"
+
+        detail_resp = client.get(
+            "/admin/cases/caso_fiebre_01", headers=_auth_headers()
+        )
+        assert detail_resp.status_code == 200
+        detail = detail_resp.json()
+        assert detail["case"]["id"] == "caso_fiebre_01"
+        assert detail["patient"]["case_id"] == "caso_fiebre_01"
+        assert len(detail["candidates"]) == 4
+        assert len(detail["evidences"]) == 15
+        assert len(detail["risk_factors"]) == 6
+        assert len(detail["statements"]) == 6
+
+        missing_resp = client.get(
+            "/admin/cases/caso_inexistente_xyz", headers=_auth_headers()
+        )
+        assert missing_resp.status_code == 404
+
+
+def test_admin_create_and_edit_case_preserves_ids_and_opens_session(monkeypatch) -> None:
+    """POST /admin/cases y PUT /admin/cases/{id} persisten cambios, conservan IDs e integran con /cases y /sessions."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    case_id = "caso_admin_prueba_01"
+    created_sessions: list[str] = []
+
+    try:
+        with TestClient(main.app) as client:
+            payload = _sample_case_payload(case_id)
+            create_resp = client.post(
+                "/admin/cases", headers=_auth_headers(), json=payload
+            )
+            assert create_resp.status_code == 201, create_resp.text
+            created = create_resp.json()
+            patient_uuid = created["patient"]["id"]
+            assert created["case"]["id"] == case_id
+            assert len(created["evidences"]) == 3
+
+            public_cases = client.get("/cases")
+            assert public_cases.status_code == 200
+            assert case_id in {item["id"] for item in public_cases.json()["items"]}
+
+            # Verificar que se puede abrir sesión sobre el caso recién creado sin error 500.
+            session_resp = client.post(
+                "/sessions",
+                json={"case_id": case_id, "difficulty": "normal"},
+            )
+            assert session_resp.status_code == 201, session_resp.text
+            created_sessions.append(session_resp.json()["id"])
+
+            # Editar preservando case.id, patient.id e IDs existentes y agregando un signo nuevo.
+            edit_payload = deepcopy(created)
+            edit_payload["case"]["titulo"] = "Cuadro febril actualizado desde administración"
+            edit_payload["case"]["dificultad_sugerida"] = "dificil"
+            edit_payload["patient"]["edad_anios"] = 32
+            edit_payload["patient"]["peso_kg"] = 70.0
+            edit_payload["candidates"][0]["nombre"] = "Síndrome viral agudo actualizado"
+            edit_payload["evidences"][0]["descripcion"] = "Cefalea frontal persistente actualizada."
+            edit_payload["evidences"].append(
+                {
+                    "id": "ev_admin_signo_alarma",
+                    "tipo": "signo",
+                    "descripcion": "Signo de alerta agregado en edición.",
+                    "resultado": "positivo",
+                    "valor_medido": None,
+                    "unidad": "no_aplica",
+                    "dia_inicio": 2,
+                    "orden_temporal": 4,
+                    "visible_inicio": False,
+                    "es_alarma": True,
+                }
+            )
+            edit_payload["risk_factors"][0]["valor"] = "desconocido"
+            edit_payload["statements"][0]["texto"] = "Declaración actualizada en edición."
+
+            update_resp = client.put(
+                f"/admin/cases/{case_id}",
+                headers=_auth_headers(),
+                json=edit_payload,
+            )
+            assert update_resp.status_code == 200, update_resp.text
+            updated = update_resp.json()
+            assert updated["case"]["id"] == case_id
+            assert updated["case"]["titulo"] == "Cuadro febril actualizado desde administración"
+            assert updated["patient"]["id"] == patient_uuid
+            assert float(updated["patient"]["edad_anios"]) == 32.0
+            assert len(updated["evidences"]) == 4
+            assert updated["risk_factors"][0]["valor"] == "desconocido"
+
+            refetched = client.get(f"/admin/cases/{case_id}", headers=_auth_headers())
+            assert refetched.status_code == 200
+            assert refetched.json()["statements"][0]["texto"] == "Declaración actualizada en edición."
+    finally:
+        _cleanup([case_id], created_sessions)
+
+
+def test_admin_validation_errors_return_field_map_and_atomic_rollback(monkeypatch) -> None:
+    """Errores 422 devuelven errors[].field y jamás dejan cambios parciales en PostgreSQL."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    bad_create_id = "caso_admin_rollback_01"
+    valid_id = "caso_admin_valido_02"
+
+    try:
+        with TestClient(main.app) as client:
+            # 1) Formato inválido de ID + resultado fuera de dominio + día < 1 + embarazo inconsistente
+            invalid_create = _sample_case_payload(bad_create_id)
+            invalid_create["patient"]["sexo"] = "masculino"
+            invalid_create["patient"]["embarazo"] = "positivo"
+            invalid_create["evidences"][0]["id"] = "Ev-Mala Con Espacios"
+            invalid_create["evidences"][1]["resultado"] = "desconocido"
+            invalid_create["evidences"][2]["dia_inicio"] = 0
+
+            resp1 = client.post("/admin/cases", headers=_auth_headers(), json=invalid_create)
+            assert resp1.status_code == 422
+            fields1 = {item["field"] for item in resp1.json()["errors"]}
+            assert "evidences.0.id" in fields1
+            assert "evidences.1.resultado" in fields1
+            assert "evidences.2.dia_inicio" in fields1
+            assert "patient" in fields1 or "patient.embarazo" in fields1
+
+            with SessionLocal() as db:
+                assert db.get(Case, bad_create_id) is None
+
+            # 2) IDs duplicados y colisión cruzada entre secciones
+            dup_payload = _sample_case_payload(bad_create_id)
+            dup_payload["risk_factors"].append(
+                {
+                    "id": "ev_admin_cefalea",
+                    "categoria": "patologico",
+                    "descripcion": "Colisión con ID de evidencia.",
+                    "valor": "positivo",
+                    "visible_inicio": False,
+                }
+            )
+            resp2 = client.post("/admin/cases", headers=_auth_headers(), json=dup_payload)
+            assert resp2.status_code == 422
+            assert any(
+                item["field"] == "risk_factors.1.id" for item in resp2.json()["errors"]
+            )
+            with SessionLocal() as db:
+                assert db.get(Case, bad_create_id) is None
+
+            # 3) Crear caso válido y verificar que un PUT que intenta mutar IDs o mandar dato inválido hace rollback
+            ok_resp = client.post(
+                "/admin/cases",
+                headers=_auth_headers(),
+                json=_sample_case_payload(valid_id),
+            )
+            assert ok_resp.status_code == 201
+            saved = ok_resp.json()
+
+            bad_put_id = deepcopy(saved)
+            bad_put_id["case"]["titulo"] = "No debe guardarse"
+            bad_put_id["case"]["id"] = "otro_id_distinto"
+            put_resp1 = client.put(
+                f"/admin/cases/{valid_id}", headers=_auth_headers(), json=bad_put_id
+            )
+            assert put_resp1.status_code == 422
+            assert any(item["field"] == "case.id" for item in put_resp1.json()["errors"])
+
+            bad_put_patient = deepcopy(saved)
+            bad_put_patient["case"]["titulo"] = "Tampoco debe guardarse"
+            bad_put_patient["patient"]["id"] = "00000000-0000-0000-0000-000000000099"
+            put_resp2 = client.put(
+                f"/admin/cases/{valid_id}", headers=_auth_headers(), json=bad_put_patient
+            )
+            assert put_resp2.status_code == 422
+            assert any(item["field"] == "patient.id" for item in put_resp2.json()["errors"])
+
+            with SessionLocal() as db:
+                persisted = db.get(Case, valid_id)
+                assert persisted is not None
+                assert persisted.titulo == "Cuadro febril vespertino de prueba administrativa"
+    finally:
+        _cleanup([bad_create_id, valid_id])
+
+
+def test_admin_conflicts_409_on_duplicate_ids_and_referenced_child_deletion(monkeypatch) -> None:
+    """Devuelve 409 ante case.id/patient.id duplicados o borrado de ítems referenciados en sesión."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    case_id = "caso_admin_conflicto_01"
+    other_case_id = "caso_admin_conflicto_02"
+    created_sessions: list[str] = []
+
+    try:
+        with TestClient(main.app) as client:
+            created = client.post(
+                "/admin/cases",
+                headers=_auth_headers(),
+                json=_sample_case_payload(case_id),
+            )
+            assert created.status_code == 201
+            created_data = created.json()
+
+            # Caso duplicado -> 409
+            dup_case = client.post(
+                "/admin/cases",
+                headers=_auth_headers(),
+                json=_sample_case_payload(case_id),
+            )
+            assert dup_case.status_code == 409
+            assert any(item["field"] == "case.id" for item in dup_case.json()["errors"])
+
+            # Paciente duplicado en otro caso -> 409
+            dup_patient_payload = _sample_case_payload(other_case_id)
+            dup_patient_payload["patient"]["id"] = created_data["patient"]["id"]
+            dup_patient = client.post(
+                "/admin/cases", headers=_auth_headers(), json=dup_patient_payload
+            )
+            assert dup_patient.status_code == 409
+            assert any(
+                item["field"] == "patient.id" for item in dup_patient.json()["errors"]
+            )
+
+            # Abrir sesión y revelar una evidencia; intentar borrarla en PUT debe dar 409
+            sess = client.post(
+                "/sessions",
+                json={"case_id": case_id, "difficulty": "normal"},
+            ).json()
+            sid = sess["id"]
+            created_sessions.append(sid)
+            rev = client.post(
+                f"/sessions/{sid}/actions",
+                json={
+                    "action_type": "revelar_evidencia",
+                    "target_id": "ev_admin_cefalea",
+                },
+            )
+            assert rev.status_code == 200
+
+            delete_ref_payload = deepcopy(created_data)
+            delete_ref_payload["evidences"] = [
+                ev
+                for ev in delete_ref_payload["evidences"]
+                if ev["id"] != "ev_admin_cefalea"
+            ]
+            del_resp = client.put(
+                f"/admin/cases/{case_id}",
+                headers=_auth_headers(),
+                json=delete_ref_payload,
+            )
+            assert del_resp.status_code == 409
+            assert any(
+                item["field"] == "evidences" for item in del_resp.json()["errors"]
+            )
+            with SessionLocal() as db:
+                assert db.get(Evidence, (case_id, "ev_admin_cefalea")) is not None
+    finally:
+        _cleanup([case_id, other_case_id], created_sessions)
