@@ -72,6 +72,37 @@ regla_compatibilidad_registrada(caso_digestivo_01, CandidataId, ReglaId, EvReq, 
 regla_exclusion_registrada(caso_digestivo_01, CandidataId, ReglaId, EvId, ValorExclusion, Motivo) :-
     caso_digestivo:criterio_exclusion_d(caso_digestivo_01, CandidataId, ReglaId, EvId, ValorExclusion, Motivo).
 
+% Casos importados desde administración (#48): hechos db_* que carga FastAPI.
+% Los casos base ya tienen su enganche propio y se excluyen para no duplicarlos.
+caso_base(caso_fiebre_01).
+caso_base(caso_digestivo_01).
+caso_base(caso_respiratorio_01).
+caso_base(caso_demo).
+
+caso_importado(CasoId) :-
+    current_predicate(user:db_caso/4),
+    user:db_caso(CasoId, _Titulo, _Motivo, _Dificultad),
+    \+ caso_base(CasoId).
+
+candidata_registrada(CasoId, CandidataId) :-
+    caso_importado(CasoId),
+    user:db_candidata(CasoId, CandidataId, _Complicaciones).
+
+evidencia_cronologia_registrada(CasoId, EvId, DiaInicio) :-
+    caso_importado(CasoId),
+    user:db_evidencia(CasoId, EvId, _Tipo, _Res, _Val, _Uni, DiaInicio, _Orden, _Alarma),
+    integer(DiaInicio).
+
+regla_compatibilidad_registrada(CasoId, CandidataId, ReglaId, EvReq, AntReq, RangoDias) :-
+    caso_importado(CasoId),
+    current_predicate(user:db_regla_compatibilidad/6),
+    user:db_regla_compatibilidad(CasoId, CandidataId, ReglaId, EvReq, AntReq, RangoDias).
+
+regla_exclusion_registrada(CasoId, CandidataId, ReglaId, EvId, ValorExclusion, Motivo) :-
+    caso_importado(CasoId),
+    current_predicate(user:db_regla_exclusion/6),
+    user:db_regla_exclusion(CasoId, CandidataId, ReglaId, EvId, ValorExclusion, Motivo).
+
 % Caso base de contrato M1: caso_demo
 candidata_registrada(caso_demo, enf_demo_a).
 candidata_registrada(caso_demo, enf_demo_b).

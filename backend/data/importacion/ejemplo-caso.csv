@@ -1,0 +1,118 @@
+ruta,valor
+case.id,caso_conjuntivitis_02
+case.titulo,Ojo rojo con secreción acuosa (importado desde CSV)
+case.motivo_consulta,Estudiante de 19 años con ojo rojo y lagrimeo desde ayer; un compañero de clase tuvo un cuadro similar.
+case.dificultad_sugerida,basico
+case.activo,true
+patient.edad_anios,19
+patient.peso_kg,60
+patient.sexo,femenino
+patient.embarazo,negativo
+patient.alergias,"[{""id"": ""penicilina"", ""tipo"": ""principio_activo"", ""estado"": ""negativo""}]"
+patient.enfermedades_cronicas,[]
+patient.medicamentos_actuales,[]
+candidates[0].id,conjuntivitis_viral
+candidates[0].nombre,Conjuntivitis viral
+candidates[0].complicaciones_asociadas,"[""queratitis""]"
+candidates[1].id,conjuntivitis_alergica
+candidates[1].nombre,Conjuntivitis alérgica
+candidates[1].complicaciones_asociadas,[]
+candidates[2].id,conjuntivitis_bacteriana
+candidates[2].nombre,Conjuntivitis bacteriana
+candidates[2].complicaciones_asociadas,"[""celulitis_periorbitaria""]"
+evidences[0].id,ev_ojo_rojo
+evidences[0].tipo,signo
+evidences[0].descripcion,Enrojecimiento difuso de la conjuntiva
+evidences[0].resultado,positivo
+evidences[0].dia_inicio,1
+evidences[0].orden_temporal,1
+evidences[1].id,ev_secrecion_acuosa
+evidences[1].tipo,signo
+evidences[1].descripcion,Secreción ocular acuosa y lagrimeo
+evidences[1].resultado,positivo
+evidences[1].dia_inicio,1
+evidences[1].orden_temporal,2
+evidences[2].id,ev_prurito_ocular
+evidences[2].tipo,sintoma
+evidences[2].descripcion,Picazón intensa en ambos ojos
+evidences[2].resultado,negativo
+evidences[2].dia_inicio,1
+evidences[2].orden_temporal,3
+evidences[3].id,ev_secrecion_purulenta
+evidences[3].tipo,signo
+evidences[3].descripcion,Secreción espesa amarillenta
+evidences[3].resultado,negativo
+evidences[3].dia_inicio,2
+evidences[3].orden_temporal,4
+evidences[4].id,ev_prueba_adenovirus
+evidences[4].tipo,prueba
+evidences[4].descripcion,Prueba rápida de adenovirus en lágrima
+evidences[4].resultado,positivo
+evidences[4].dia_inicio,2
+evidences[4].orden_temporal,5
+risk_factors[0].id,ant_contacto_conjuntivitis
+risk_factors[0].categoria,epidemiologico
+risk_factors[0].descripcion,Compañero de clase con ojo rojo la semana pasada
+risk_factors[0].valor,positivo
+risk_factors[1].id,ant_alergia_estacional
+risk_factors[1].categoria,patologico
+risk_factors[1].descripcion,Antecedente de alergias estacionales
+risk_factors[1].valor,negativo
+statements[0].id,dec_niega_contacto
+statements[0].fuente,paciente
+statements[0].texto,No he estado cerca de nadie enfermo.
+statements[0].momento_temporal,dia_1
+statements[0].ref_concepto,contacto_conjuntivitis
+statements[0].valor_declarado,negativo
+statements[1].id,dec_familiar_contacto
+statements[1].fuente,familiar
+statements[1].texto,Su compañero de clase tuvo los ojos rojos.
+statements[1].momento_temporal,dia_1
+statements[1].ref_concepto,contacto_conjuntivitis
+statements[1].valor_declarado,positivo
+reglas[0].regla_id,r_comp_conj_viral_clinica
+reglas[0].candidata_id,conjuntivitis_viral
+reglas[0].tipo,compatibilidad
+reglas[0].evidencias[0].id,ev_ojo_rojo
+reglas[0].evidencias[0].valor,positivo
+reglas[0].evidencias[1].id,ev_secrecion_acuosa
+reglas[0].evidencias[1].valor,positivo
+reglas[0].antecedentes[0].id,ant_contacto_conjuntivitis
+reglas[0].antecedentes[0].valor,positivo
+reglas[0].dia_min,1
+reglas[0].dia_max,7
+reglas[0].criterio,Ojo rojo con secreción acuosa y contacto con un caso
+reglas[1].regla_id,r_comp_conj_viral_prueba
+reglas[1].candidata_id,conjuntivitis_viral
+reglas[1].tipo,compatibilidad
+reglas[1].evidencias[0].id,ev_ojo_rojo
+reglas[1].evidencias[0].valor,positivo
+reglas[1].evidencias[1].id,ev_prueba_adenovirus
+reglas[1].evidencias[1].valor,positivo
+reglas[1].dia_min,1
+reglas[1].dia_max,7
+reglas[1].criterio,Ojo rojo con prueba de adenovirus positiva
+reglas[2].regla_id,r_excl_conj_viral_prueba_neg
+reglas[2].candidata_id,conjuntivitis_viral
+reglas[2].tipo,exclusion
+reglas[2].evidencia_id,ev_prueba_adenovirus
+reglas[2].valor,negativo
+reglas[2].criterio,Prueba de adenovirus negativa
+reglas[3].regla_id,r_comp_conj_alergica
+reglas[3].candidata_id,conjuntivitis_alergica
+reglas[3].tipo,compatibilidad
+reglas[3].evidencias[0].id,ev_ojo_rojo
+reglas[3].evidencias[0].valor,positivo
+reglas[3].evidencias[1].id,ev_prurito_ocular
+reglas[3].evidencias[1].valor,positivo
+reglas[3].antecedentes[0].id,ant_alergia_estacional
+reglas[3].antecedentes[0].valor,positivo
+reglas[3].criterio,Ojo rojo con picazón y alergias estacionales
+reglas[4].regla_id,r_comp_conj_bacteriana
+reglas[4].candidata_id,conjuntivitis_bacteriana
+reglas[4].tipo,compatibilidad
+reglas[4].evidencias[0].id,ev_ojo_rojo
+reglas[4].evidencias[0].valor,positivo
+reglas[4].evidencias[1].id,ev_secrecion_purulenta
+reglas[4].evidencias[1].valor,positivo
+reglas[4].criterio,Ojo rojo con secreción purulenta
