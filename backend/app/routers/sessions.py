@@ -1,6 +1,5 @@
 """Router de sesiones clínicas, investigación progresiva, bitácora y cierre."""
 
-from datetime import datetime, timezone
 from typing import Any, Literal
 from uuid import UUID
 
@@ -59,6 +58,7 @@ from app.schemas.sessions import (
     SessionStatus,
     TimelineEventItem,
 )
+from app.services import clock
 from app.services.medication_catalog import load_medication_metadata_map
 from app.services.prolog_facts import normalize_atom
 from app.services.prolog_engine import (
@@ -94,13 +94,6 @@ DB_TO_API_ACTION: dict[str, ActionInputType] = {
 SAFE_STATEMENT_ACTION_LABELS: dict[str, str] = {
     "dec_prueba_previa_negativa": "Interrogar al paciente sobre una prueba previa",
 }
-
-
-def _ensure_utc(dt: datetime) -> datetime:
-    """Normaliza un datetime naive o con zona a UTC."""
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=timezone.utc)
-    return dt.astimezone(timezone.utc)
 
 
 def _normalize_difficulty(raw: str) -> SessionDifficulty:
@@ -750,14 +743,12 @@ def _build_report_response(
         SessionActionLogItem.model_validate(item) for item in raw_bitacora
     ]
 
-    finished_at = session_obj.finished_at or report_obj.created_at
+    started_at = clock.ensure_utc(session_obj.started_at)
+    finished_at = clock.ensure_utc(session_obj.finished_at or report_obj.created_at)
     duration_seconds = (
         session_obj.duration_seconds
         if session_obj.duration_seconds is not None
-        else max(
-            0,
-            int((_ensure_utc(finished_at) - _ensure_utc(session_obj.started_at)).total_seconds()),
-        )
+        else clock.compute_duration_seconds(started_at, finished_at)
     )
     actions_count = int(snapshot.get("actions_count", len(bitacora)))
     difficulty = _normalize_difficulty(
@@ -780,9 +771,10 @@ def _build_report_response(
         difficulty=difficulty,
         hints_limit=int(snapshot.get("hints_limit", session_obj.hints_limit)),
         hints_used=int(snapshot.get("hints_used", session_obj.hints_used)),
-        started_at=session_obj.started_at,
+        started_at=started_at,
         finished_at=finished_at,
         duration_seconds=duration_seconds,
+        server_now=finished_at,
         actions_count=actions_count,
         user_diagnosis=report_obj.user_diagnosis,
         user_diagnosis_name=str(
@@ -1006,6 +998,22 @@ def _build_session_detail(
     else:
         puntuacion = SessionScore(**_session_score(ordered_actions, case_obj).as_dict())
 
+    now = clock.utcnow()
+    started_at = clock.ensure_utc(session_obj.started_at)
+    finished_at = (
+        clock.ensure_utc(session_obj.finished_at)
+        if session_obj.finished_at is not None
+        else None
+    )
+    if session_obj.status == "closed":
+        duration_seconds = (
+            session_obj.duration_seconds
+            if session_obj.duration_seconds is not None
+            else clock.compute_duration_seconds(started_at, finished_at or now, now=now)
+        )
+    else:
+        duration_seconds = clock.compute_duration_seconds(started_at, None, now=now)
+
     return SessionDetailResponse(
         id=session_obj.id,
         case_id=case_obj.id,
@@ -1017,9 +1025,10 @@ def _build_session_detail(
         hints_used=session_obj.hints_used,
         actions_count=len(bitacora),
         has_report=session_obj.report is not None,
-        started_at=session_obj.started_at,
-        finished_at=session_obj.finished_at,
-        duration_seconds=session_obj.duration_seconds,
+        started_at=started_at,
+        finished_at=finished_at,
+        duration_seconds=duration_seconds,
+        server_now=now,
         paciente=PatientPublicInfo(
             edad_anios=patient.edad_anios,
             peso_kg=patient.peso_kg,
@@ -1088,6 +1097,7 @@ def list_sessions(
     ).all()
     actions_count_by_session = {sid: int(cnt) for sid, cnt in action_counts_rows}
 
+    now = clock.utcnow()
     items: list[SessionListItem] = []
     for sess in sessions:
         report = sess.report
@@ -1102,6 +1112,22 @@ def list_sessions(
             if is_closed_with_report and "actions_count" in snapshot
             else actions_count_by_session.get(sess.id, 0)
         )
+        sess_started_at = clock.ensure_utc(sess.started_at)
+        sess_finished_at = (
+            clock.ensure_utc(sess.finished_at) if sess.finished_at is not None else None
+        )
+        if sess.status == "closed":
+            sess_duration = (
+                sess.duration_seconds
+                if sess.duration_seconds is not None
+                else clock.compute_duration_seconds(
+                    sess_started_at, sess_finished_at or now, now=now
+                )
+            )
+        else:
+            sess_duration = clock.compute_duration_seconds(
+                sess_started_at, None, now=now
+            )
 
         items.append(
             SessionListItem(
@@ -1110,9 +1136,10 @@ def list_sessions(
                 case_title=case_title,
                 status=sess.status,
                 difficulty=_normalize_difficulty(sess.difficulty),
-                started_at=sess.started_at,
-                finished_at=sess.finished_at,
-                duration_seconds=sess.duration_seconds,
+                started_at=sess_started_at,
+                finished_at=sess_finished_at,
+                duration_seconds=sess_duration,
+                server_now=now,
                 actions_count=actions_count,
                 hints_used=sess.hints_used,
                 hints_limit=sess.hints_limit,
@@ -1139,7 +1166,7 @@ def list_sessions(
             )
         )
 
-    return SessionListResponse(items=items, total=len(items))
+    return SessionListResponse(items=items, total=len(items), server_now=now)
 
 
 @router.post(
@@ -1175,7 +1202,7 @@ def create_session(
         hints_limit=DIFFICULTY_HINTS_LIMIT[payload.difficulty],
         hints_used=0,
         status="open",
-        started_at=datetime.now(timezone.utc),
+        started_at=clock.utcnow(),
     )
     db.add(session_obj)
     db.commit()
@@ -1445,29 +1472,29 @@ def list_session_actions(
             )
         )
 
+    now = clock.utcnow()
     duration_seconds = session_obj.duration_seconds
     if (
         duration_seconds is None
         and session_obj.status == "closed"
         and session_obj.finished_at is not None
     ):
-        duration_seconds = max(
-            0,
-            int(
-                (
-                    _ensure_utc(session_obj.finished_at)
-                    - _ensure_utc(session_obj.started_at)
-                ).total_seconds()
-            ),
+        duration_seconds = clock.compute_duration_seconds(
+            session_obj.started_at, session_obj.finished_at, now=now
         )
 
     return SessionActionsListResponse(
         session_id=session_obj.id,
         case_id=session_obj.case_id,
         status=session_obj.status,
-        started_at=session_obj.started_at,
-        finished_at=session_obj.finished_at,
+        started_at=clock.ensure_utc(session_obj.started_at),
+        finished_at=(
+            clock.ensure_utc(session_obj.finished_at)
+            if session_obj.finished_at is not None
+            else None
+        ),
         duration_seconds=duration_seconds,
+        server_now=now,
         actions_count=len(actions),
         actions=actions,
     )
@@ -1647,6 +1674,7 @@ def finish_session(
         return FinishSessionResponse(
             already_closed=True,
             report=_build_report_response(locked_session, existing_report),
+            server_now=clock.utcnow(),
         )
 
     ordered_actions = list(
@@ -1658,16 +1686,16 @@ def finish_session(
     )
     actions_count = sum(act.action_type in DB_TO_API_ACTION for act in ordered_actions)
 
-    started_at = _ensure_utc(locked_session.started_at)
+    started_at = clock.ensure_utc(locked_session.started_at)
     finished_at = (
-        _ensure_utc(locked_session.finished_at)
+        clock.ensure_utc(locked_session.finished_at)
         if locked_session.status == "closed" and locked_session.finished_at is not None
-        else datetime.now(timezone.utc)
+        else clock.utcnow()
     )
     duration_seconds = (
         locked_session.duration_seconds
         if locked_session.status == "closed" and locked_session.duration_seconds is not None
-        else max(0, int((finished_at - started_at).total_seconds()))
+        else clock.compute_duration_seconds(started_at, finished_at)
     )
 
     (
@@ -1855,6 +1883,7 @@ def finish_session(
     return FinishSessionResponse(
         already_closed=False,
         report=_build_report_response(locked_session, report_obj),
+        server_now=finished_at,
     )
 
 
