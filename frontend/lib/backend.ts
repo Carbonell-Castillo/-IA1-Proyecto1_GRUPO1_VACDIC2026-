@@ -226,6 +226,52 @@ export interface ComplicationItem {
   regla_id: string;
 }
 
+export interface PharmacyRecommendedItem {
+  medicamento_id: string;
+  nombre: string;
+  principio_activo: string;
+  clase_farmacologica?: string | null;
+  presentacion?: string | null;
+  via: string;
+  dosis_referencia?: Record<string, unknown> | null;
+  fuente_dailymed?: Record<string, unknown> | null;
+  regla_id: string;
+}
+
+export interface PharmacyDiscardedItem {
+  medicamento_id: string;
+  nombre: string;
+  principio_activo?: string | null;
+  categoria: string;
+  dato_paciente: string;
+  regla_id: string;
+}
+
+export interface PharmacyAlternativeItem {
+  medicamento_id: string;
+  nombre: string;
+  principio_activo: string;
+  clase_farmacologica?: string | null;
+  presentacion?: string | null;
+  via?: string | null;
+  dosis_referencia?: Record<string, unknown> | null;
+  reemplaza_a_medicamento_id: string;
+  reemplaza_a_nombre: string;
+  regla_id: string;
+}
+
+export interface PharmacyReportData {
+  estado_farmacia: string;
+  resumen_codigo: string;
+  diagnostico_evaluado: string;
+  diagnostico_evaluado_nombre: string;
+  origen_diagnostico: "motor_prolog" | "propuesta_usuario";
+  recomendados: PharmacyRecommendedItem[];
+  descartados: PharmacyDiscardedItem[];
+  alternativas: PharmacyAlternativeItem[];
+  reglas_activadas: string[];
+}
+
 export interface SessionActionLogItem {
   id: string;
   sequence_order: number;
@@ -359,6 +405,9 @@ export interface SessionReportResponse {
   referral_required: boolean;
   alarmas?: AlarmItem[];
   complicaciones?: ComplicationItem[];
+  diagnostico_prolog?: DiagnosticoPrologSummary | null;
+  contradicciones?: ContradictionItem[];
+  farmacia?: PharmacyReportData | null;
   activated_rules: string[];
   probability_breakdown: Record<string, unknown>;
   recommended_treatments: unknown[];
