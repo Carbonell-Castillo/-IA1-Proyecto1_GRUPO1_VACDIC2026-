@@ -16,6 +16,7 @@ from app.routers.cases import router as cases_router
 from app.routers.sessions import router as sessions_router
 from app.routers.prolog import router as prolog_router
 from app.routers.reports_pdf import router as reports_pdf_router
+from app.routers.rounds import router as rounds_router
 from app.services.case_loader import seed_default_cases
 from app.services.medication_loader import seed_default_medications
 from app.services.prolog_engine import prolog_engine
@@ -58,6 +59,7 @@ app.include_router(cases_router)
 app.include_router(sessions_router)
 app.include_router(prolog_router)
 app.include_router(reports_pdf_router)
+app.include_router(rounds_router)
 app.include_router(admin_router)
 
 
