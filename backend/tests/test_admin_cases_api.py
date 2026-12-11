@@ -879,3 +879,168 @@ def test_admin_put_rolls_back_and_allows_retry_when_prolog_sync_fails(
             assert kb_case["titulo"] == "Título actualizado tras recuperar Prolog"
     finally:
         _cleanup([case_id])
+
+
+def test_admin_concurrent_saves_of_two_distinct_cases_both_reflected_in_prolog(
+    monkeypatch,
+) -> None:
+    """Dos guardados paralelos de casos distintos no se sobrescriben y ambos quedan en Prolog."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    case_a = "caso_admin_paralelo_a"
+    case_b = "caso_admin_paralelo_b"
+
+    try:
+        with TestClient(main.app) as client:
+            payload_a = _sample_case_payload(case_a)
+            payload_a["case"]["titulo"] = "Caso paralelo A inicial"
+            payload_b = _sample_case_payload(case_b)
+            payload_b["case"]["titulo"] = "Caso paralelo B inicial"
+
+            def _create(payload: dict) -> tuple[int, dict]:
+                resp = client.post(
+                    "/admin/cases",
+                    headers=_auth_headers(),
+                    json=deepcopy(payload),
+                )
+                return resp.status_code, resp.json()
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results_create = list(pool.map(_create, [payload_a, payload_b]))
+
+            assert [status for status, _ in results_create] == [201, 201]
+
+            loaded_after_create = {
+                item["caso_id"]: item["titulo"]
+                for item in prolog_engine.list_loaded_cases()
+            }
+            assert loaded_after_create.get(case_a) == "Caso paralelo A inicial"
+            assert loaded_after_create.get(case_b) == "Caso paralelo B inicial"
+
+            # También guardar dos ediciones en paralelo y confirmar que ambas permanecen en Prolog
+            edit_a = deepcopy(results_create[0][1])
+            edit_a["case"]["titulo"] = "Caso paralelo A editado"
+            edit_b = deepcopy(results_create[1][1])
+            edit_b["case"]["titulo"] = "Caso paralelo B editado"
+
+            def _update(args: tuple[str, dict]) -> int:
+                cid, body = args
+                resp = client.put(
+                    f"/admin/cases/{cid}",
+                    headers=_auth_headers(),
+                    json=body,
+                )
+                return resp.status_code
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                update_statuses = list(
+                    pool.map(_update, [(case_a, edit_a), (case_b, edit_b)])
+                )
+
+            assert update_statuses == [200, 200]
+
+            loaded_after_edit = {
+                item["caso_id"]: item["titulo"]
+                for item in prolog_engine.list_loaded_cases()
+            }
+            assert loaded_after_edit.get(case_a) == "Caso paralelo A editado"
+            assert loaded_after_edit.get(case_b) == "Caso paralelo B editado"
+
+            kb_resp = client.get("/admin/knowledge-base", headers=_auth_headers())
+            assert kb_resp.status_code == 200
+            kb_titles = {
+                item["caso_id"]: item["titulo"]
+                for item in kb_resp.json()["casos"]
+            }
+            assert kb_titles.get(case_a) == "Caso paralelo A editado"
+            assert kb_titles.get(case_b) == "Caso paralelo B editado"
+    finally:
+        _cleanup([case_a, case_b])
+
+
+def test_admin_prolog_only_publishes_committed_changes(monkeypatch) -> None:
+    """Prolog no publica cambios sin confirmar si falla commit() y solo publica tras commit."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    case_id = "caso_admin_uncommitted_01"
+
+    try:
+        payload = _sample_case_payload(case_id)
+        events: list[str] = []
+
+        orig_validate = prolog_engine.validate_facts_from_db
+        orig_sync = prolog_engine.sync_facts_from_db
+
+        def _spy_validate(db, only_active: bool = True):
+            with SessionLocal() as check_db:
+                assert check_db.get(Case, case_id) is None
+            loaded_ids_before_commit = {
+                item["caso_id"] for item in prolog_engine.list_loaded_cases()
+            }
+            assert case_id not in loaded_ids_before_commit
+            events.append("validate_pre_commit")
+            return orig_validate(db, only_active=only_active)
+
+        def _spy_sync(db, only_active: bool = True):
+            with SessionLocal() as check_db:
+                assert check_db.get(Case, case_id) is not None
+            events.append("sync_post_commit")
+            return orig_sync(db, only_active=only_active)
+
+        with TestClient(main.app) as client:
+            with monkeypatch.context() as m:
+                m.setattr(prolog_engine, "validate_facts_from_db", _spy_validate)
+                m.setattr(prolog_engine, "sync_facts_from_db", _spy_sync)
+
+                ok_resp = client.post(
+                    "/admin/cases", headers=_auth_headers(), json=payload
+                )
+                assert ok_resp.status_code == 201
+
+            assert events == ["validate_pre_commit", "sync_post_commit"]
+
+            # Si falla commit() de un caso nuevo antes de sincronizar, Prolog nunca publica cambios sin confirmar
+            unconfirmed_id = "caso_admin_commit_fallido_01"
+            unconfirmed_payload = _sample_case_payload(unconfirmed_id)
+            sync_calls_on_commit_fail: list[str] = []
+
+            def _record_unexpected_sync(*_args, **_kwargs):
+                sync_calls_on_commit_fail.append("called")
+                return 0
+
+            from app.services import case_admin as _case_admin_mod
+
+            orig_load = _case_admin_mod.prolog_engine.validate_facts_from_db
+
+            def _fail_after_validate(db, only_active: bool = True):
+                orig_load(db, only_active=only_active)
+
+                def _boom_commit():
+                    raise RuntimeError("fallo simulado en commit")
+
+                db.commit = _boom_commit  # type: ignore[method-assign]
+                return 0
+
+            with monkeypatch.context() as m:
+                m.setattr(
+                    prolog_engine, "validate_facts_from_db", _fail_after_validate
+                )
+                m.setattr(
+                    prolog_engine, "sync_facts_from_db", _record_unexpected_sync
+                )
+                raised = False
+                with SessionLocal() as tmp_db:
+                    try:
+                        _case_admin_mod.create_admin_case(
+                            tmp_db, unconfirmed_payload
+                        )
+                    except RuntimeError:
+                        raised = True
+                assert raised is True
+
+            assert sync_calls_on_commit_fail == []
+            assert unconfirmed_id not in {
+                item["caso_id"] for item in prolog_engine.list_loaded_cases()
+            }
+            with SessionLocal() as check_db:
+                assert check_db.get(Case, unconfirmed_id) is None
+    finally:
+        _cleanup([case_id, "caso_admin_commit_fallido_01"])
