@@ -9,7 +9,7 @@
 3. Para integrar se necesitan dos condiciones: el check `verify` en verde y la aprobación de un integrante ajeno a los commits, según la rotación de [planificacion.md](../planificacion.md).
 4. Si falta alguna, se corrige y se hace push. El nuevo push descarta la aprobación anterior.
 5. Al integrar, GitHub cierra el issue y CI vuelve a ejecutarse sobre `main`.
-6. El despliegue a la VM de Compute Engine no es automático: Bruce lo inicia con `workflow_dispatch` sobre un SHA aprobado de `main`. Publica las imágenes en GHCR con ese SHA y verifica la aplicación en la VM ([#32](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/32)). Ver el [diagrama de despliegue](../diagramas/05-despliegue-gcp.png).
+6. El despliegue a la VM de Compute Engine no es automático: Bruce lo inicia con `workflow_dispatch` sobre un SHA aprobado de `main`. El workflow [`deploy.yml`](../../.github/workflows/deploy.yml) exige que el SHA esté en `main` con `verify` en verde, publica las imágenes en GHCR con ese SHA, las levanta en la VM y verifica salud y una consulta a Prolog ([operación de la VM](../deploy/operacion-vm.md)). Ver el [diagrama de despliegue](../diagramas/05-despliegue-gcp.png).
 
 ## Jobs del workflow CI
 
@@ -37,7 +37,7 @@ Archivo: [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml). Se ejecut
 - `permissions: contents: read`. El CI de PR no usa secretos.
 - Las acciones externas se fijan por SHA de commit, con su versión en un comentario.
 - `actions/checkout` usa `persist-credentials: false`.
-- Los secretos de despliegue (GHCR y VM) se guardan solo en el entorno del workflow de despliegue (#32).
+- Los secretos de despliegue (VM y credenciales de la aplicación) se guardan solo en el entorno `production`, que únicamente despliega desde ramas protegidas; GHCR usa el `GITHUB_TOKEN` de la ejecución (#32).
 
 ## Reproducir localmente
 
