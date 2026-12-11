@@ -418,7 +418,7 @@ export default async function SessionReportPage({
         </article>
       </section>
 
-      {farmacia && pharmacyStatus && (
+      {farmacia && pharmacyStatus ? (
         <section className="rounded-2xl border border-[#DCE5E9] bg-white p-6 space-y-5">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EDF2F4] pb-4">
             <div>
@@ -468,7 +468,9 @@ export default async function SessionReportPage({
                 <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-4 text-xs text-[#556C77]">
                   {farmacia.estado_farmacia === "referencia_prioritaria"
                     ? "No se recomiendan fármacos ambulatorios por presencia de signos de alarma."
-                    : "No quedaron opciones farmacológicas seguras tras aplicar los filtros del paciente."}
+                    : farmacia.estado_farmacia === "datos_insuficientes"
+                      ? "No se emitieron recomendaciones farmacológicas hasta completar edad o embarazo del paciente."
+                      : "No quedaron opciones farmacológicas seguras tras aplicar los filtros del paciente."}
                 </p>
               ) : (
                 <div className="space-y-2.5">
@@ -516,12 +518,16 @@ export default async function SessionReportPage({
                 </div>
               )}
 
-              {farmacia.alternativas.length > 0 && (
-                <div className="pt-2 space-y-2">
-                  <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#0E2630]">
-                    <ArrowRight className="h-4 w-4 text-[#104B5A]" strokeWidth={1.75} />
-                    <span>Alternativas seguras propuestas</span>
-                  </h3>
+              <div className="pt-2 space-y-2">
+                <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#0E2630]">
+                  <ArrowRight className="h-4 w-4 text-[#104B5A]" strokeWidth={1.75} />
+                  <span>Alternativas seguras propuestas</span>
+                </h3>
+                {farmacia.alternativas.length === 0 ? (
+                  <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-3.5 text-xs text-[#556C77]">
+                    No se propusieron alternativas farmacológicas adicionales para esta conducta.
+                  </p>
+                ) : (
                   <div className="space-y-2">
                     {farmacia.alternativas.map((alt) => (
                       <div
@@ -543,8 +549,8 @@ export default async function SessionReportPage({
                       </div>
                     ))}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
 
             <div className="space-y-3 lg:col-span-6">
@@ -560,7 +566,7 @@ export default async function SessionReportPage({
 
               {farmacia.descartados.length === 0 ? (
                 <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-4 text-xs text-[#556C77]">
-                  No se registraron descartes terapéuticos para este perfil de paciente.
+                  No se registraron descartes terapéuticos por seguridad para este perfil de paciente.
                 </p>
               ) : (
                 <div className="space-y-2">
@@ -597,19 +603,48 @@ export default async function SessionReportPage({
             </div>
           </div>
         </section>
+      ) : (
+        <section className="rounded-2xl border border-[#DCE5E9] bg-white p-6 space-y-2">
+          <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#104B5A]">
+            <Pill className="h-4 w-4" strokeWidth={1.75} />
+            <span>Recomendación farmacéutica y seguridad (SWI-Prolog)</span>
+          </p>
+          <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-4 text-xs text-[#556C77]">
+            No se registró desglose farmacéutico detallado en este informe persistido.
+          </p>
+        </section>
       )}
 
-      {contradictions.length > 0 && (
-        <section className="rounded-2xl border border-amber-300 bg-amber-50/70 p-5">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="flex items-center gap-2 text-sm font-semibold text-[#0E2630]">
-              <AlertTriangle className="h-4 w-4 text-amber-700" strokeWidth={1.75} />
-              <span>Contradicciones detectadas en declaraciones</span>
-            </h2>
-            <span className="font-mono text-xs tabular-nums text-amber-900">
-              {contradictions.length}
-            </span>
-          </div>
+      <section
+        className={`rounded-2xl border p-5 ${
+          contradictions.length > 0
+            ? "border-amber-300 bg-amber-50/70"
+            : "border-[#DCE5E9] bg-white"
+        }`}
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-[#0E2630]">
+            <AlertTriangle
+              className={`h-4 w-4 ${
+                contradictions.length > 0 ? "text-amber-700" : "text-[#104B5A]"
+              }`}
+              strokeWidth={1.75}
+            />
+            <span>Contradicciones detectadas en declaraciones</span>
+          </h2>
+          <span
+            className={`font-mono text-xs tabular-nums ${
+              contradictions.length > 0 ? "text-amber-900" : "text-[#556C77]"
+            }`}
+          >
+            {contradictions.length}
+          </span>
+        </div>
+        {contradictions.length === 0 ? (
+          <p className="mt-3 rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-3.5 text-xs text-[#556C77]">
+            No se detectaron contradicciones entre las declaraciones y los hallazgos clínicos registrados al cierre.
+          </p>
+        ) : (
           <div className="mt-3 grid gap-2.5 md:grid-cols-2">
             {contradictions.map((c) => (
               <div
@@ -628,8 +663,8 @@ export default async function SessionReportPage({
               </div>
             ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="rounded-2xl border border-[#DCE5E9] bg-white p-6 lg:col-span-6">
@@ -646,53 +681,64 @@ export default async function SessionReportPage({
           </div>
 
           <div className="mt-4 space-y-3">
-            {report.evaluacion_prolog.map((cand) => {
-              const statusMeta =
-                CANDIDATE_STATUS_META[cand.estado] ??
-                CANDIDATE_STATUS_META.evidencia_insuficiente;
-              const StatusIcon = statusMeta.icon;
+            {report.evaluacion_prolog.length === 0 ? (
+              <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-6 text-center text-xs text-[#556C77]">
+                No se registró evaluación detallada de hipótesis para esta sesión.
+              </p>
+            ) : (
+              report.evaluacion_prolog.map((cand) => {
+                const statusMeta =
+                  CANDIDATE_STATUS_META[cand.estado] ??
+                  CANDIDATE_STATUS_META.evidencia_insuficiente;
+                const StatusIcon = statusMeta.icon;
 
-              return (
-                <article
-                  key={cand.id}
-                  className={`rounded-xl border p-4 ${statusMeta.cardClass}`}
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-sm font-semibold text-[#0E2630]">
-                        {cand.nombre}
-                      </h3>
-                      <p className="font-mono text-[11px] text-[#556C77]">
-                        {cand.id}
+                return (
+                  <article
+                    key={cand.id}
+                    className={`rounded-xl border p-4 ${statusMeta.cardClass}`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-semibold text-[#0E2630]">
+                          {cand.nombre}
+                        </h3>
+                        <p className="font-mono text-[11px] text-[#556C77]">
+                          {cand.id}
+                        </p>
+                      </div>
+                      <span
+                        className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}
+                      >
+                        <StatusIcon className="h-3 w-3" strokeWidth={2} />
+                        <span>{statusMeta.label}</span>
+                      </span>
+                    </div>
+
+                    <p className="mt-2 text-xs leading-relaxed text-[#3B525E]">
+                      {cand.explicacion ||
+                        "Sin explicación detallada registrada para los hallazgos consultados."}
+                    </p>
+
+                    {cand.reglas_activadas.length > 0 ? (
+                      <div className="mt-2.5 flex flex-wrap gap-1">
+                        {cand.reglas_activadas.map((rule) => (
+                          <span
+                            key={rule}
+                            className="rounded-md bg-[#0E2630] px-2 py-0.5 font-mono text-[10px] text-white"
+                          >
+                            {rule}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-[11px] text-[#556C77]">
+                        Sin reglas específicas activadas para esta hipótesis.
                       </p>
-                    </div>
-                    <span
-                      className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}
-                    >
-                      <StatusIcon className="h-3 w-3" strokeWidth={2} />
-                      <span>{statusMeta.label}</span>
-                    </span>
-                  </div>
-
-                  <p className="mt-2 text-xs leading-relaxed text-[#3B525E]">
-                    {cand.explicacion}
-                  </p>
-
-                  {cand.reglas_activadas.length > 0 && (
-                    <div className="mt-2.5 flex flex-wrap gap-1">
-                      {cand.reglas_activadas.map((rule) => (
-                        <span
-                          key={rule}
-                          className="rounded-md bg-[#0E2630] px-2 py-0.5 font-mono text-[10px] text-white"
-                        >
-                          {rule}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
+                    )}
+                  </article>
+                );
+              })
+            )}
           </div>
         </section>
 
