@@ -35,6 +35,10 @@ class Case(Base):
     activo: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default=text("true")
     )
+    # Reglas ejecutables de casos importados (O10, #48); los casos base usan sus módulos Prolog.
+    reglas: Mapped[list[Any]] = mapped_column(
+        JSONB, nullable=False, server_default=text("'[]'::jsonb")
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

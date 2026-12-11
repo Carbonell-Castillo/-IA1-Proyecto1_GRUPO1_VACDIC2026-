@@ -1,0 +1,82 @@
+{
+  "case": {
+    "id": "caso_conjuntivitis_01",
+    "titulo": "Ojo rojo con secreción acuosa tras contacto escolar",
+    "motivo_consulta": "Estudiante de 19 años con ojo rojo y lagrimeo desde ayer; un compañero de clase tuvo un cuadro similar.",
+    "dificultad_sugerida": "basico",
+    "activo": true
+  },
+  "patient": {
+    "edad_anios": 19,
+    "peso_kg": 60,
+    "sexo": "femenino",
+    "embarazo": "negativo",
+    "alergias": [{ "id": "penicilina", "tipo": "principio_activo", "estado": "negativo" }],
+    "enfermedades_cronicas": [],
+    "medicamentos_actuales": []
+  },
+  "candidates": [
+    { "id": "conjuntivitis_viral", "nombre": "Conjuntivitis viral", "complicaciones_asociadas": ["queratitis"] },
+    { "id": "conjuntivitis_alergica", "nombre": "Conjuntivitis alérgica", "complicaciones_asociadas": [] },
+    { "id": "conjuntivitis_bacteriana", "nombre": "Conjuntivitis bacteriana", "complicaciones_asociadas": ["celulitis_periorbitaria"] }
+  ],
+  "evidences": [
+    { "id": "ev_ojo_rojo", "tipo": "signo", "descripcion": "Enrojecimiento difuso de la conjuntiva", "resultado": "positivo", "dia_inicio": 1, "orden_temporal": 1 },
+    { "id": "ev_secrecion_acuosa", "tipo": "signo", "descripcion": "Secreción ocular acuosa y lagrimeo", "resultado": "positivo", "dia_inicio": 1, "orden_temporal": 2 },
+    { "id": "ev_prurito_ocular", "tipo": "sintoma", "descripcion": "Picazón intensa en ambos ojos", "resultado": "negativo", "dia_inicio": 1, "orden_temporal": 3 },
+    { "id": "ev_secrecion_purulenta", "tipo": "signo", "descripcion": "Secreción espesa amarillenta", "resultado": "negativo", "dia_inicio": 2, "orden_temporal": 4 },
+    { "id": "ev_prueba_adenovirus", "tipo": "prueba", "descripcion": "Prueba rápida de adenovirus en lágrima", "resultado": "positivo", "dia_inicio": 2, "orden_temporal": 5 }
+  ],
+  "risk_factors": [
+    { "id": "ant_contacto_conjuntivitis", "categoria": "epidemiologico", "descripcion": "Compañero de clase con ojo rojo la semana pasada", "valor": "positivo" },
+    { "id": "ant_alergia_estacional", "categoria": "patologico", "descripcion": "Antecedente de alergias estacionales", "valor": "negativo" }
+  ],
+  "statements": [
+    { "id": "dec_niega_contacto", "fuente": "paciente", "texto": "No he estado cerca de nadie enfermo.", "momento_temporal": "dia_1", "ref_concepto": "contacto_conjuntivitis", "valor_declarado": "negativo" },
+    { "id": "dec_familiar_contacto", "fuente": "familiar", "texto": "Su compañero de clase tuvo los ojos rojos.", "momento_temporal": "dia_1", "ref_concepto": "contacto_conjuntivitis", "valor_declarado": "positivo" }
+  ],
+  "reglas": [
+    {
+      "regla_id": "r_comp_conj_viral_clinica",
+      "candidata_id": "conjuntivitis_viral",
+      "tipo": "compatibilidad",
+      "evidencias": [{ "id": "ev_ojo_rojo", "valor": "positivo" }, { "id": "ev_secrecion_acuosa", "valor": "positivo" }],
+      "antecedentes": [{ "id": "ant_contacto_conjuntivitis", "valor": "positivo" }],
+      "dia_min": 1,
+      "dia_max": 7,
+      "criterio": "Ojo rojo con secreción acuosa y contacto con un caso"
+    },
+    {
+      "regla_id": "r_comp_conj_viral_prueba",
+      "candidata_id": "conjuntivitis_viral",
+      "tipo": "compatibilidad",
+      "evidencias": [{ "id": "ev_ojo_rojo", "valor": "positivo" }, { "id": "ev_prueba_adenovirus", "valor": "positivo" }],
+      "dia_min": 1,
+      "dia_max": 7,
+      "criterio": "Ojo rojo con prueba de adenovirus positiva"
+    },
+    {
+      "regla_id": "r_excl_conj_viral_prueba_neg",
+      "candidata_id": "conjuntivitis_viral",
+      "tipo": "exclusion",
+      "evidencia_id": "ev_prueba_adenovirus",
+      "valor": "negativo",
+      "criterio": "Prueba de adenovirus negativa"
+    },
+    {
+      "regla_id": "r_comp_conj_alergica",
+      "candidata_id": "conjuntivitis_alergica",
+      "tipo": "compatibilidad",
+      "evidencias": [{ "id": "ev_ojo_rojo", "valor": "positivo" }, { "id": "ev_prurito_ocular", "valor": "positivo" }],
+      "antecedentes": [{ "id": "ant_alergia_estacional", "valor": "positivo" }],
+      "criterio": "Ojo rojo con picazón y alergias estacionales"
+    },
+    {
+      "regla_id": "r_comp_conj_bacteriana",
+      "candidata_id": "conjuntivitis_bacteriana",
+      "tipo": "compatibilidad",
+      "evidencias": [{ "id": "ev_ojo_rojo", "valor": "positivo" }, { "id": "ev_secrecion_purulenta", "valor": "positivo" }],
+      "criterio": "Ojo rojo con secreción purulenta"
+    }
+  ]
+}

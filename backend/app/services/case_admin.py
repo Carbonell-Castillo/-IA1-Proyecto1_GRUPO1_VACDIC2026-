@@ -635,8 +635,15 @@ def _restore_case_from_snapshot(
     _upsert_case_children(db, case_id, Statement, {s["id"] for s in st_rows}, st_rows)
 
 
-def create_admin_case(db: OrmSession, raw_payload: Any) -> AdminCaseDetailResponse:
-    """Crea un expediente completo y su paciente en una transacción atómica."""
+def create_admin_case(
+    db: OrmSession,
+    raw_payload: Any,
+    reglas: list[dict[str, Any]] | None = None,
+) -> AdminCaseDetailResponse:
+    """Crea un expediente completo y su paciente en una transacción atómica.
+
+    `reglas` (opcional) son las reglas ejecutables ya validadas de un caso importado (#48).
+    """
     data = parse_admin_case_payload(raw_payload)
     patient_uuid = (
         uuid.UUID(data.patient.id)
@@ -675,6 +682,7 @@ def create_admin_case(db: OrmSession, raw_payload: Any) -> AdminCaseDetailRespon
                 motivo_consulta=data.case.motivo_consulta,
                 dificultad_sugerida=data.case.dificultad_sugerida,
                 activo=data.case.activo,
+                reglas=reglas or [],
             )
             db.add(case_obj)
             db.flush()
