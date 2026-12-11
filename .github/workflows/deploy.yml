@@ -1,0 +1,190 @@
+# CD: despliegue manual de un SHA aprobado de main en la VM de Compute Engine (#32).
+# Publica frontend y backend en GHCR con el SHA y los ejecuta en la VM con Compose.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "SHA de main a desplegar (vacío = último commit de main)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+env:
+  REGISTRY: ghcr.io/carbonell-castillo/logic-detective
+
+jobs:
+  verify:
+    name: verificar SHA aprobado
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: sha
+        name: Resolver el SHA dentro de main
+        env:
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          sha=$(git rev-parse --verify "${INPUT_SHA:-origin/main}^{commit}")
+          if ! git merge-base --is-ancestor "$sha" origin/main; then
+            echo "::error::$sha no pertenece a main"
+            exit 1
+          fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Exigir el check verify en verde
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          conclusion=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${SHA}/check-runs?check_name=verify" \
+            --jq '[.check_runs[] | select(.status == "completed" and .app.slug == "github-actions")][0].conclusion // "sin_ejecucion"')
+          if [ "$conclusion" != "success" ]; then
+            echo "::error::verify no está en verde para ${SHA} (${conclusion})"
+            exit 1
+          fi
+
+  publish:
+    name: publicar imágenes
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Iniciar sesión en GHCR
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Publicar backend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          target: runtime
+          push: true
+          tags: ${{ env.REGISTRY }}/backend:${{ needs.verify.outputs.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.verify.outputs.sha }}
+          cache-from: type=gha,scope=deploy-backend
+          cache-to: type=gha,scope=deploy-backend,mode=max
+
+      - name: Publicar frontend
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: frontend
+          push: true
+          tags: ${{ env.REGISTRY }}/frontend:${{ needs.verify.outputs.sha }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ needs.verify.outputs.sha }}
+          cache-from: type=gha,scope=deploy-frontend
+          cache-to: type=gha,scope=deploy-frontend,mode=max
+
+  deploy:
+    name: desplegar en la VM
+    needs: [verify, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    environment:
+      name: production
+      url: ${{ vars.APP_URL }}
+    env:
+      SHA: ${{ needs.verify.outputs.sha }}
+      VM: ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}
+      APP_URL: ${{ vars.APP_URL }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+
+      - name: Preparar SSH
+        env:
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+          VM_KNOWN_HOSTS: ${{ secrets.VM_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Copiar Compose y .env
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          ADMIN_API_TOKEN: ${{ secrets.ADMIN_API_TOKEN }}
+        run: |
+          umask 077
+          {
+            echo "POSTGRES_DB=logic_detective"
+            echo "POSTGRES_USER=logic_detective"
+            echo "POSTGRES_PASSWORD=${POSTGRES_PASSWORD}"
+            echo "ADMIN_API_TOKEN=${ADMIN_API_TOKEN}"
+            echo "ADMIN_COOKIE_SECURE=false"
+            echo "FRONTEND_PORT=80"
+            echo "BACKEND_PORT=8000"
+            echo "IMAGE_REGISTRY=${REGISTRY}"
+            echo "IMAGE_TAG=${SHA}"
+          } > deploy.env
+          scp docker-compose.yml "$VM:/opt/logic-detective/docker-compose.yml"
+          scp deploy.env "$VM:/opt/logic-detective/.env"
+          rm deploy.env
+
+      - name: Descargar imágenes y levantar servicios
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          # SHA y usuario se expanden en el runner a propósito.
+          # shellcheck disable=SC2029
+          echo "$GHCR_TOKEN" | ssh "$VM" "docker login ghcr.io -u '$GITHUB_ACTOR' --password-stdin"
+          ssh "$VM" "cd /opt/logic-detective && docker compose pull && docker compose up -d --wait --no-build --remove-orphans; status=\$?; docker logout ghcr.io; exit \$status"
+          # shellcheck disable=SC2029
+          ssh "$VM" "echo '$SHA' > /opt/logic-detective/DEPLOYED_SHA"
+
+      - name: Verificar salud y consulta
+        run: |
+          ssh "$VM" "curl -fsS http://127.0.0.1:8000/health" | tee health.json
+          curl -fsS -o /dev/null "$APP_URL/"
+          curl -fsS -X POST "$APP_URL/api/demo-prolog" -H 'Content-Type: application/json' \
+            -d '{"caso_id":"caso_demo","sesion_id":"cd_smoke","candidata_id":"enf_demo_a","evidencias_reveladas":[{"id":"ev_prueba_descarte","valor":"negativo"}]}' \
+            | tee consulta.json | grep -q '"descartada"'
+
+      - name: Resumen del despliegue
+        if: always()
+        run: |
+          {
+            echo "### Despliegue"
+            echo "- SHA: \`${SHA}\`"
+            echo "- Imágenes: \`${REGISTRY}/backend:${SHA}\`, \`${REGISTRY}/frontend:${SHA}\`"
+            echo "- URL: ${APP_URL}"
+            [ -f health.json ] && echo "- Salud: \`$(cat health.json)\`"
+            [ -f consulta.json ] && echo "- Consulta Prolog: \`$(cat consulta.json)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
