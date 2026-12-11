@@ -1,6 +1,9 @@
 """Pruebas de API para alta, listado y edición transaccional de casos y pacientes (#26)."""
 
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+import json
+from pathlib import Path
 from secrets import token_urlsafe
 from uuid import UUID
 
@@ -10,7 +13,11 @@ from app import main
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Case, Evidence, Patient, Session as SessionModel
+from app.services import case_admin
+from app.services.case_loader import load_case_file
 from app.services.prolog_engine import prolog_engine
+
+FEVER_JSON_PATH = Path(settings.seed_data_dir) / "caso_fiebre_01.json"
 
 ADMIN_TEST_TOKEN = token_urlsafe(32)
 
@@ -407,3 +414,255 @@ def test_admin_conflicts_409_on_duplicate_ids_and_referenced_child_deletion(monk
                 assert db.get(Evidence, (case_id, "ev_admin_cefalea")) is not None
     finally:
         _cleanup([case_id, other_case_id], created_sessions)
+
+
+def test_admin_edit_seeded_case_preserves_ids_json_and_session_compatibility(
+    monkeypatch,
+) -> None:
+    """Editar un caso sembrado conserva IDs, JSON semilla y compatibilidad con Prolog."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    original_json = json.loads(FEVER_JSON_PATH.read_text(encoding="utf-8"))
+    created_sessions: list[str] = []
+
+    try:
+        with TestClient(main.app) as client:
+            detail_resp = client.get(
+                "/admin/cases/caso_fiebre_01", headers=_auth_headers()
+            )
+            assert detail_resp.status_code == 200
+            detail = detail_resp.json()
+            original_patient_id = detail["patient"]["id"]
+
+            edit_payload = deepcopy(detail)
+            edit_payload["case"]["titulo"] = "Fiebre persistente (edición administrativa verificada)"
+
+            put_resp = client.put(
+                "/admin/cases/caso_fiebre_01",
+                headers=_auth_headers(),
+                json=edit_payload,
+            )
+            assert put_resp.status_code == 200, put_resp.text
+            updated = put_resp.json()
+            assert updated["case"]["id"] == "caso_fiebre_01"
+            assert updated["patient"]["id"] == original_patient_id
+
+            # El JSON semilla permanece intacto en disco (incluyendo rules_metadata y demo_sequence)
+            current_json = json.loads(FEVER_JSON_PATH.read_text(encoding="utf-8"))
+            assert current_json.get("rules_metadata") == original_json.get("rules_metadata")
+            assert current_json.get("demo_sequence") == original_json.get("demo_sequence")
+
+            # Abrir sesión y consultar en SWI-Prolog sigue funcionando sin errores
+            sess_resp = client.post(
+                "/sessions",
+                json={"case_id": "caso_fiebre_01", "difficulty": "normal"},
+            )
+            assert sess_resp.status_code == 201, sess_resp.text
+            sid = sess_resp.json()["id"]
+            created_sessions.append(sid)
+
+            rev_resp = client.post(
+                f"/sessions/{sid}/actions",
+                json={"action_type": "revelar_evidencia", "target_id": "ev_fiebre_alta"},
+            )
+            assert rev_resp.status_code == 200, rev_resp.text
+            assert rev_resp.json()["session"]["evaluacion_prolog"]
+    finally:
+        with SessionLocal() as db:
+            for sid in created_sessions:
+                sess = db.get(SessionModel, UUID(sid))
+                if sess is not None:
+                    db.delete(sess)
+            db.flush()
+            load_case_file(db, FEVER_JSON_PATH, overwrite_existing=True)
+            db.commit()
+            prolog_engine.sync_facts_from_db(db)
+
+
+def test_admin_put_referenced_candidate_and_flush_failure_rollback_atomically(
+    monkeypatch,
+) -> None:
+    """Conflicto 409 por candidata usada en cierre y fallo en flush hacen rollback total."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    case_id = "caso_admin_rollback_put_01"
+    created_sessions: list[str] = []
+
+    try:
+        with TestClient(main.app) as client:
+            created = client.post(
+                "/admin/cases",
+                headers=_auth_headers(),
+                json=_sample_case_payload(case_id),
+            )
+            assert created.status_code == 201
+            saved = created.json()
+
+            # Crear sesión, revelar evidencia y cerrar eligiendo una candidata -> referenciada en session_reports
+            sess_resp = client.post(
+                "/sessions",
+                json={"case_id": case_id, "difficulty": "normal"},
+            )
+            assert sess_resp.status_code == 201
+            sid = sess_resp.json()["id"]
+            created_sessions.append(sid)
+
+            rev_resp = client.post(
+                f"/sessions/{sid}/actions",
+                json={
+                    "action_type": "revelar_evidencia",
+                    "target_id": "ev_admin_cefalea",
+                },
+            )
+            assert rev_resp.status_code == 200
+
+            finish_resp = client.post(
+                f"/sessions/{sid}/finish",
+                json={"user_diagnosis": "enf_admin_a", "justificacion": "Cierre de prueba"},
+            )
+            assert finish_resp.status_code == 200
+
+            # Intentar eliminar la candidata referenciada y alterar título/edad a la vez -> 409 + cero cambios parciales
+            conflict_payload = deepcopy(saved)
+            conflict_payload["case"]["titulo"] = "No debe aplicarse parcialmente"
+            conflict_payload["patient"]["edad_anios"] = 99
+            conflict_payload["candidates"] = [
+                c for c in conflict_payload["candidates"] if c["id"] != "enf_admin_a"
+            ]
+            del_cand_resp = client.put(
+                f"/admin/cases/{case_id}",
+                headers=_auth_headers(),
+                json=conflict_payload,
+            )
+            assert del_cand_resp.status_code == 409
+            assert any(
+                item["field"] == "candidates" for item in del_cand_resp.json()["errors"]
+            )
+
+            with SessionLocal() as db:
+                row = db.get(Case, case_id)
+                assert row is not None
+                assert row.titulo == "Cuadro febril vespertino de prueba administrativa"
+                patient_row = db.get(Patient, UUID(saved["patient"]["id"]))
+                assert patient_row is not None
+                assert float(patient_row.edad_anios) == 31.0
+
+            # Simular excepción a mitad de actualización después de mutar case.titulo -> rollback total
+            def _boom(*_args, **_kwargs):
+                raise RuntimeError("Fallo simulado a mitad de transacción")
+
+            failing_payload = deepcopy(saved)
+            failing_payload["case"]["titulo"] = "Título intermedio que debe revertirse"
+            with monkeypatch.context() as m:
+                m.setattr(case_admin, "_upsert_case_children", _boom)
+                with TestClient(main.app, raise_server_exceptions=True) as err_client:
+                    try:
+                        err_client.put(
+                            f"/admin/cases/{case_id}",
+                            headers=_auth_headers(),
+                            json=failing_payload,
+                        )
+                    except RuntimeError:
+                        pass
+
+            with SessionLocal() as db:
+                row = db.get(Case, case_id)
+                assert row is not None
+                assert row.titulo == "Cuadro febril vespertino de prueba administrativa"
+    finally:
+        _cleanup([case_id], created_sessions)
+
+
+def test_admin_concurrent_post_same_case_id_returns_single_201_and_409(
+    monkeypatch,
+) -> None:
+    """Dos POST simultáneos con el mismo case_id devuelven uno 201 y otro 409 sin 500."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    case_id = "caso_admin_concurrencia_01"
+
+    try:
+        with TestClient(main.app) as client:
+            payload = _sample_case_payload(case_id)
+
+            def _submit() -> int:
+                resp = client.post(
+                    "/admin/cases",
+                    headers=_auth_headers(),
+                    json=deepcopy(payload),
+                )
+                return resp.status_code
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                statuses = sorted(list(pool.map(lambda _: _submit(), range(2))))
+
+            assert statuses == [201, 409]
+    finally:
+        _cleanup([case_id])
+
+
+def test_admin_created_case_syncs_knowledge_base_and_fires_generic_alarm(
+    monkeypatch,
+) -> None:
+    """Un caso creado desde admin se refleja en knowledge-base y activa r_alarm_ref_prioritaria."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    case_id = "caso_admin_alarma_kb_01"
+    created_sessions: list[str] = []
+
+    try:
+        payload = _sample_case_payload(case_id)
+        payload["evidences"].append(
+            {
+                "id": "ev_admin_alerta_critica",
+                "tipo": "signo",
+                "descripcion": "Signo crítico de referencia inmediata.",
+                "resultado": "positivo",
+                "valor_medido": None,
+                "unidad": "no_aplica",
+                "dia_inicio": 1,
+                "orden_temporal": 4,
+                "visible_inicio": False,
+                "es_alarma": True,
+            }
+        )
+
+        with TestClient(main.app) as client:
+            created = client.post(
+                "/admin/cases", headers=_auth_headers(), json=payload
+            )
+            assert created.status_code == 201, created.text
+
+            kb_resp = client.get("/admin/knowledge-base", headers=_auth_headers())
+            assert kb_resp.status_code == 200
+            kb_case = next(
+                (item for item in kb_resp.json()["casos"] if item["caso_id"] == case_id),
+                None,
+            )
+            assert kb_case is not None
+            assert kb_case["pacientes"]["estado"] == "integrada"
+            assert kb_case["candidatas"]["estado"] == "integrada"
+            assert any(
+                h["id"] == "ev_admin_alerta_critica"
+                for h in kb_case["evidencias"]["hechos"]
+            )
+
+            sess_resp = client.post(
+                "/sessions",
+                json={"case_id": case_id, "difficulty": "normal"},
+            )
+            assert sess_resp.status_code == 201
+            sid = sess_resp.json()["id"]
+            created_sessions.append(sid)
+
+            rev_resp = client.post(
+                f"/sessions/{sid}/actions",
+                json={
+                    "action_type": "revelar_evidencia",
+                    "target_id": "ev_admin_alerta_critica",
+                },
+            )
+            assert rev_resp.status_code == 200, rev_resp.text
+            sess_data = rev_resp.json()["session"]
+            assert sess_data["requiere_referencia"] is True
+            assert {
+                (a["evidencia_id"], a["regla_id"]) for a in sess_data["alarmas"]
+            } >= {("ev_admin_alerta_critica", "r_alarm_ref_prioritaria")}
+    finally:
+        _cleanup([case_id], created_sessions)
