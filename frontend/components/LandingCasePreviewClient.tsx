@@ -2,8 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { AlertCircle, ArrowRight, RotateCcw } from "lucide-react";
+import { useRef, useState } from "react";
+import {
+  AlertCircle,
+  ArrowRight,
+  Loader2,
+  RotateCcw,
+  Shuffle,
+} from "lucide-react";
 import { CaseCard } from "@/components/CaseSelectorClient";
 import { SessionStartModal } from "@/components/SessionStartModal";
 import {
@@ -12,6 +18,7 @@ import {
   type CaseListItem,
   type CasesResponse,
 } from "@/lib/backend";
+import { selectRandomItem } from "@/lib/random-case";
 
 interface LandingCasePreviewClientProps {
   initialCases: BackendResult<CasesResponse>;
@@ -24,12 +31,19 @@ export function LandingCasePreviewClient({
   const [casesState, setCasesState] = useState(initialCases);
   const [loading, setLoading] = useState(false);
   const [modalCase, setModalCase] = useState<CaseListItem | null>(null);
+  const casesRequestPending = useRef(false);
 
   async function retryCases() {
+    if (casesRequestPending.current) return;
+    casesRequestPending.current = true;
     setLoading(true);
-    const result = await fetchCasesFromClient();
-    setCasesState(result);
-    setLoading(false);
+    try {
+      const result = await fetchCasesFromClient();
+      setCasesState(result);
+    } finally {
+      casesRequestPending.current = false;
+      setLoading(false);
+    }
   }
 
   function handleResumeSession(caseItem: CaseListItem) {
@@ -44,6 +58,31 @@ export function LandingCasePreviewClient({
 
   function handleViewReport() {
     router.push("/historial");
+  }
+
+  async function handleRandomCase() {
+    if (casesRequestPending.current) return;
+    casesRequestPending.current = true;
+    setLoading(true);
+
+    try {
+      const result = await fetchCasesFromClient();
+      setCasesState(result);
+      if (!result.ok || !result.data) return;
+
+      const selectedCase = selectRandomItem(result.data.items);
+      if (!selectedCase) return;
+
+      if (selectedCase.estado === "en_progreso") {
+        handleResumeSession(selectedCase);
+        return;
+      }
+
+      setModalCase(selectedCase);
+    } finally {
+      casesRequestPending.current = false;
+      setLoading(false);
+    }
   }
 
   const items = casesState.data?.items ?? [];
@@ -64,13 +103,30 @@ export function LandingCasePreviewClient({
           </p>
         </div>
 
-        <Link
-          href="/casos"
-          className="inline-flex items-center gap-2 rounded-xl border border-[#E2E8EC] bg-white px-4 py-2.5 text-xs font-semibold text-[#0E2630] transition-colors hover:bg-[#F3F6F7]"
-        >
-          <span>Ver selector completo</span>
-          <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="home-random-case-button"
+            onClick={() => void handleRandomCase()}
+            disabled={loading}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945] disabled:cursor-wait disabled:opacity-60"
+          >
+            {loading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+            ) : (
+              <Shuffle className="h-3.5 w-3.5" strokeWidth={1.75} />
+            )}
+            <span>{loading ? "Sorteando..." : "Caso al azar"}</span>
+          </button>
+
+          <Link
+            href="/casos"
+            className="inline-flex items-center gap-2 rounded-xl border border-[#E2E8EC] bg-white px-4 py-2.5 text-xs font-semibold text-[#0E2630] transition-colors hover:bg-[#F3F6F7]"
+          >
+            <span>Ver selector completo</span>
+            <ArrowRight className="h-3.5 w-3.5" strokeWidth={1.75} />
+          </Link>
+        </div>
       </div>
 
       {!casesState.ok ? (
