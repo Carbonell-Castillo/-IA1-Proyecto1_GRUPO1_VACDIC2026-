@@ -286,15 +286,22 @@ def test_hint_to_executable_action_and_anti_leak_three_cases() -> None:
                 hint1 = client.post(f"/sessions/{sid}/hint")
                 assert hint1.status_code == 200, hint1.text
                 h1 = hint1.json()
-                assert h1["tipo_pista"] == "accion_sugerida"
-                assert h1["accion_sugerida"] is not None
-                suggested = h1["accion_sugerida"]
+                assert h1["tipo_pista"] == "orientacion"
+                assert h1["accion_sugerida"] is None
+
+                hint2 = client.post(f"/sessions/{sid}/hint")
+                assert hint2.status_code == 200, hint2.text
+                h2 = hint2.json()
+                assert h2["tipo_pista"] == "accion_sugerida"
+                assert h2["accion_sugerida"] is not None
+                suggested = h2["accion_sugerida"]
 
                 # Cero fuga de resultados ocultos ni IDs aún no revelados en diagnóstico/evaluación/pista.
                 prolog_blob = (
                     str(sess["diagnostico_prolog"])
                     + str(sess["evaluacion_prolog"])
                     + str(h1["mensaje"])
+                    + str(h2["mensaje"])
                     + str(suggested["etiqueta_accion"])
                 ).lower()
                 for token in forbidden_tokens:
@@ -316,11 +323,11 @@ def test_hint_to_executable_action_and_anti_leak_three_cases() -> None:
                     for item in cat_items
                 )
 
-                hint2 = client.post(f"/sessions/{sid}/hint")
-                assert hint2.status_code == 200
-                h2 = hint2.json()
-                assert h2["tipo_pista"] == "accion_sugerida"
-                assert h2["objetivo_sugerido"] != suggested["target_id"]
+                hint3 = client.post(f"/sessions/{sid}/hint")
+                assert hint3.status_code == 200
+                h3 = hint3.json()
+                assert h3["tipo_pista"] == "accion_sugerida"
+                assert h3["objetivo_sugerido"] != suggested["target_id"]
     finally:
         _cleanup(created_ids)
 

@@ -1,6 +1,7 @@
 :- module(explicacion_pistas, [
     explicar_conclusion/8,
-    sugerir_pista/10
+    sugerir_pista/10,
+    sugerir_pista/11
 ]).
 
 :- use_module(library(lists)).
@@ -218,10 +219,56 @@ criterios_visibles(Cumplidos, Evs, Ants, Visibles) :-
 %! sugerir_pista(+CasoId, +SesionId, +Dificultad, +EvidenciasReveladas,
 %!                +AntecedentesRevelados, +DeclaracionesReveladas,
 %!                -TipoPista, -ObjetivoSugerido, -ReglaId, -MensajeAtom) is det.
+%
+% Compatibilidad B18: las llamadas anteriores siguen pidiendo una acción concreta.
+sugerir_pista(
+    CasoId,
+    SesionId,
+    Dificultad,
+    EvidenciasReveladas,
+    AntecedentesRevelados,
+    DeclaracionesReveladas,
+    TipoPista,
+    Objetivo,
+    ReglaId,
+    Mensaje
+) :-
+    sugerir_pista(
+        CasoId, SesionId, Dificultad, 2,
+        EvidenciasReveladas, AntecedentesRevelados, DeclaracionesReveladas,
+        TipoPista, Objetivo, ReglaId, Mensaje
+    ).
+
+%! sugerir_pista(+CasoId, +SesionId, +Dificultad, +NumeroPista,
+%!                +EvidenciasReveladas, +AntecedentesRevelados,
+%!                +DeclaracionesReveladas, -TipoPista, -ObjetivoSugerido,
+%!                -ReglaId, -MensajeAtom) is det.
 sugerir_pista(
     CasoId,
     _SesionId,
     _Dificultad,
+    1,
+    EvidenciasReveladas,
+    AntecedentesRevelados,
+    DeclaracionesReveladas,
+    orientacion,
+    sin_objetivo,
+    r_pista_orientacion,
+    'Relaciona el motivo de consulta con los hallazgos que ya revelaste y decide qué dato adicional puede ayudarte a distinguir las posibilidades.'
+) :-
+    siguiente_accion_pendiente(
+        CasoId,
+        EvidenciasReveladas,
+        AntecedentesRevelados,
+        DeclaracionesReveladas,
+        _ObjetivoPendiente
+    ),
+    !.
+sugerir_pista(
+    CasoId,
+    _SesionId,
+    _Dificultad,
+    _NumeroPista,
     EvidenciasReveladas,
     AntecedentesRevelados,
     DeclaracionesReveladas,
@@ -239,7 +286,7 @@ sugerir_pista(
     ),
     !.
 sugerir_pista(
-    _CasoId, _SesionId, _Dificultad, _Evs, _Ants, _Decs,
+    _CasoId, _SesionId, _Dificultad, _NumeroPista, _Evs, _Ants, _Decs,
     sin_pista_disponible, sin_objetivo, r_pista_sin_disponible,
     'No hay acciones pendientes para esta sesión.'
 ).

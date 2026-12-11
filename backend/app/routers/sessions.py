@@ -55,6 +55,7 @@ from app.schemas.sessions import (
     SessionReportResponse,
     SessionScore,
     SessionHintResponse,
+    SessionHintRequest,
     SessionStatus,
     TimelineEventItem,
 )
@@ -1014,7 +1015,7 @@ def _build_session_detail(
         difficulty=normalized_diff,
         hints_limit=session_obj.hints_limit,
         hints_used=session_obj.hints_used,
-        actions_count=len(ordered_actions),
+        actions_count=len(bitacora),
         has_report=session_obj.report is not None,
         started_at=session_obj.started_at,
         finished_at=session_obj.finished_at,
@@ -1079,7 +1080,10 @@ def list_sessions(
 
     action_counts_rows = db.execute(
         select(SessionAction.session_id, func.count(SessionAction.id))
-        .where(SessionAction.session_id.in_(session_ids))
+        .where(
+            SessionAction.session_id.in_(session_ids),
+            SessionAction.action_type.in_(DB_TO_API_ACTION),
+        )
         .group_by(SessionAction.session_id)
     ).all()
     actions_count_by_session = {sid: int(cnt) for sid, cnt in action_counts_rows}
@@ -1196,21 +1200,98 @@ def get_session(
 @router.post("/{session_id}/hint", response_model=SessionHintResponse)
 def request_session_hint(
     session_id: UUID,
+    payload: SessionHintRequest | None = None,
     db: OrmSession = Depends(get_db),
 ) -> SessionHintResponse:
-    """Solicita una acción pendiente usando solo hallazgos revelados en la sesión."""
+    """Consume y registra una pista útil sobre el contexto revelado de esta sesión."""
     db.expire_all()
-    session_obj, case_obj = _load_session_with_case(db, session_id)
+    session_obj = db.scalar(
+        select(SessionModel)
+        .options(selectinload(SessionModel.actions))
+        .execution_options(populate_existing=True)
+        .where(SessionModel.id == session_id)
+        .with_for_update()
+    )
+    if session_obj is None:
+        raise HTTPException(
+            status_code=http_status.HTTP_404_NOT_FOUND,
+            detail="Sesión clínica no encontrada.",
+        )
+    idempotency_key = payload.idempotency_key if payload is not None else None
+    if idempotency_key is not None:
+        saved_request = db.scalar(
+            select(SessionAction).where(
+                SessionAction.session_id == session_obj.id,
+                SessionAction.action_type == "request_hint",
+                SessionAction.idempotency_key == idempotency_key,
+            )
+        )
+        if saved_request is not None:
+            if saved_request.response_payload is None:
+                raise RuntimeError("La solicitud de pista no tiene respuesta persistida.")
+            return SessionHintResponse.model_validate(saved_request.response_payload)
     if session_obj.status != "open":
         raise HTTPException(
             status_code=http_status.HTTP_409_CONFLICT,
             detail="La sesión está cerrada y no admite nuevas consultas.",
         )
+    case_obj = _load_case_complete(db, session_obj.case_id)
 
     ordered_actions = sorted(
         session_obj.actions,
         key=lambda act: (act.sequence_order, act.created_at),
     )
+    hints_used = sum(act.action_type == "request_hint" for act in ordered_actions)
+    if session_obj.hints_used != hints_used:
+        raise RuntimeError(
+            "El contador de pistas no coincide con la bitácora de la sesión."
+        )
+
+    def build_response(
+        *,
+        estado_pista: Literal[
+            "pista_disponible", "cupo_agotado", "sin_acciones_pendientes"
+        ],
+        tipo_pista: Literal[
+            "orientacion", "accion_sugerida", "sin_pista_disponible"
+        ],
+        numero_pista: int | None,
+        regla_id: str,
+        mensaje: str,
+        accion_sugerida: HintSuggestedAction | None = None,
+    ) -> SessionHintResponse:
+        return SessionHintResponse(
+            session_id=session_obj.id,
+            estado_pista=estado_pista,
+            tipo_pista=tipo_pista,
+            numero_pista=numero_pista,
+            hints_used=hints_used if numero_pista is None else numero_pista,
+            hints_limit=session_obj.hints_limit,
+            hints_remaining=max(
+                0,
+                session_obj.hints_limit
+                - (hints_used if numero_pista is None else numero_pista),
+            ),
+            objetivo_sugerido=(
+                accion_sugerida.target_id if accion_sugerida is not None else None
+            ),
+            regla_id=regla_id,
+            mensaje=mensaje,
+            accion_sugerida=accion_sugerida,
+            puntuacion=SessionScore(
+                **_session_score(ordered_actions, case_obj).as_dict()
+            ),
+        )
+
+    if hints_used >= session_obj.hints_limit:
+        return build_response(
+            estado_pista="cupo_agotado",
+            tipo_pista="sin_pista_disponible",
+            numero_pista=None,
+            regla_id="r_pista_cupo_agotado",
+            mensaje="Agotaste el cupo de pistas de esta sesión.",
+        )
+
     (
         revealed_ev_ids,
         revealed_ant_ids,
@@ -1223,15 +1304,16 @@ def request_session_hint(
         case_id=case_obj.id,
         session_id=str(session_obj.id),
         difficulty=_normalize_difficulty(session_obj.difficulty),
+        numero_pista=hints_used + 1,
         evidencias_reveladas=revealed_evs,
         antecedentes_revelados=revealed_ants,
         declaraciones_reveladas=revealed_decs,
     )
 
     tipo_pista = suggestion["tipo_pista"]
-    objetivo = suggestion["objetivo_sugerido"]
     accion_sugerida: HintSuggestedAction | None = None
     if tipo_pista == "accion_sugerida":
+        objetivo = suggestion["objetivo_sugerido"]
         evidence = next(
             (
                 item
@@ -1284,17 +1366,51 @@ def request_session_hint(
                     category, objetivo, fuente=fuente
                 ),
             )
+    elif tipo_pista not in {"orientacion", "sin_pista_disponible"}:
+        raise RuntimeError(f"Tipo de pista desconocido: {tipo_pista}")
 
-    return SessionHintResponse(
-        session_id=session_obj.id,
-        tipo_pista=tipo_pista,
-        objetivo_sugerido=(
-            objetivo if tipo_pista == "accion_sugerida" else None
-        ),
-        regla_id=suggestion["regla_id"],
-        mensaje=suggestion["mensaje"],
-        accion_sugerida=accion_sugerida,
+    if tipo_pista == "sin_pista_disponible":
+        return build_response(
+            estado_pista="sin_acciones_pendientes",
+            tipo_pista="sin_pista_disponible",
+            numero_pista=None,
+            regla_id=suggestion["regla_id"],
+            mensaje=suggestion["mensaje"],
+        )
+
+    numero_pista = hints_used + 1
+    max_order = db.scalar(
+        select(func.coalesce(func.max(SessionAction.sequence_order), 0)).where(
+            SessionAction.session_id == session_obj.id
+        )
     )
+    hint_action = SessionAction(
+        session_id=session_obj.id,
+        action_type="request_hint",
+        target_id=f"pista_{numero_pista}",
+        idempotency_key=idempotency_key,
+        sequence_order=int(max_order or 0) + 1,
+    )
+    session_obj.hints_used = numero_pista
+    try:
+        db.add(hint_action)
+        ordered_actions.append(hint_action)
+        hint_response = build_response(
+            estado_pista="pista_disponible",
+            tipo_pista=tipo_pista,
+            numero_pista=numero_pista,
+            regla_id=suggestion["regla_id"],
+            mensaje=suggestion["mensaje"],
+            accion_sugerida=accion_sugerida,
+        )
+        hint_action.response_payload = hint_response.model_dump(mode="json")
+        db.commit()
+        db.refresh(hint_action)
+    except Exception:
+        db.rollback()
+        raise
+
+    return hint_response
 
 
 @router.get("/{session_id}/actions", response_model=SessionActionsListResponse)
@@ -1352,7 +1468,7 @@ def list_session_actions(
         started_at=session_obj.started_at,
         finished_at=session_obj.finished_at,
         duration_seconds=duration_seconds,
-        actions_count=len(ordered_actions),
+        actions_count=len(actions),
         actions=actions,
     )
 
@@ -1540,7 +1656,7 @@ def finish_session(
             .order_by(SessionAction.sequence_order.asc(), SessionAction.created_at.asc())
         ).all()
     )
-    actions_count = len(ordered_actions)
+    actions_count = sum(act.action_type in DB_TO_API_ACTION for act in ordered_actions)
 
     started_at = _ensure_utc(locked_session.started_at)
     finished_at = (
