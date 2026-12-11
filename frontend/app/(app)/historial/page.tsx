@@ -1,3 +1,6 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertCircle,
@@ -6,14 +9,15 @@ import {
   Clock,
   FileClock,
   FileText,
-  Play,
+  RotateCcw,
   ShieldCheck,
 } from "lucide-react";
-import { RetryPageButton } from "@/components/RetryPageButton";
-import { fetchSessionsList } from "@/lib/backend";
+import {
+  fetchSessionsListFromClient,
+  type BackendResult,
+  type SessionListResponse,
+} from "@/lib/backend";
 import { formatDateTimeGT, formatDurationMMSS } from "@/lib/formatters";
-
-export const dynamic = "force-dynamic";
 
 const DIFFICULTY_LABELS: Record<string, string> = {
   facil: "Fácil",
@@ -40,9 +44,55 @@ const OUTCOME_BADGE: Record<string, { label: string; badgeClass: string }> = {
   },
 };
 
-export default async function HistorialPage() {
-  const sessionsResult = await fetchSessionsList();
-  const sessions = sessionsResult.data?.items ?? [];
+function closeDateRank(value: string | null): number {
+  if (!value) return Number.NEGATIVE_INFINITY;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) ? timestamp : Number.NEGATIVE_INFINITY;
+}
+
+export default function HistorialPage() {
+  const [sessionsResult, setSessionsResult] =
+    useState<BackendResult<SessionListResponse> | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const requestControllerRef = useRef<AbortController | null>(null);
+
+  const loadSessions = useCallback(async () => {
+    requestControllerRef.current?.abort();
+    const controller = new AbortController();
+    requestControllerRef.current = controller;
+    setSessionsResult(null);
+    setIsLoading(true);
+    try {
+      const result = await fetchSessionsListFromClient(
+        { status: "closed" },
+        { signal: controller.signal }
+      );
+      if (!controller.signal.aborted) setSessionsResult(result);
+    } finally {
+      if (!controller.signal.aborted) setIsLoading(false);
+      if (requestControllerRef.current === controller) {
+        requestControllerRef.current = null;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSessions();
+    return () => requestControllerRef.current?.abort();
+  }, [loadSessions]);
+
+  const sessions = (sessionsResult?.data?.items ?? [])
+    .filter((item) => item.status === "closed")
+    .sort((left, right) => {
+      const leftClosedAt = closeDateRank(left.finished_at);
+      const rightClosedAt = closeDateRank(right.finished_at);
+      if (leftClosedAt !== rightClosedAt) {
+        return rightClosedAt > leftClosedAt ? 1 : -1;
+      }
+      const startOrder = Date.parse(right.started_at) - Date.parse(left.started_at);
+      if (Number.isFinite(startOrder) && startOrder !== 0) return startOrder;
+      return right.id.localeCompare(left.id);
+    });
 
   return (
     <div className="space-y-6">
@@ -56,9 +106,8 @@ export default async function HistorialPage() {
               Historial de Casos y Resoluciones
             </h1>
             <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-[#556C77]">
-              Consulta las sesiones iniciadas y finalizadas junto con su
-              diagnóstico emitido, la evaluación persistida de SWI-Prolog, la
-              duración total y el acceso directo al informe clínico.
+              Consulta los casos cerrados, su fecha de cierre, dificultad,
+              duración y puntaje, y vuelve a abrir el informe final persistido.
             </p>
           </div>
           <Link
@@ -71,7 +120,15 @@ export default async function HistorialPage() {
         </div>
       </section>
 
-      {!sessionsResult.ok ? (
+      {isLoading ? (
+        <section
+          role="status"
+          aria-live="polite"
+          className="rounded-2xl border border-[#E2E8EC] bg-white p-8 text-sm text-[#556C77]"
+        >
+          Cargando historial de casos resueltos…
+        </section>
+      ) : !sessionsResult?.ok ? (
         <section
           role="alert"
           className="rounded-2xl border border-[#BE123C]/30 bg-white p-8"
@@ -86,13 +143,20 @@ export default async function HistorialPage() {
                   No se pudo recuperar el historial de sesiones
                 </h2>
                 <p className="mt-1 text-sm text-[#556C77]">
-                  {sessionsResult.error ??
+                  {sessionsResult?.error ??
                     "Error de comunicación con el servidor de sesiones."}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2.5">
-              <RetryPageButton />
+              <button
+                type="button"
+                onClick={() => void loadSessions()}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#BE123C] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#9F1239]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Reintentar</span>
+              </button>
               <Link
                 href="/casos"
                 className="inline-flex items-center gap-2 rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] px-4 py-2 text-xs font-semibold text-[#0E2630] hover:bg-[#E7EEF1]"
@@ -108,12 +172,12 @@ export default async function HistorialPage() {
             <FileClock className="h-6 w-6" strokeWidth={1.75} />
           </span>
           <h2 className="mt-4 text-base font-semibold text-[#0E2630]">
-            Aún no hay sesiones registradas
+            Aún no hay casos resueltos
           </h2>
           <p className="mx-auto mt-1.5 max-w-lg text-sm leading-relaxed text-[#556C77]">
-            Cuando inicies o finalices un expediente clínico desde la sala de
-            consulta, aparecerá aquí con su duración, bitácora y acceso al
-            informe persistido.
+            Al cerrar una sesión, el caso aparecerá aquí con su duración y el
+            enlace a su informe final. Las sesiones que siguen abiertas no se
+            incluyen en este historial.
           </p>
 
           <div className="mx-auto mt-6 grid max-w-2xl gap-3 text-left sm:grid-cols-2">
@@ -168,6 +232,15 @@ export default async function HistorialPage() {
           <div className="mt-4 space-y-3">
             {sessions.map((item) => {
               const isClosed = item.status === "closed";
+              const difficultyLabel = item.difficulty
+                ? DIFFICULTY_LABELS[item.difficulty] ?? item.difficulty
+                : "—";
+              const scoreLabel =
+                typeof item.score === "number" && Number.isFinite(item.score)
+                  ? new Intl.NumberFormat("es-GT", {
+                      maximumFractionDigits: 2,
+                    }).format(item.score)
+                  : "—";
               const outcomeInfo = item.outcome
                 ? OUTCOME_BADGE[item.outcome] ?? OUTCOME_BADGE.parcial
                 : null;
@@ -197,7 +270,7 @@ export default async function HistorialPage() {
                         <span>{isClosed ? "Cerrada" : "En curso"}</span>
                       </span>
                       <span className="rounded-md border border-[#DCE5E9] bg-white px-2 py-0.5 text-[11px] text-[#556C77]">
-                        {DIFFICULTY_LABELS[item.difficulty] ?? item.difficulty}
+                        {difficultyLabel}
                       </span>
                       {isClosed && outcomeInfo && (
                         <span
@@ -209,13 +282,16 @@ export default async function HistorialPage() {
                     </div>
 
                     <h3 className="text-sm font-semibold text-[#0E2630]">
-                      {item.case_title}
+                      {item.case_title?.trim() || item.case_id || "Caso sin nombre"}
                     </h3>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#556C77]">
                       <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                         <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        {formatDurationMMSS(item.duration_seconds)}
+                        Duración: {formatDurationMMSS(item.duration_seconds, "—")}
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        Puntaje: {scoreLabel}
                       </span>
                       <span className="font-mono tabular-nums">
                         {item.actions_count} acciones
@@ -223,11 +299,9 @@ export default async function HistorialPage() {
                       <span className="font-mono text-[11px] tabular-nums">
                         Inicio: {formatDateTimeGT(item.started_at)} (GT)
                       </span>
-                      {isClosed && item.finished_at && (
-                        <span className="font-mono text-[11px] tabular-nums">
-                          Cierre: {formatDateTimeGT(item.finished_at)} (GT)
-                        </span>
-                      )}
+                      <span className="font-mono text-[11px] tabular-nums">
+                        Cierre: {formatDateTimeGT(item.finished_at)} (GT)
+                      </span>
                     </div>
 
                     {isClosed && item.user_diagnosis_name && (
@@ -256,7 +330,7 @@ export default async function HistorialPage() {
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {isClosed && item.has_report ? (
+                    {item.has_report ? (
                       <Link
                         href={`/consulta/${encodeURIComponent(item.id)}/informe`}
                         className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945]"
@@ -266,13 +340,9 @@ export default async function HistorialPage() {
                         <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
                       </Link>
                     ) : (
-                      <Link
-                        href={`/consulta/${encodeURIComponent(item.id)}`}
-                        className="inline-flex items-center gap-2 rounded-xl border border-[#104B5A] bg-white px-4 py-2 text-xs font-semibold text-[#104B5A] transition-colors hover:bg-[#EDF5F7]"
-                      >
-                        <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        <span>Reanudar</span>
-                      </Link>
+                      <span className="rounded-xl border border-[#DCE5E9] bg-white px-4 py-2 text-xs font-medium text-[#556C77]">
+                        Informe no disponible
+                      </span>
                     )}
                   </div>
                 </article>
