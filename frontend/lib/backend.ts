@@ -318,6 +318,7 @@ export interface SessionDetailResponse {
   started_at: string;
   finished_at: string | null;
   duration_seconds: number | null;
+  server_now?: string | null;
   paciente: PatientPublicInfo;
   acciones_disponibles: GroupedActionsCatalog;
   evaluacion_prolog: CandidateEvaluationItem[];
@@ -360,6 +361,7 @@ export interface SessionActionsListResponse {
   started_at: string;
   finished_at: string | null;
   duration_seconds: number | null;
+  server_now?: string | null;
   actions_count: number;
   actions: SessionActionLogItem[];
 }
@@ -373,6 +375,7 @@ export interface SessionListItem {
   started_at: string;
   finished_at: string | null;
   duration_seconds: number | null;
+  server_now?: string | null;
   actions_count: number;
   hints_used: number;
   hints_limit: number;
@@ -389,6 +392,7 @@ export interface SessionListItem {
 export interface SessionListResponse {
   items: SessionListItem[];
   total: number;
+  server_now?: string | null;
 }
 
 export interface SessionReportResponse {
@@ -404,6 +408,7 @@ export interface SessionReportResponse {
   started_at: string;
   finished_at: string;
   duration_seconds: number;
+  server_now?: string | null;
   actions_count: number;
   user_diagnosis: string;
   user_diagnosis_name: string;
@@ -432,6 +437,7 @@ export interface SessionReportResponse {
 export interface FinishSessionResponse {
   already_closed: boolean;
   report: SessionReportResponse;
+  server_now?: string | null;
 }
 
 export interface EvidenciaItem {

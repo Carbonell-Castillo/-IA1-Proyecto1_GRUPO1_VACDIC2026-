@@ -270,43 +270,73 @@ export function ConsultationWorkspace({
     };
   }, []);
 
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => {
-    if (session.status === "closed") {
-      if (typeof session.duration_seconds === "number") {
-        return session.duration_seconds;
+  const computeServerAnchoredElapsedSeconds = (
+    targetSession: SessionDetailResponse
+  ): number => {
+    if (targetSession.status === "closed") {
+      if (typeof targetSession.duration_seconds === "number") {
+        return Math.max(0, Math.floor(targetSession.duration_seconds));
       }
-      if (session.finished_at) {
-        return Math.max(
-          0,
-          Math.floor(
-            (Date.parse(session.finished_at) - Date.parse(session.started_at)) /
-              1000
-          )
-        );
+      if (targetSession.finished_at) {
+        const startedMs = Date.parse(targetSession.started_at);
+        const finishedMs = Date.parse(targetSession.finished_at);
+        if (Number.isFinite(startedMs) && Number.isFinite(finishedMs)) {
+          return Math.max(0, Math.floor((finishedMs - startedMs) / 1000));
+        }
       }
     }
-    return Math.max(
-      0,
-      Math.floor((Date.now() - Date.parse(session.started_at)) / 1000)
-    );
-  });
+
+    const startedMs = Date.parse(targetSession.started_at);
+    const serverNowMs = targetSession.server_now
+      ? Date.parse(targetSession.server_now)
+      : Number.NaN;
+    if (Number.isFinite(startedMs) && Number.isFinite(serverNowMs)) {
+      return Math.max(0, Math.floor((serverNowMs - startedMs) / 1000));
+    }
+    if (typeof targetSession.duration_seconds === "number") {
+      return Math.max(0, Math.floor(targetSession.duration_seconds));
+    }
+    return 0;
+  };
+
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() =>
+    computeServerAnchoredElapsedSeconds(session)
+  );
 
   useEffect(() => {
     if (session.status !== "open") {
-      if (typeof session.duration_seconds === "number") {
-        setElapsedSeconds(session.duration_seconds);
-      }
+      setElapsedSeconds(computeServerAnchoredElapsedSeconds(session));
       return;
     }
 
     const startedMs = Date.parse(session.started_at);
+    const serverNowMs = session.server_now
+      ? Date.parse(session.server_now)
+      : Number.NaN;
+    const baseElapsedMs =
+      Number.isFinite(startedMs) && Number.isFinite(serverNowMs)
+        ? Math.max(0, serverNowMs - startedMs)
+        : typeof session.duration_seconds === "number"
+          ? Math.max(0, session.duration_seconds * 1000)
+          : Number.isFinite(startedMs)
+            ? Math.max(0, Date.now() - startedMs)
+            : 0;
+    const mountedAtClientMs = Date.now();
+
     const updateClock = () => {
-      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedMs) / 1000)));
+      const liveElapsedMs = baseElapsedMs + (Date.now() - mountedAtClientMs);
+      setElapsedSeconds(Math.max(0, Math.floor(liveElapsedMs / 1000)));
     };
     updateClock();
     const timer = setInterval(updateClock, 1000);
     return () => clearInterval(timer);
-  }, [session.status, session.started_at, session.duration_seconds]);
+  }, [
+    session.status,
+    session.started_at,
+    session.finished_at,
+    session.duration_seconds,
+    session.server_now,
+  ]);
 
   async function syncClosedSessionFromServer(noticeMessage?: string) {
     isClosedRef.current = true;
@@ -612,6 +642,7 @@ export function ConsultationWorkspace({
         status: "closed",
         finished_at: report.finished_at,
         duration_seconds: report.duration_seconds,
+        server_now: report.finished_at,
         actions_count: report.actions_count,
         has_report: true,
         evaluacion_prolog: report.evaluacion_prolog,
@@ -703,8 +734,16 @@ export function ConsultationWorkspace({
               </p>
               <p className="mt-0.5 flex items-center justify-end gap-1.5 font-mono text-base font-semibold tabular-nums text-white">
                 <Clock className="h-4 w-4 text-teal-300" strokeWidth={1.75} />
-                <span>{formatDurationMMSS(elapsedSeconds)}</span>
+                <span data-testid="session-timer">
+                  {formatDurationMMSS(elapsedSeconds)}
+                </span>
               </p>
+              <span
+                data-testid="session-timer-status"
+                className="mt-0.5 block text-[10px] font-medium text-slate-300"
+              >
+                {session.status === "closed" ? "Congelado" : "Activo"}
+              </span>
             </div>
 
             <div className="rounded-xl border border-white/15 bg-white/[0.07] px-4 py-2 text-right">
