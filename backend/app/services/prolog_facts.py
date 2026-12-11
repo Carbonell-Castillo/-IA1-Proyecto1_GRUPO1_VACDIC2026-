@@ -189,6 +189,7 @@ def _query_cases_for_prolog(db: Session, only_active: bool = True) -> list[Case]
             selectinload(Case.risk_factors),
             selectinload(Case.statements),
         )
+        .execution_options(populate_existing=True)
         .order_by(Case.id)
     )
     if only_active:
