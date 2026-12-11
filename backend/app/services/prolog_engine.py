@@ -593,6 +593,53 @@ class PrologEngine:
                 )
         return result
 
+    def list_loaded_medications(self) -> list[dict[str, Any]]:
+        """Consulta los medicamentos dinámicos db_medicamento* activos en SWI-Prolog."""
+        with self._lock:
+            self._ensure_loaded_locked()
+            self._ensure_dynamic_declared_locked()
+            rows = list(
+                self._prolog.query(
+                    "db_medicamento(MedId, Nombre, PrincipioActivo, Clase, Presentacion, Via, Activo)"
+                )
+            )
+            limits = list(
+                self._prolog.query(
+                    "db_medicamento_limites(MedId, EdadMin, EdadMax, SeguroEmb)"
+                )
+            )
+
+        limits_by_med = {
+            str(row["MedId"]): {
+                "edad_min_anios": (
+                    None
+                    if str(row["EdadMin"]) == "no_aplica"
+                    else float(row["EdadMin"])
+                ),
+                "edad_max_anios": (
+                    None
+                    if str(row["EdadMax"]) == "no_aplica"
+                    else float(row["EdadMax"])
+                ),
+                "seguro_embarazo": str(row["SeguroEmb"]),
+            }
+            for row in limits
+        }
+
+        return [
+            {
+                "id": str(row["MedId"]),
+                "nombre_comercial_o_generico": str(row["Nombre"]),
+                "principio_activo": str(row["PrincipioActivo"]),
+                "clase_farmacologica": str(row["Clase"]),
+                "presentacion": str(row["Presentacion"]),
+                "via": str(row["Via"]),
+                "activo": str(row["Activo"]) == "true",
+                **limits_by_med.get(str(row["MedId"]), {}),
+            }
+            for row in sorted(rows, key=lambda item: str(item["MedId"]))
+        ]
+
     def list_active_catalog_medicines(self) -> list[dict[str, Any]]:
         """Consulta medicamento_catalogo/7 activo directamente en SWI-Prolog."""
         with self._lock:

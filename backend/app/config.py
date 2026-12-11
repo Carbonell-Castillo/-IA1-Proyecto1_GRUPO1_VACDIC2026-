@@ -5,6 +5,12 @@ from pathlib import Path
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_SEED_DIR = Path(__file__).resolve().parents[1] / "data" / "casos"
+DEFAULT_MEDICATION_SEED_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "data"
+    / "medicamentos"
+    / "catalogo_medicamentos.json"
+)
 
 
 def normalize_database_url(raw_url: str) -> str:
@@ -28,6 +34,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
     auto_seed_on_startup: bool = True
     seed_data_dir: str = str(DEFAULT_SEED_DIR)
+    medication_seed_path: str = str(DEFAULT_MEDICATION_SEED_PATH)
 
     @property
     def sqlalchemy_database_url(self) -> str:

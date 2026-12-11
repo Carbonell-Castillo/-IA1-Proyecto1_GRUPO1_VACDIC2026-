@@ -14,6 +14,10 @@ from app.schemas.admin_cases import (
     AdminCaseDetailResponse,
     AdminCaseListResponse,
 )
+from app.schemas.admin_medications import (
+    AdminMedicationDetailResponse,
+    AdminMedicationListResponse,
+)
 from app.schemas.prolog import BaseConocimientoResponse
 from app.services.case_admin import (
     CaseAdminError,
@@ -21,6 +25,12 @@ from app.services.case_admin import (
     get_admin_case_detail,
     list_admin_cases,
     update_admin_case,
+)
+from app.services.medication_admin import (
+    create_admin_medication,
+    get_admin_medication_detail,
+    list_admin_medications,
+    update_admin_medication,
 )
 from app.services.prolog_engine import prolog_engine
 
@@ -135,5 +145,58 @@ def update_admin_case_endpoint(
     """Actualiza un caso y su paciente conservando IDs existentes en transacción única."""
     try:
         return update_admin_case(db, case_id, payload)
+    except CaseAdminError as exc:
+        return _error_response(exc)
+
+
+@router.get("/medications", response_model=AdminMedicationListResponse)
+def read_admin_medications(
+    _authorized: None = Depends(require_admin_access),
+    db: OrmSession = Depends(get_db),
+) -> AdminMedicationListResponse:
+    """Lista los medicamentos del catálogo persistidos en PostgreSQL."""
+    return list_admin_medications(db)
+
+
+@router.get("/medications/{medication_id}", response_model=AdminMedicationDetailResponse)
+def read_admin_medication_detail(
+    medication_id: str,
+    _authorized: None = Depends(require_admin_access),
+    db: OrmSession = Depends(get_db),
+) -> AdminMedicationDetailResponse | JSONResponse:
+    """Devuelve el detalle editable completo de un medicamento y sus hechos Prolog."""
+    try:
+        return get_admin_medication_detail(db, medication_id)
+    except CaseAdminError as exc:
+        return _error_response(exc)
+
+
+@router.post(
+    "/medications",
+    response_model=AdminMedicationDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_admin_medication_endpoint(
+    payload: Any = Body(...),
+    _authorized: None = Depends(require_admin_access),
+    db: OrmSession = Depends(get_db),
+) -> AdminMedicationDetailResponse | JSONResponse:
+    """Crea un medicamento en PostgreSQL y recarga SWI-Prolog tras confirmar."""
+    try:
+        return create_admin_medication(db, payload)
+    except CaseAdminError as exc:
+        return _error_response(exc)
+
+
+@router.put("/medications/{medication_id}", response_model=AdminMedicationDetailResponse)
+def update_admin_medication_endpoint(
+    medication_id: str,
+    payload: Any = Body(...),
+    _authorized: None = Depends(require_admin_access),
+    db: OrmSession = Depends(get_db),
+) -> AdminMedicationDetailResponse | JSONResponse:
+    """Actualiza un medicamento conservando su ID y recargando SWI-Prolog post-commit."""
+    try:
+        return update_admin_medication(db, medication_id, payload)
     except CaseAdminError as exc:
         return _error_response(exc)

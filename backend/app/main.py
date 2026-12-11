@@ -16,18 +16,22 @@ from app.routers.cases import router as cases_router
 from app.routers.sessions import router as sessions_router
 from app.routers.prolog import router as prolog_router
 from app.services.case_loader import seed_default_cases
+from app.services.medication_loader import seed_default_medications
 from app.services.prolog_engine import prolog_engine
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
-    """Ejecuta el seed inicial de casos cuando la base ya fue migrada."""
+    """Ejecuta el seed inicial de casos y catálogo farmacéutico tras migrar."""
     if settings.auto_seed_on_startup:
         db = SessionLocal()
         try:
             tables = set(inspect(db.bind).get_table_names())
             if "cases" in tables:
                 seed_default_cases(db)
+            if "medications" in tables:
+                seed_default_medications(db)
+            if "cases" in tables or "medications" in tables:
                 prolog_engine.sync_facts_from_db(db)
         finally:
             db.close()
