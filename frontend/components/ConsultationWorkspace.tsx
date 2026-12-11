@@ -616,6 +616,7 @@ export function ConsultationWorkspace({
         has_report: true,
         evaluacion_prolog: report.evaluacion_prolog,
         bitacora: report.bitacora,
+        puntuacion: report.puntuacion ?? prev.puntuacion,
         resumen_cierre: {
           user_diagnosis: report.user_diagnosis,
           user_diagnosis_name: report.user_diagnosis_name,
@@ -714,6 +715,20 @@ export function ConsultationWorkspace({
                 {revealedItemsCount} / {totalItems}
               </p>
             </div>
+
+            {session.puntuacion && (
+              <div
+                className="rounded-xl border border-white/15 bg-white/[0.07] px-4 py-2 text-right"
+                title={`Preguntas: ${session.puntuacion.preguntas} · Pruebas: ${session.puntuacion.pruebas} · Pistas: ${session.puntuacion.pistas}`}
+              >
+                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+                  Puntaje
+                </p>
+                <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-white">
+                  {session.puntuacion.puntaje} pts
+                </p>
+              </div>
+            )}
 
             <Link
               href="/casos"

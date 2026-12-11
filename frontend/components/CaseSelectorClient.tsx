@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -17,6 +17,7 @@ import {
   RotateCcw,
   Shield,
   SlidersHorizontal,
+  Shuffle,
 } from "lucide-react";
 import { SessionStartModal } from "@/components/SessionStartModal";
 import {
@@ -27,6 +28,7 @@ import {
   type CaseStatus,
   type CasesResponse,
 } from "@/lib/backend";
+import { selectRandomItem } from "@/lib/random-case";
 
 export interface CaseCardProps {
   caseItem: CaseListItem;
@@ -241,18 +243,32 @@ export function CaseSelectorClient({
   const [estado, setEstado] = useState<CaseStatus | "">(initialStatus);
   const [loadingCases, setLoadingCases] = useState(false);
   const [modalCase, setModalCase] = useState<CaseListItem | null>(null);
+  const latestCasesRequest = useRef(0);
+  const casesRequestPending = useRef(false);
 
   async function fetchFilteredCases(nextDiff: string, nextEstado: string) {
+    const requestId = ++latestCasesRequest.current;
+    casesRequestPending.current = true;
     setLoadingCases(true);
-    const result = await fetchCasesFromClient({
-      dificultad: nextDiff || undefined,
-      estado: nextEstado || undefined,
-    });
-    setCasesState(result);
-    if (result.ok && result.data && !nextDiff && !nextEstado) {
-      setGlobalCatalogItems(result.data.items);
+    try {
+      const result = await fetchCasesFromClient({
+        dificultad: nextDiff || undefined,
+        estado: nextEstado || undefined,
+      });
+      if (requestId !== latestCasesRequest.current) {
+        return;
+      }
+
+      setCasesState(result);
+      if (result.ok && result.data && !nextDiff && !nextEstado) {
+        setGlobalCatalogItems(result.data.items);
+      }
+    } finally {
+      if (requestId === latestCasesRequest.current) {
+        casesRequestPending.current = false;
+        setLoadingCases(false);
+      }
     }
-    setLoadingCases(false);
   }
 
   function handleClearFilters() {
@@ -269,6 +285,24 @@ export function CaseSelectorClient({
       return;
     }
     router.push(`/consulta?caseId=${encodeURIComponent(caseItem.id)}`);
+  }
+
+  function handleRandomCase() {
+    if (casesRequestPending.current || loadingCases || !casesState.ok) {
+      return;
+    }
+
+    const selectedCase = selectRandomItem(casesState.data?.items ?? []);
+    if (!selectedCase) {
+      return;
+    }
+
+    if (selectedCase.estado === "en_progreso") {
+      handleResumeSession(selectedCase);
+      return;
+    }
+
+    setModalCase(selectedCase);
   }
 
   function handleViewReport(caseItem: CaseListItem) {
@@ -445,7 +479,6 @@ export function CaseSelectorClient({
                     <button
                       key={opt.value || "all-diff"}
                       type="button"
-                      disabled={loadingCases}
                       aria-pressed={active}
                       onClick={() => {
                         setDificultad(opt.value);
@@ -481,7 +514,6 @@ export function CaseSelectorClient({
                     <button
                       key={opt.value || "all-status"}
                       type="button"
-                      disabled={loadingCases}
                       aria-pressed={active}
                       onClick={() => {
                         setEstado(opt.value);
@@ -518,7 +550,6 @@ export function CaseSelectorClient({
             {hasActiveFilters && (
               <button
                 type="button"
-                disabled={loadingCases}
                 onClick={handleClearFilters}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-3 py-1.5 text-xs font-medium text-[#0E2630] hover:bg-[#F3F6F7] disabled:cursor-wait disabled:opacity-60"
               >
@@ -526,6 +557,23 @@ export function CaseSelectorClient({
                 <span>Limpiar filtros</span>
               </button>
             )}
+
+            <button
+              type="button"
+              data-testid="random-case-button"
+              onClick={handleRandomCase}
+              disabled={
+                loadingCases || !casesState.ok || items.length === 0
+              }
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#104B5A] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945] disabled:cursor-wait disabled:opacity-60"
+            >
+              {loadingCases ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+              ) : (
+                <Shuffle className="h-3.5 w-3.5" strokeWidth={1.75} />
+              )}
+              <span>Caso al azar</span>
+            </button>
 
             {filterBarActions}
           </div>
@@ -591,11 +639,10 @@ export function CaseSelectorClient({
             <Inbox className="h-6 w-6" strokeWidth={1.75} />
           </span>
           <h2 className="mt-4 text-base font-semibold text-[#0E2630]">
-            Sin coincidencias en el catálogo
+            No hay casos disponibles para esos filtros
           </h2>
           <p className="mx-auto mt-1 max-w-md text-sm text-[#556C77]">
-            No hay casos clínicos activos que coincidan con la combinación de
-            filtros seleccionada.
+            Cambia o limpia los filtros para ver otros casos clínicos.
           </p>
           {hasActiveFilters && (
             <button

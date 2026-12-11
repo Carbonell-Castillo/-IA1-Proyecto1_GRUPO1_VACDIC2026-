@@ -250,6 +250,17 @@ class ContradictionItem(BaseModel):
     regla_id: str
 
 
+class SessionScore(BaseModel):
+    """Puntaje de la sesión según la fórmula de O02 (#40)."""
+
+    puntaje: float
+    puntaje_investigacion: int
+    preguntas: int
+    pruebas: int
+    pistas: int
+    factor_resultado: float | None = None
+
+
 class AlarmItem(BaseModel):
     """Alarma activada en SWI-Prolog por una evidencia ya revelada."""
 
@@ -370,6 +381,7 @@ class SessionDetailResponse(BaseModel):
     requiere_referencia: bool = False
     alarmas: list[AlarmItem] = Field(default_factory=list)
     complicaciones: list[ComplicationItem] = Field(default_factory=list)
+    puntuacion: SessionScore | None = None
     linea_temporal: list[TimelineEventItem] = Field(default_factory=list)
     bitacora: list[SessionActionLogItem]
     resumen_cierre: SessionClosureSummary | None = None
@@ -436,6 +448,7 @@ class SessionListItem(BaseModel):
     engine_diagnosis_name: str | None = None
     outcome: str | None = None
     clinical_notes: str | None = None
+    score: float | None = None
 
 
 class SessionListResponse(BaseModel):
@@ -475,6 +488,7 @@ class SessionReportResponse(BaseModel):
     diagnostico_prolog: DiagnosticoPrologSummary | None = None
     contradicciones: list[ContradictionItem] = Field(default_factory=list)
     farmacia: PharmacyReportData | None = None
+    puntuacion: SessionScore | None = None
     activated_rules: list[str]
     probability_breakdown: dict[str, Any]
     recommended_treatments: list[Any] = Field(default_factory=list)
