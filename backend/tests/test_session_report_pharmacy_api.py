@@ -654,3 +654,119 @@ def test_dynamic_case_missing_patient_data_and_boundary_report_status() -> None:
                 db.delete(c_row)
             db.commit()
             prolog_engine.sync_facts_from_db(db)
+
+
+def test_repeated_finish_keeps_single_report_and_isolates_second_session_of_same_case() -> None:
+    """Repetir finish mantiene 1 único SessionReport y no altera una segunda sesión del mismo caso."""
+    created_ids: list[str] = []
+    try:
+        with TestClient(app) as client:
+            sess_a = client.post(
+                "/sessions",
+                json={"case_id": "caso_digestivo_01", "difficulty": "dificil"},
+            )
+            sess_b = client.post(
+                "/sessions",
+                json={"case_id": "caso_digestivo_01", "difficulty": "normal"},
+            )
+            assert sess_a.status_code == 201
+            assert sess_b.status_code == 201
+            sid_a = sess_a.json()["id"]
+            sid_b = sess_b.json()["id"]
+            created_ids.extend([sid_a, sid_b])
+
+            _reveal(client, sid_a, "revelar_evidencia", "ev_vomitos_repetidos")
+            _reveal(client, sid_a, "revelar_evidencia", "ev_deshidratacion_alarma")
+
+            for act_type, target in (
+                ("revelar_evidencia", "ev_nauseas_intensas"),
+                ("revelar_evidencia", "ev_vomitos_repetidos"),
+                ("revelar_evidencia", "ev_colico_abdominal"),
+                ("revelar_evidencia", "ev_diarrea_acuosa"),
+                ("revelar_antecedente", "ant_ingesta_alimento_riesgo"),
+            ):
+                _reveal(client, sid_b, act_type, target)
+
+            finish_a_1 = client.post(
+                f"/sessions/{sid_a}/finish",
+                json={
+                    "user_diagnosis": "intoxicacion_alimentaria",
+                    "clinical_notes": "Cierre inicial con alarma.",
+                },
+            )
+            finish_a_2 = client.post(
+                f"/sessions/{sid_a}/finish",
+                json={
+                    "user_diagnosis": "amebiasis",
+                    "clinical_notes": "Segundo intento de cierre.",
+                },
+            )
+            assert finish_a_1.status_code == 200
+            assert finish_a_2.status_code == 200
+            body_a_1 = finish_a_1.json()
+            body_a_2 = finish_a_2.json()
+            assert body_a_1["already_closed"] is False
+            assert body_a_2["already_closed"] is True
+
+            report_a = body_a_1["report"]
+            assert body_a_2["report"]["report_id"] == report_a["report_id"]
+            assert report_a["referral_required"] is True
+            assert report_a["farmacia"]["estado_farmacia"] == "referencia_prioritaria"
+
+            with SessionLocal() as db:
+                count_a = db.scalar(
+                    select(func.count(SessionReport.id)).where(
+                        SessionReport.session_id == UUID(sid_a)
+                    )
+                )
+                assert count_a == 1
+
+            # Verificar que session_b sigue abierta e intacta tras cerrar session_a.
+            detail_b = client.get(f"/sessions/{sid_b}")
+            assert detail_b.status_code == 200
+            detail_b_body = detail_b.json()
+            assert detail_b_body["status"] == "open"
+            assert detail_b_body["actions_count"] == 5
+            assert detail_b_body["requiere_referencia"] is False
+            assert [b["target_id"] for b in detail_b_body["bitacora"]] == [
+                "ev_nauseas_intensas",
+                "ev_vomitos_repetidos",
+                "ev_colico_abdominal",
+                "ev_diarrea_acuosa",
+                "ant_ingesta_alimento_riesgo",
+            ]
+
+            finish_b = client.post(
+                f"/sessions/{sid_b}/finish",
+                json={
+                    "user_diagnosis": "intoxicacion_alimentaria",
+                    "clinical_notes": "Cierre independiente sin alarma.",
+                },
+            )
+            assert finish_b.status_code == 200
+            assert finish_b.json()["already_closed"] is False
+            report_b = finish_b.json()["report"]
+            assert report_b["report_id"] != report_a["report_id"]
+            assert report_b["referral_required"] is False
+            assert report_b["farmacia"]["estado_farmacia"] == "alternativa_recomendada"
+            assert any(
+                item["medicamento_id"] == "med_ondansetron_4_tab"
+                for item in report_b["farmacia"]["recomendados"]
+            )
+
+            get_a = client.get(f"/sessions/{sid_a}/report")
+            get_b = client.get(f"/sessions/{sid_b}/report")
+            assert get_a.status_code == 200
+            assert get_b.status_code == 200
+            assert get_a.json() == report_a
+            assert get_b.json() == report_b
+
+            list_resp = client.get("/sessions", params={"case_id": "caso_digestivo_01"})
+            assert list_resp.status_code == 200
+            items_by_id = {item["id"]: item for item in list_resp.json()["items"]}
+            assert items_by_id[sid_a]["has_report"] is True
+            assert items_by_id[sid_b]["has_report"] is True
+            assert items_by_id[sid_a]["actions_count"] == 2
+            assert items_by_id[sid_b]["actions_count"] == 5
+    finally:
+        _cleanup(created_ids)
