@@ -213,9 +213,13 @@ export default async function HistorialPage() {
                     </h3>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#556C77]">
-                      <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+                      <span
+                        data-testid="history-session-duration"
+                        className="inline-flex items-center gap-1 font-mono tabular-nums"
+                      >
                         <Clock className="h-3.5 w-3.5" strokeWidth={1.75} />
-                        {formatDurationMMSS(item.duration_seconds)}
+                        {formatDurationMMSS(item.duration_seconds)} ·{" "}
+                        {isClosed ? "congelada" : "en curso"}
                       </span>
                       <span className="font-mono tabular-nums">
                         {item.actions_count} acciones
