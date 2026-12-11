@@ -74,7 +74,10 @@ interface AdminMedicationFormState {
 
 function nullableNumberToString(val: number | string | null | undefined): string {
   if (val === null || val === undefined) return "";
-  return String(val);
+  const trimmed = String(val).trim();
+  if (!trimmed) return "";
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) ? String(parsed) : trimmed;
 }
 
 function parseOptionalNumberInput(raw: string): number | null {
@@ -1380,6 +1383,45 @@ export function AdminMedicationForm({
                       />
                     </div>
                   </div>
+
+                  {(Boolean(form.dosis_referencia.tabla_peso_kg?.length) ||
+                    Boolean(form.dosis_referencia.dosis_por_kg_dia)) && (
+                    <div className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-3.5 text-xs text-[#3B525E]">
+                      <p className="font-semibold text-[#0E2630]">
+                        Reglas ponderales asociadas (conservadas al guardar)
+                      </p>
+                      {form.dosis_referencia.tabla_peso_kg &&
+                        form.dosis_referencia.tabla_peso_kg.length > 0 && (
+                          <p className="mt-1">
+                            Tabla por bandas de peso:{" "}
+                            <span className="font-mono font-medium">
+                              {form.dosis_referencia.tabla_peso_kg.length}{" "}
+                              banda(s) configurada(s)
+                            </span>
+                            .
+                          </p>
+                        )}
+                      {form.dosis_referencia.dosis_por_kg_dia && (
+                        <p className="mt-1">
+                          Posología por kg/día:{" "}
+                          <span className="font-mono font-medium">
+                            {String(
+                              form.dosis_referencia.dosis_por_kg_dia.min ?? ""
+                            )}
+                            –
+                            {String(
+                              form.dosis_referencia.dosis_por_kg_dia.max ?? ""
+                            )}{" "}
+                            {String(
+                              form.dosis_referencia.dosis_por_kg_dia.unidad ??
+                                "mg/kg/dia"
+                            )}
+                          </span>
+                          .
+                        </p>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className="space-y-4 border-t border-[#EDF2F4] pt-5">
