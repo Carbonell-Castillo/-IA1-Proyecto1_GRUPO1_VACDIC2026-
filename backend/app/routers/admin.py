@@ -1,12 +1,27 @@
-"""Consultas de solo lectura del módulo administrativo."""
+"""Endpoints del módulo administrativo protegidos por token Bearer."""
 
 from hmac import compare_digest
+from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, status
+from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from sqlalchemy.orm import Session as OrmSession
 
 from app.config import settings
+from app.db import get_db
+from app.schemas.admin_cases import (
+    AdminCaseDetailResponse,
+    AdminCaseListResponse,
+)
 from app.schemas.prolog import BaseConocimientoResponse
+from app.services.case_admin import (
+    CaseAdminError,
+    create_admin_case,
+    get_admin_case_detail,
+    list_admin_cases,
+    update_admin_case,
+)
 from app.services.prolog_engine import prolog_engine
 
 router = APIRouter(prefix="/admin", tags=["administracion"])
@@ -58,3 +73,63 @@ def read_knowledge_base(
         casos=cases,
         catalogo_farmacia={"estado": "integrada", "hechos": medicines},
     )
+
+
+def _error_response(exc: CaseAdminError) -> JSONResponse:
+    content: dict[str, Any] = {"detail": exc.detail}
+    if exc.errors:
+        content["errors"] = exc.errors
+    return JSONResponse(status_code=exc.status_code, content=content)
+
+
+@router.get("/cases", response_model=AdminCaseListResponse)
+def read_admin_cases(
+    _authorized: None = Depends(require_admin_access),
+    db: OrmSession = Depends(get_db),
+) -> AdminCaseListResponse:
+    """Lista los casos persistidos en PostgreSQL para administración."""
+    return list_admin_cases(db)
+
+
+@router.get("/cases/{case_id}", response_model=AdminCaseDetailResponse)
+def read_admin_case_detail(
+    case_id: str,
+    _authorized: None = Depends(require_admin_access),
+    db: OrmSession = Depends(get_db),
+) -> AdminCaseDetailResponse | JSONResponse:
+    """Devuelve el expediente completo editable de un caso clínico."""
+    try:
+        return get_admin_case_detail(db, case_id)
+    except CaseAdminError as exc:
+        return _error_response(exc)
+
+
+@router.post(
+    "/cases",
+    response_model=AdminCaseDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_admin_case_endpoint(
+    payload: Any = Body(...),
+    _authorized: None = Depends(require_admin_access),
+    db: OrmSession = Depends(get_db),
+) -> AdminCaseDetailResponse | JSONResponse:
+    """Crea un caso completo y su paciente en una única transacción atómica."""
+    try:
+        return create_admin_case(db, payload)
+    except CaseAdminError as exc:
+        return _error_response(exc)
+
+
+@router.put("/cases/{case_id}", response_model=AdminCaseDetailResponse)
+def update_admin_case_endpoint(
+    case_id: str,
+    payload: Any = Body(...),
+    _authorized: None = Depends(require_admin_access),
+    db: OrmSession = Depends(get_db),
+) -> AdminCaseDetailResponse | JSONResponse:
+    """Actualiza un caso y su paciente conservando IDs existentes en transacción única."""
+    try:
+        return update_admin_case(db, case_id, payload)
+    except CaseAdminError as exc:
+        return _error_response(exc)
