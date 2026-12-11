@@ -117,7 +117,7 @@ def test_timer_lifecycle_open_reload_close_and_reload_after_close(monkeypatch) -
 
             repeat_finish = client.post(
                 f"/sessions/{sid}/finish",
-                json={"user_diagnosis": "gripe"},
+                json={"user_diagnosis": "influenza"},
             )
             assert repeat_finish.status_code == 200
             assert repeat_finish.json()["already_closed"] is True
