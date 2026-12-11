@@ -49,6 +49,7 @@ from app.schemas.sessions import (
     SessionListItem,
     SessionListResponse,
     SessionReportResponse,
+    SessionScore,
     SessionHintResponse,
     SessionStatus,
     TimelineEventItem,
@@ -60,6 +61,7 @@ from app.services.prolog_engine import (
     _statement_day,
     prolog_engine,
 )
+from app.services.scoring import Puntuacion, calcular_puntuacion
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -476,6 +478,32 @@ def _pick_primary_engine_diagnosis(
     return (best.id, best.nombre)
 
 
+def _session_score(
+    actions: list[SessionAction],
+    case_obj: Case,
+    outcome: str | None = None,
+) -> Puntuacion:
+    """Puntaje de O02 calculado sobre la bitácora de la sesión."""
+    visibles_al_inicio = {
+        ("reveal_evidence", ev.id) for ev in case_obj.evidences if ev.visible_inicio
+    }
+    visibles_al_inicio |= {
+        ("reveal_risk", rf.id) for rf in case_obj.risk_factors if rf.visible_inicio
+    }
+    visibles_al_inicio |= {
+        ("reveal_statement", st.id) for st in case_obj.statements if st.visible_inicio
+    }
+    return calcular_puntuacion(
+        (
+            (act.action_type, act.target_id)
+            for act in actions
+            if (act.action_type, act.target_id) not in visibles_al_inicio
+        ),
+        {ev.id: ev.tipo for ev in case_obj.evidences},
+        outcome,
+    )
+
+
 def _build_closure_summary(report_obj: SessionReport) -> SessionClosureSummary:
     """Construye el resumen persistido del cierre a partir de session_reports."""
     snapshot = report_obj.closure_snapshot or {}
@@ -574,6 +602,11 @@ def _build_report_response(
             ComplicationItem.model_validate(c)
             for c in snapshot.get("complicaciones") or []
         ],
+        puntuacion=(
+            SessionScore.model_validate(snapshot["puntuacion"])
+            if snapshot.get("puntuacion")
+            else None
+        ),
         activated_rules=[str(rule) for rule in (report_obj.activated_rules or [])],
         probability_breakdown=prob_breakdown,
         recommended_treatments=list(report_obj.recommended_treatments or []),
@@ -740,6 +773,20 @@ def _build_session_detail(
         if session_obj.status == "closed" and session_obj.report is not None
         else None
     )
+    stored_score = (
+        (session_obj.report.closure_snapshot or {}).get("puntuacion")
+        if resumen_cierre is not None and session_obj.report is not None
+        else None
+    )
+    if stored_score:
+        puntuacion = SessionScore.model_validate(stored_score)
+    elif resumen_cierre is not None:
+        # Informes previos a O02: puntaje con el resultado ya guardado.
+        puntuacion = SessionScore(
+            **_session_score(ordered_actions, case_obj, resumen_cierre.outcome).as_dict()
+        )
+    else:
+        puntuacion = SessionScore(**_session_score(ordered_actions, case_obj).as_dict())
 
     return SessionDetailResponse(
         id=session_obj.id,
@@ -777,6 +824,7 @@ def _build_session_detail(
         complicaciones=[
             ComplicationItem(**item) for item in alarmas_eval["complicaciones"]
         ],
+        puntuacion=puntuacion,
         linea_temporal=linea_temporal,
         bitacora=bitacora,
         resumen_cierre=resumen_cierre,
@@ -866,6 +914,7 @@ def list_sessions(
                 clinical_notes=(
                     report.clinical_notes if is_closed_with_report and report else None
                 ),
+                score=float(sess.score) if sess.score is not None else None,
             )
         )
 
@@ -1393,6 +1442,7 @@ def finish_session(
 
     normalized_diff = _normalize_difficulty(locked_session.difficulty)
     referral_required = alarmas_eval["requiere_referencia"]
+    puntuacion = _session_score(ordered_actions, case_obj, outcome)
 
     closure_snapshot: dict[str, Any] = {
         "case_title": case_obj.titulo,
@@ -1408,11 +1458,13 @@ def finish_session(
         "bitacora": [b.model_dump(mode="json") for b in bitacora_items],
         "alarmas": alarmas_eval["alarmas"],
         "complicaciones": alarmas_eval["complicaciones"],
+        "puntuacion": puntuacion.as_dict(),
     }
 
     locked_session.status = "closed"
     locked_session.finished_at = finished_at
     locked_session.duration_seconds = duration_seconds
+    locked_session.score = puntuacion.puntaje
 
     report_obj = SessionReport(
         session_id=locked_session.id,
