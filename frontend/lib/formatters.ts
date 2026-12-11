@@ -58,3 +58,103 @@ export function formatTimeOnlyGT(iso: string | null | undefined): string {
     hour12: false,
   }).format(parsed);
 }
+
+export const PHARMACY_STATUS_META: Record<
+  string,
+  { label: string; badgeClass: string; boxClass: string }
+> = {
+  referencia_prioritaria: {
+    label: "Referencia médica prioritaria",
+    badgeClass: "border-[#BE123C]/30 bg-[#FFF1F2] text-[#BE123C]",
+    boxClass: "border-[#BE123C]/30 bg-[#FFF1F2] text-[#9F1239]",
+  },
+  alternativa_recomendada: {
+    label: "Alternativa segura recomendada",
+    badgeClass: "border-[#0F766E]/30 bg-[#F0FDFA] text-[#0F766E]",
+    boxClass: "border-[#0F766E]/30 bg-[#F0FDFA] text-[#115E59]",
+  },
+  recomendado: {
+    label: "Tratamiento seguro recomendado",
+    badgeClass: "border-[#0F766E]/30 bg-[#F0FDFA] text-[#0F766E]",
+    boxClass: "border-[#0F766E]/30 bg-[#F0FDFA] text-[#115E59]",
+  },
+  datos_insuficientes: {
+    label: "Datos del paciente insuficientes",
+    badgeClass: "border-amber-300 bg-amber-50 text-amber-900",
+    boxClass: "border-amber-300 bg-amber-50 text-amber-900",
+  },
+  sin_opcion_segura: {
+    label: "Sin opción segura en catálogo",
+    badgeClass: "border-[#BE123C]/30 bg-[#FFF1F2] text-[#BE123C]",
+    boxClass: "border-[#BE123C]/30 bg-[#FFF1F2] text-[#9F1239]",
+  },
+};
+
+export const PHARMACY_RESUMEN_LABELS: Record<string, string> = {
+  referir_a_medico_de_inmediato_por_alarma:
+    "Existen signos de alarma activos; la prioridad clínica es referir a atención médica inmediata sin prescribir manejo ambulatorio.",
+  referir_a_medico_sin_opcion_segura_en_catalogo:
+    "Ningún medicamento evaluado superó todos los filtros de seguridad para este paciente; se recomienda referencia médica.",
+  completar_edad_o_embarazo_antes_de_recomendar:
+    "Se requiere confirmar edad exacta o estado de embarazo antes de emitir una recomendación farmacológica segura.",
+  alternativa_con_otro_principio_activo_segura:
+    "Se descartaron opciones por riesgo clínico y SWI-Prolog propone alternativas seguras con otro principio activo.",
+  opciones_terapeuticas_seguras_disponibles:
+    "Todas las opciones recomendadas superaron los filtros de alergias, contraindicaciones, edad, embarazo e interacciones.",
+  revision_clinica_requerida:
+    "Se requiere revisión clínica individualizada antes de definir el esquema terapéutico.",
+};
+
+export const PHARMACY_DISCARD_CATEGORY_LABELS: Record<string, string> = {
+  alergia: "Alergia",
+  contraindicacion: "Contraindicación",
+  edad: "Edad",
+  embarazo: "Embarazo",
+  interaccion: "Interacción",
+  alarma: "Signo de alarma",
+};
+
+export function formatDoseSummary(
+  dosis: Record<string, unknown> | null | undefined
+): string {
+  if (!dosis) return "Consultar referencia posológica estándar.";
+  const parts: string[] = [];
+  if (dosis.valor !== undefined && dosis.valor !== null && dosis.unidad) {
+    parts.push(`${String(dosis.valor)} ${String(dosis.unidad)}`);
+  }
+  if (dosis.frecuencia_horas !== undefined && dosis.frecuencia_horas !== null) {
+    parts.push(`cada ${String(dosis.frecuencia_horas)} h`);
+  }
+  if (
+    dosis.max_diario !== undefined &&
+    dosis.max_diario !== null &&
+    dosis.max_diario_unidad
+  ) {
+    parts.push(
+      `máx. ${String(dosis.max_diario)} ${String(dosis.max_diario_unidad)} en 24 h`
+    );
+  }
+  const nota =
+    typeof dosis.nota_posologia === "string" ? dosis.nota_posologia.trim() : "";
+  if (parts.length > 0 && nota) {
+    return `${parts.join(" · ")} — ${nota}`;
+  }
+  if (nota) return nota;
+  if (parts.length > 0) return parts.join(" · ");
+  return "Consultar referencia posológica estándar.";
+}
+
+export function getSafeExternalHttpUrl(rawUrl: unknown): string | null {
+  if (typeof rawUrl !== "string") return null;
+  const trimmed = rawUrl.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}

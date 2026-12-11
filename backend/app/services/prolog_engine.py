@@ -3,6 +3,8 @@
 from collections.abc import Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from decimal import Decimal
+import math
 from pathlib import Path
 import re
 import threading
@@ -28,6 +30,9 @@ ALLOWED_STATEMENT_SOURCES = frozenset({"paciente", "familiar"})
 ALLOWED_STATEMENT_VALUES = frozenset(
     {"positivo", "negativo", "desconocido", "no_aplica"}
 )
+ALLOWED_PREGNANCY_STATES = frozenset(
+    {"positivo", "negativo", "no_aplica", "desconocido"}
+)
 STATEMENT_MOMENT_DAY_PATTERN = re.compile(r"\bd[ií]a[\s_-]*([0-9]+)\b", re.IGNORECASE)
 DEFAULT_CONTRACT_PATH = (
     Path(__file__).resolve().parents[2] / "prolog" / "contrato.pl"
@@ -43,6 +48,9 @@ DEFAULT_EXPLANATION_HINTS_PATH = (
 )
 DEFAULT_PHARMACY_CATALOG_PATH = (
     Path(__file__).resolve().parents[2] / "prolog" / "catalogo_farmacia.pl"
+)
+DEFAULT_PHARMACY_PATH = (
+    Path(__file__).resolve().parents[2] / "prolog" / "farmacia.pl"
 )
 DEFAULT_ALARMS_PATH = (
     Path(__file__).resolve().parents[2] / "prolog" / "alarmas.pl"
@@ -240,6 +248,7 @@ class PrologEngine:
         contradictions_path: Path | None = None,
         explanation_hints_path: Path | None = None,
         pharmacy_catalog_path: Path | None = None,
+        pharmacy_path: Path | None = None,
         alarms_path: Path | None = None,
         diagnosis_path: Path | None = None,
     ) -> None:
@@ -258,6 +267,7 @@ class PrologEngine:
         self._pharmacy_catalog_path = (
             pharmacy_catalog_path or DEFAULT_PHARMACY_CATALOG_PATH
         ).resolve()
+        self._pharmacy_path = (pharmacy_path or DEFAULT_PHARMACY_PATH).resolve()
         self._alarms_path = (alarms_path or DEFAULT_ALARMS_PATH).resolve()
         self._diagnosis_path = (diagnosis_path or DEFAULT_DIAGNOSIS_PATH).resolve()
         self._prolog = Prolog()
@@ -289,6 +299,10 @@ class PrologEngine:
             raise FileNotFoundError(
                 f"No se encontró el archivo Prolog: {self._pharmacy_catalog_path}"
             )
+        if not self._pharmacy_path.is_file():
+            raise FileNotFoundError(
+                f"No se encontró el archivo Prolog: {self._pharmacy_path}"
+            )
         if not self._alarms_path.is_file():
             raise FileNotFoundError(
                 f"No se encontró el archivo Prolog: {self._alarms_path}"
@@ -302,6 +316,7 @@ class PrologEngine:
         self._prolog.consult(self._contradictions_path.as_posix())
         self._prolog.consult(self._explanation_hints_path.as_posix())
         self._prolog.consult(self._pharmacy_catalog_path.as_posix())
+        self._prolog.consult(self._pharmacy_path.as_posix())
         self._prolog.consult(self._alarms_path.as_posix())
         self._prolog.consult(self._diagnosis_path.as_posix())
         self._loaded = True
@@ -1212,6 +1227,158 @@ class PrologEngine:
             "nivel_probabilidad": str(row["NivProb"]),
             "reglas_activadas": [str(x) for x in (row["ReglasAct"] or [])],
             "ranking_candidatas": ranking,
+        }
+
+    def recomendar_tratamiento(
+        self,
+        case_id: str,
+        session_id: str,
+        diagnostico_id: str,
+        edad_anios: Decimal | float | int | None,
+        peso_kg: Decimal | float | int | None,
+        embarazo: str,
+        alergias_positivas: Sequence[str],
+        cronicas_positivas: Sequence[str],
+        medicamentos_actuales: Sequence[str],
+        alarmas_activas: Sequence[dict[str, str] | tuple[str, str]],
+    ) -> dict[str, Any]:
+        """Evalúa recomendaciones seguras, descartes y alternativas en SWI-Prolog."""
+        safe_caso = validate_safe_atom(case_id, "case_id")
+        safe_sesion = normalize_session_atom(session_id)
+        safe_diag = validate_safe_atom(diagnostico_id, "diagnostico_id")
+
+        if embarazo not in ALLOWED_PREGNANCY_STATES:
+            raise ValueError(
+                f"Valor inválido en 'embarazo': {embarazo!r}"
+            )
+
+        def _format_num(
+            raw: Decimal | float | int | None,
+            field_name: str,
+            *,
+            strictly_positive: bool = False,
+        ) -> str:
+            if raw is None:
+                return "desconocido"
+            if isinstance(raw, bool) or not isinstance(raw, (int, float, Decimal)):
+                raise ValueError(f"Valor numérico inválido en '{field_name}'")
+            num = float(raw)
+            if not math.isfinite(num):
+                raise ValueError(f"Valor no finito en '{field_name}'")
+            if (strictly_positive and num <= 0) or (not strictly_positive and num < 0):
+                raise ValueError(f"Valor fuera de rango en '{field_name}'")
+            if num.is_integer():
+                return str(int(num))
+            return f"{num:.6f}".rstrip("0").rstrip(".")
+
+        def _safe_unique_atoms(values: Sequence[str], field_name: str) -> list[str]:
+            seen: set[str] = set()
+            clean: list[str] = []
+            for raw_item in values:
+                atom = validate_safe_atom(raw_item, field_name)
+                if atom not in seen:
+                    seen.add(atom)
+                    clean.append(atom)
+            return clean
+
+        edad_term = _format_num(edad_anios, "edad_anios", strictly_positive=False)
+        peso_term = _format_num(peso_kg, "peso_kg", strictly_positive=True)
+        alergias_list = f"[{', '.join(_safe_unique_atoms(alergias_positivas, 'alergias_positivas'))}]"
+        cronicas_list = f"[{', '.join(_safe_unique_atoms(cronicas_positivas, 'cronicas_positivas'))}]"
+        meds_list = f"[{', '.join(_safe_unique_atoms(medicamentos_actuales, 'medicamentos_actuales'))}]"
+
+        alarm_terms: list[str] = []
+        seen_alarms: set[tuple[str, str]] = set()
+        for alarm in alarmas_activas:
+            if isinstance(alarm, tuple) and len(alarm) == 2:
+                ev_raw, regla_raw = alarm
+            elif isinstance(alarm, dict):
+                ev_raw = alarm.get("evidencia_id", "")
+                regla_raw = alarm.get("regla_id", "")
+            else:
+                raise ValueError("Formato inválido en 'alarmas_activas'")
+            ev_atom = validate_safe_atom(str(ev_raw), "alarmas_activas.evidencia_id")
+            regla_atom = validate_safe_atom(str(regla_raw), "alarmas_activas.regla_id")
+            pair = (ev_atom, regla_atom)
+            if pair not in seen_alarms:
+                seen_alarms.add(pair)
+                alarm_terms.append(f"alarma({ev_atom}, {regla_atom})")
+        alarmas_list = f"[{', '.join(alarm_terms)}]"
+
+        paciente_term = (
+            f"paciente({edad_term}, {peso_term}, {embarazo}, "
+            f"{alergias_list}, {cronicas_list}, {meds_list})"
+        )
+        query = (
+            f"farmacia:recomendar_tratamiento({safe_caso}, {safe_sesion}, {safe_diag}, "
+            f"{paciente_term}, {alarmas_list}, "
+            "EstadoFarmacia, Recomendados, Descartados, Alternativas), "
+            "farmacia:resumen_recomendacion_informe(EstadoFarmacia, Recomendados, Descartados, Alternativas, ResumenCodigo), "
+            "findall([MedId, Principio, Via, ReglaId], "
+            "member(recomendado(MedId, Principio, Via, ReglaId), Recomendados), FilasRec), "
+            "findall([MedId, Cat, Dato, ReglaId], "
+            "member(descartado(MedId, Cat, Dato, ReglaId), Descartados), FilasDesc), "
+            "findall([MedAlt, PrincipioAlt, MedDesc, ReglaId], "
+            "member(alternativa(MedAlt, PrincipioAlt, MedDesc, ReglaId), Alternativas), FilasAlt)"
+        )
+
+        with self._lock:
+            self._ensure_loaded_locked()
+            results = list(self._prolog.query(query))
+
+        if not results:
+            raise RuntimeError("recomendar_tratamiento/9 no devolvió resultados")
+
+        row = results[0]
+        recomendados: list[dict[str, str]] = []
+        for med_id, principio, via, regla_id in (row["FilasRec"] or []):
+            recomendados.append(
+                {
+                    "medicamento_id": str(med_id),
+                    "principio_activo": str(principio),
+                    "via": str(via),
+                    "regla_id": str(regla_id),
+                }
+            )
+
+        descartados: list[dict[str, str]] = []
+        for med_id, categoria, dato_paciente, regla_id in (row["FilasDesc"] or []):
+            descartados.append(
+                {
+                    "medicamento_id": str(med_id),
+                    "categoria": str(categoria),
+                    "dato_paciente": str(dato_paciente),
+                    "regla_id": str(regla_id),
+                }
+            )
+
+        alternativas: list[dict[str, str]] = []
+        for med_alt, principio_alt, med_desc, regla_id in (row["FilasAlt"] or []):
+            alternativas.append(
+                {
+                    "medicamento_id": str(med_alt),
+                    "principio_activo": str(principio_alt),
+                    "reemplaza_a_medicamento_id": str(med_desc),
+                    "regla_id": str(regla_id),
+                }
+            )
+
+        reglas_activadas: list[str] = []
+        seen_rules: set[str] = set()
+        for entry in recomendados + alternativas + descartados:
+            regla = entry["regla_id"]
+            if regla not in seen_rules:
+                seen_rules.add(regla)
+                reglas_activadas.append(regla)
+
+        return {
+            "diagnostico_evaluado": safe_diag,
+            "estado_farmacia": str(row["EstadoFarmacia"]),
+            "resumen_codigo": str(row["ResumenCodigo"]),
+            "recomendados": recomendados,
+            "descartados": descartados,
+            "alternativas": alternativas,
+            "reglas_activadas": reglas_activadas,
         }
 
 

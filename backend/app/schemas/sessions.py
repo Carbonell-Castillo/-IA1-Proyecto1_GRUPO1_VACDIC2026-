@@ -276,6 +276,60 @@ class ComplicationItem(BaseModel):
     regla_id: str
 
 
+class PharmacyRecommendedItem(BaseModel):
+    """Medicamento seguro recomendado por SWI-Prolog y enriquecido desde catálogo."""
+
+    medicamento_id: str
+    nombre: str
+    principio_activo: str
+    clase_farmacologica: str | None = None
+    presentacion: str | None = None
+    via: str
+    dosis_referencia: dict[str, Any] | None = None
+    fuente_dailymed: dict[str, Any] | None = None
+    regla_id: str
+
+
+class PharmacyDiscardedItem(BaseModel):
+    """Medicamento descartado por filtros farmacéuticos o alarma clínica."""
+
+    medicamento_id: str
+    nombre: str
+    principio_activo: str | None = None
+    categoria: str
+    dato_paciente: str
+    regla_id: str
+
+
+class PharmacyAlternativeItem(BaseModel):
+    """Alternativa terapéutica segura propuesta por SWI-Prolog."""
+
+    medicamento_id: str
+    nombre: str
+    principio_activo: str
+    clase_farmacologica: str | None = None
+    presentacion: str | None = None
+    via: str | None = None
+    dosis_referencia: dict[str, Any] | None = None
+    reemplaza_a_medicamento_id: str
+    reemplaza_a_nombre: str
+    regla_id: str
+
+
+class PharmacyReportData(BaseModel):
+    """Recomendación farmacéutica persistida al cierre de la sesión."""
+
+    estado_farmacia: str
+    resumen_codigo: str
+    diagnostico_evaluado: str
+    diagnostico_evaluado_nombre: str
+    origen_diagnostico: Literal["motor_prolog", "propuesta_usuario"]
+    recomendados: list[PharmacyRecommendedItem] = Field(default_factory=list)
+    descartados: list[PharmacyDiscardedItem] = Field(default_factory=list)
+    alternativas: list[PharmacyAlternativeItem] = Field(default_factory=list)
+    reglas_activadas: list[str] = Field(default_factory=list)
+
+
 class SessionActionLogItem(BaseModel):
     """Entrada cronológica en la bitácora de hallazgos revelados."""
 
@@ -431,11 +485,14 @@ class SessionReportResponse(BaseModel):
     referral_required: bool
     alarmas: list[AlarmItem] = Field(default_factory=list)
     complicaciones: list[ComplicationItem] = Field(default_factory=list)
+    diagnostico_prolog: DiagnosticoPrologSummary | None = None
+    contradicciones: list[ContradictionItem] = Field(default_factory=list)
+    farmacia: PharmacyReportData | None = None
     puntuacion: SessionScore | None = None
     activated_rules: list[str]
     probability_breakdown: dict[str, Any]
-    recommended_treatments: list[Any]
-    discarded_medications: list[Any]
+    recommended_treatments: list[Any] = Field(default_factory=list)
+    discarded_medications: list[Any] = Field(default_factory=list)
     evaluacion_prolog: list[CandidateEvaluationItem]
     bitacora: list[SessionActionLogItem]
     created_at: datetime

@@ -247,6 +247,12 @@ export default async function HistorialPage() {
                         )}
                       </p>
                     )}
+
+                    {isClosed && item.clinical_notes && (
+                      <p className="line-clamp-1 text-[11px] italic text-[#556C77]">
+                        Nota: &ldquo;{item.clinical_notes}&rdquo;
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2">
