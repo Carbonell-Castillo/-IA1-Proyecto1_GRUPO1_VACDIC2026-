@@ -113,6 +113,12 @@ class SessionAction(Base):
         ),
         UniqueConstraint(
             "session_id",
+            "action_type",
+            "idempotency_key",
+            name="uq_session_actions_request_key",
+        ),
+        UniqueConstraint(
+            "session_id",
             "sequence_order",
             name="uq_session_actions_session_seq",
         ),
@@ -129,6 +135,8 @@ class SessionAction(Base):
     )
     action_type: Mapped[str] = mapped_column(String(30), nullable=False)
     target_id: Mapped[str] = mapped_column(String(100), nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    response_payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     sequence_order: Mapped[int] = mapped_column(Integer, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

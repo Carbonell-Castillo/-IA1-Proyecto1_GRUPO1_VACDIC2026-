@@ -111,7 +111,7 @@ Cada registro del catálogo contiene:
 Para garantizar persistencia, idempotencia e historial inmutable fuera del motor Prolog:
 - `multicase_rounds`: `id`, `created_at`, `status`.
 - `sessions`: `id`, `case_id`, `round_id` (nullable), `difficulty`, `hints_limit`, `hints_used`, `status` (`open | closed`), `started_at`, `finished_at`, `duration_seconds`, `score`.
-- `session_actions` (bitácora idempotente): `id`, `session_id`, `action_type` (`reveal_evidence | reveal_risk | reveal_statement | request_hint`), `target_id`, `sequence_order`, `created_at` (con restricción de unicidad `(session_id, action_type, target_id)` para evitar duplicados en reintentos de red, y número de pista para solicitudes de pista).
+- `session_actions` (bitácora idempotente): `id`, `session_id`, `action_type` (`reveal_evidence | reveal_risk | reveal_statement | request_hint`), `target_id`, `idempotency_key` (nullable), `response_payload` (`JSONB`, nullable), `sequence_order`, `created_at`. La restricción `(session_id, action_type, target_id)` identifica acciones y `(session_id, action_type, idempotency_key)` reconoce reintentos de solicitudes que guardan una respuesta.
 - `session_reports`: `id`, `session_id` (unique), `user_diagnosis`, `engine_diagnosis`, `probability_breakdown` (`JSONB`), `activated_rules` (`JSONB`), `recommended_treatments` (`JSONB`), `discarded_medications` (`JSONB`), `referral_required` (`boolean`), `created_at`.
 
 ---
@@ -180,24 +180,79 @@ Para que FastAPI, el caso respiratorio (`#16`–`#18`), el caso digestivo (`#23`
 | `detectar_contradicciones/5` | `#17` | `detectar_contradicciones(+CasoId, +SesionId, +DeclaracionesReveladas, +EvidenciasReveladas, -Contradicciones)`<br>Detecta contradicciones `declaracion_vs_declaracion` y `declaracion_vs_evidencia` sobre elementos ya revelados; devuelve lista con tipo, ambos IDs, motivo y `ReglaId`. Compara días cuando están disponibles; no genera contradicción entre días distintos salvo el contraste documentado de Q04: `dec_prueba_previa_negativa` (día 2) frente a `ev_ns1_dengue` positiva (día 3). `ev/2` o un momento desconocido no bastan para inferir una contradicción temporal. |
 | `evaluar_alarmas/6` | `#24` | `evaluar_alarmas(+CasoId, +SesionId, +EvidenciasReveladas, -RequiereReferencia, -AlarmasActivas, -Complicaciones)`<br>`RequiereReferencia ∈ {si, no}`; lista reglas de alarma activadas por evidencias reveladas en `positivo` con `es_alarma = true` y complicaciones asociadas. `AlarmasActivas` es una lista ordenada de `alarma(EvidenciaId, ReglaId)`; `Complicaciones`, una lista ordenada de `complicacion(ComplicacionId, CandidataId, ReglaId)`. Una evidencia de alarma sin regla `r_alarm_*` propia usa `r_alarm_ref_prioritaria` sin complicaciones. Acepta `ev/2` y `ev/3`. |
 | `explicar_conclusion/8` | `#18` | `explicar_conclusion(+CasoId, +SesionId, +CandidataId, +EvidenciasReveladas, +AntecedentesRevelados, -ResumenMotivo, -ReglasActivadas, -EvidenciasClave)`<br>Traza conclusión → regla → evidencia revelada. |
-| `sugerir_pista/10` | `#18`, `#43` | `sugerir_pista(+CasoId, +SesionId, +Dificultad, +EvidenciasReveladas, +AntecedentesRevelados, +DeclaracionesReveladas, -TipoPista, -ObjetivoSugerido, -ReglaId, -MensajeAtom)`<br>`TipoPista ∈ {orientacion, accion_sugerida, sin_pista_disponible}`. Nunca expone resultados ocultos. |
+| `sugerir_pista/11` | `#18`, `#43` | `sugerir_pista(+CasoId, +SesionId, +Dificultad, +NumeroPista, +EvidenciasReveladas, +AntecedentesRevelados, +DeclaracionesReveladas, -TipoPista, -ObjetivoSugerido, -ReglaId, -MensajeAtom)`<br>La primera solicitud útil (`NumeroPista = 1`) devuelve `orientacion`; desde la segunda devuelve `accion_sugerida` para una acción aún pendiente. Sin pendientes devuelve `sin_pista_disponible`. Solo usa el contexto revelado de la sesión y nunca expone resultados ocultos. |
+| `sugerir_pista/10` | `#18` | Mantiene la firma B18 y delega en `/11` como una solicitud de etapa 2 para conservar a los consumidores existentes que esperan una acción sugerida. |
 | `recomendar_tratamiento/9` | `#22` | `recomendar_tratamiento(+CasoId, +SesionId, +DiagnosticoId, +PacienteCtx, +AlarmasActivas, -EstadoFarmacia, -Recomendados, -Descartados, -Alternativas)`<br>`EstadoFarmacia ∈ {recomendado, alternativa_recomendada, referencia_prioritaria, sin_opcion_segura, datos_insuficientes}`. Cada elemento en `Descartados` indica medicamento, categoría (`alergia`, `contraindicacion`, `edad`, `embarazo`, `interaccion`, `alarma`), dato del paciente que lo activó y `ReglaId`; cada alternativa usa otro `principio_activo` validado por los mismos filtros. |
 | `calcular_dosis/8` | `#45` | `calcular_dosis(+MedicamentoId, +PacienteCtx, -EstadoDosis, -DosisValor, -Unidad, -FrecuenciaHoras, -ReglaId, -Motivo)`<br>`EstadoDosis ∈ {calculada, dato_faltante, fuera_de_alcance, contraindicado}` contrastado contra la ficha documentada del medicamento. |
 
-#### API de explicación y pista básica para consulta (#18)
+#### API de pistas progresivas para consulta (#18, #42, #43)
 
-`POST /sessions/{session_id}/hint` pide una pista con las revelaciones guardadas
-para esa sesión. No persiste una acción ni incrementa `hints_used`; el límite y
-la progresión de pistas quedan para #42 y #43. La respuesta siempre distingue
-`accion_sugerida` de `sin_pista_disponible` y no incluye el resultado de la
-acción sugerida ni una solución clínica.
+`POST /sessions/{session_id}/hint` toma el bloqueo de la fila `sessions`.
+Primero busca una clave de reintento ya guardada y devuelve su respuesta;
+para una clave nueva comprueba el estado abierto y calcula la etapa desde las filas
+`session_actions.action_type = request_hint`. Si existe una acción pendiente,
+registra una pista útil con `target_id = pista_<numero>` e incrementa
+`sessions.hints_used` en la misma transacción. `hints_limit` procede de la
+sesión persistida (`facil = 5`, `normal = 3`, `dificil = 1`). La clave compuesta
+`(session_id, action_type, target_id)` permite registrar solicitudes
+intencionales distintas (`pista_1`, `pista_2`, …) y el número de filas alimenta
+la puntuación O02 sin aplicar otro descuento en el endpoint.
 
-Respuesta con una acción pendiente:
+El cliente envía `{"idempotency_key":"<uuid de solicitud>"}`. La clave y la
+respuesta JSON completa se guardan en la fila `request_hint`, junto al contador,
+antes del mismo `COMMIT`. Repetir esa clave en la sesión devuelve la respuesta
+persistida, incluso si la primera respuesta se perdió, y no vuelve a ejecutar
+Prolog ni a descontar puntos. Un clic intencional nuevo usa una clave nueva y
+puede avanzar al siguiente número. El cliente conserva la clave en `sessionStorage`
+hasta recibir una respuesta válida; el cuerpo se propaga por Next.js a FastAPI.
+
+La primera pista útil orienta sin nombrar una acción; desde la segunda,
+`sugerir_pista/11` sugiere una acción pendiente y devuelve una etiqueta neutral.
+La sugerencia no se ejecuta hasta que el usuario pulsa «Solicitar esta acción».
+La respuesta incluye `estado_pista ∈ {pista_disponible, cupo_agotado,
+sin_acciones_pendientes}`, `numero_pista`, `hints_used`, `hints_limit`,
+`hints_remaining` y la `puntuacion` calculada desde la bitácora. Agotar el cupo
+o no tener acciones pendientes devuelve HTTP 200 sin consumir otra unidad. Una
+sesión cerrada conserva HTTP 409. Un error de Prolog o de persistencia revierte
+la transacción completa.
+
+Primera pista útil:
 
 ```json
 {
   "session_id": "<uuid>",
+  "estado_pista": "pista_disponible",
+  "tipo_pista": "orientacion",
+  "numero_pista": 1,
+  "hints_used": 1,
+  "hints_limit": 3,
+  "hints_remaining": 2,
+  "objetivo_sugerido": null,
+  "regla_id": "r_pista_orientacion",
+  "mensaje": "Relaciona el motivo de consulta con los hallazgos que ya revelaste y decide qué dato adicional puede ayudarte a distinguir las posibilidades.",
+  "accion_sugerida": null,
+  "puntuacion": {
+    "puntaje": 90.0,
+    "puntaje_investigacion": 90,
+    "preguntas": 0,
+    "pruebas": 0,
+    "pistas": 1,
+    "factor_resultado": null
+  }
+}
+```
+
+Segunda pista con una acción pendiente:
+
+```json
+{
+  "session_id": "<uuid>",
+  "estado_pista": "pista_disponible",
   "tipo_pista": "accion_sugerida",
+  "numero_pista": 2,
+  "hints_used": 2,
+  "hints_limit": 3,
+  "hints_remaining": 1,
   "objetivo_sugerido": "ev_fiebre_alta",
   "regla_id": "r_pista_accion_pendiente",
   "mensaje": "Explora una acción pendiente para reunir más información del expediente.",
@@ -205,22 +260,48 @@ Respuesta con una acción pendiente:
     "action_type": "revelar_evidencia",
     "target_id": "ev_fiebre_alta",
     "etiqueta_accion": "Evaluar signo: Fiebre alta"
+  },
+  "puntuacion": {
+    "puntaje": 80.0,
+    "puntaje_investigacion": 80,
+    "preguntas": 0,
+    "pruebas": 0,
+    "pistas": 2,
+    "factor_resultado": null
   }
 }
 ```
 
-Respuesta cuando el catálogo ya está revelado:
+El cupo agotado y la ausencia de acciones pendientes se distinguen por
+`estado_pista`; ninguno registra otra acción:
 
 ```json
 {
   "session_id": "<uuid>",
+  "estado_pista": "cupo_agotado",
   "tipo_pista": "sin_pista_disponible",
+  "numero_pista": null,
+  "hints_used": 1,
+  "hints_limit": 1,
+  "hints_remaining": 0,
   "objetivo_sugerido": null,
-  "regla_id": "r_pista_sin_disponible",
-  "mensaje": "No hay acciones pendientes para esta sesión.",
-  "accion_sugerida": null
+  "regla_id": "r_pista_cupo_agotado",
+  "mensaje": "Agotaste el cupo de pistas de esta sesión.",
+  "accion_sugerida": null,
+  "puntuacion": {
+    "puntaje": 90.0,
+    "puntaje_investigacion": 90,
+    "preguntas": 0,
+    "pruebas": 0,
+    "pistas": 1,
+    "factor_resultado": null
+  }
 }
 ```
+
+Sin acciones pendientes se devuelve `estado_pista = sin_acciones_pendientes`,
+`regla_id = r_pista_sin_disponible` y el mismo `hints_used` vigente. Un error de
+Prolog o `COMMIT` no deja una fila `request_hint` ni aumenta `hints_used`.
 
 `SessionDetailResponse.evaluacion_prolog[]` conserva los campos previos y añade
 `evidencias_clave`, los IDs de evidencias reveladas que Prolog usó para la
@@ -261,7 +342,7 @@ Prolog) y las reglas de alarma se agregan a `activated_rules`.
 | `r_prob_*` | Jerarquía y desempate diagnóstico | `r_prob_diagnostico_unico`, `r_prob_empate` |
 | `r_contr_*` | Contradicciones clínicas | `r_contr_dec_vs_dec`, `r_contr_dec_vs_ev` |
 | `r_alarm_*` | Síntomas de alarma y referencia prioritaria | `r_alarm_hemorragia_dengue`, `r_alarm_ref_prioritaria` |
-| `r_pista_*` | Generación de pistas progresivas | `r_pista_orientacion_prueba`, `r_pista_sin_disponible` |
+| `r_pista_*` | Generación y cupo de pistas progresivas | `r_pista_orientacion`, `r_pista_accion_pendiente`, `r_pista_sin_disponible`, `r_pista_cupo_agotado` |
 | `r_farm_*` | Indicación, descarte y alternativa farmacéutica | `r_farm_desc_alergia`, `r_farm_desc_aine_dengue`, `r_farm_alt_acetaminofen` |
 | `r_dosis_*` | Cálculo académico de dosis y límites | `r_dosis_peso_pediatrica`, `r_dosis_dato_faltante` |
 
