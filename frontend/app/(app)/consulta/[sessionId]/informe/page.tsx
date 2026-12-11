@@ -29,6 +29,7 @@ import {
   formatDoseSummary,
   formatDurationMMSS,
   formatTimeOnlyGT,
+  getSafeExternalHttpUrl,
 } from "@/lib/formatters";
 
 export const dynamic = "force-dynamic";
@@ -472,10 +473,9 @@ export default async function SessionReportPage({
               ) : (
                 <div className="space-y-2.5">
                   {farmacia.recomendados.map((med) => {
-                    const sourceUrl =
-                      med.fuente_dailymed && typeof med.fuente_dailymed.url === "string"
-                        ? med.fuente_dailymed.url
-                        : null;
+                    const sourceUrl = getSafeExternalHttpUrl(
+                      med.fuente_dailymed?.url
+                    );
                     return (
                       <article
                         key={`${med.medicamento_id}-${med.regla_id}`}
@@ -503,7 +503,7 @@ export default async function SessionReportPage({
                           <a
                             href={sourceUrl}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-[#104B5A] hover:underline"
                           >
                             <span>Referencia DailyMed</span>
