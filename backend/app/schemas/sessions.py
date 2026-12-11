@@ -34,6 +34,7 @@ class SessionCreateRequest(BaseModel):
 
     case_id: str = Field(..., min_length=1, max_length=100)
     difficulty: SessionDifficulty = "normal"
+    round_id: UUID | None = None  # ronda multicaso abierta (#49)
 
     @field_validator("difficulty", mode="before")
     @classmethod
@@ -361,6 +362,7 @@ class SessionDetailResponse(BaseModel):
     """Estado completo y seguro de una sesión activa o cerrada."""
 
     id: UUID
+    round_id: UUID | None = None
     case_id: str
     case_title: str
     motivo_consulta: str
@@ -447,6 +449,7 @@ class SessionListItem(BaseModel):
     """Elemento seguro de historial de sesiones abiertas y cerradas."""
 
     id: UUID
+    round_id: UUID | None = None
     case_id: str
     case_title: str
     status: SessionStatus

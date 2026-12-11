@@ -12,6 +12,7 @@ from app.db import get_db
 from app.models import (
     Case,
     Evidence,
+    MulticaseRound,
     RiskFactor,
     Session as SessionModel,
     SessionAction,
@@ -1016,6 +1017,7 @@ def _build_session_detail(
 
     return SessionDetailResponse(
         id=session_obj.id,
+        round_id=session_obj.round_id,
         case_id=case_obj.id,
         case_title=case_obj.titulo,
         motivo_consulta=case_obj.motivo_consulta,
@@ -1132,6 +1134,7 @@ def list_sessions(
         items.append(
             SessionListItem(
                 id=sess.id,
+                round_id=sess.round_id,
                 case_id=sess.case_id,
                 case_title=case_title,
                 status=sess.status,
@@ -1196,8 +1199,27 @@ def create_session(
             detail="Caso clínico no encontrado o inactivo.",
         )
 
+    if payload.round_id is not None:
+        # Bloquea la ronda para que no se cierre mientras se agrega la sesión.
+        ronda = db.scalar(
+            select(MulticaseRound)
+            .where(MulticaseRound.id == payload.round_id)
+            .with_for_update()
+        )
+        if ronda is None:
+            raise HTTPException(
+                status_code=http_status.HTTP_404_NOT_FOUND,
+                detail="Ronda multicaso no encontrada.",
+            )
+        if ronda.status != "open":
+            raise HTTPException(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail="La ronda multicaso ya está cerrada.",
+            )
+
     session_obj = SessionModel(
         case_id=case_obj.id,
+        round_id=payload.round_id,
         difficulty=payload.difficulty,
         hints_limit=DIFFICULTY_HINTS_LIMIT[payload.difficulty],
         hints_used=0,
