@@ -318,6 +318,7 @@ export interface SessionDetailResponse {
   started_at: string;
   finished_at: string | null;
   duration_seconds: number | null;
+  server_now?: string | null;
   paciente: PatientPublicInfo;
   acciones_disponibles: GroupedActionsCatalog;
   evaluacion_prolog: CandidateEvaluationItem[];
@@ -369,6 +370,7 @@ export interface SessionActionsListResponse {
   started_at: string;
   finished_at: string | null;
   duration_seconds: number | null;
+  server_now?: string | null;
   actions_count: number;
   actions: SessionActionLogItem[];
 }
@@ -382,6 +384,7 @@ export interface SessionListItem {
   started_at: string;
   finished_at: string | null;
   duration_seconds: number | null;
+  server_now?: string | null;
   actions_count: number;
   hints_used: number;
   hints_limit: number;
@@ -398,6 +401,7 @@ export interface SessionListItem {
 export interface SessionListResponse {
   items: SessionListItem[];
   total: number;
+  server_now?: string | null;
 }
 
 export interface SessionReportResponse {
@@ -413,6 +417,7 @@ export interface SessionReportResponse {
   started_at: string;
   finished_at: string;
   duration_seconds: number;
+  server_now?: string | null;
   actions_count: number;
   user_diagnosis: string;
   user_diagnosis_name: string;
@@ -441,6 +446,7 @@ export interface SessionReportResponse {
 export interface FinishSessionResponse {
   already_closed: boolean;
   report: SessionReportResponse;
+  server_now?: string | null;
 }
 
 export interface EvidenciaItem {
@@ -966,6 +972,53 @@ export async function fetchSessionsList(filters?: {
         status: response.status,
         error: errorMessage,
       };
+    }
+    return {
+      ok: true,
+      status: response.status,
+      data: payload as unknown as SessionListResponse,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      status: 503,
+      error:
+        error instanceof Error
+          ? `Backend no disponible (${error.message})`
+          : "Backend no disponible al consultar el historial.",
+    };
+  }
+}
+
+export async function fetchSessionsListFromClient(
+  filters?: { case_id?: string; status?: SessionStatus },
+  options?: { signal?: AbortSignal }
+): Promise<BackendResult<SessionListResponse>> {
+  const params = new URLSearchParams();
+  if (filters?.case_id) params.set("case_id", filters.case_id);
+  if (filters?.status) params.set("status", filters.status);
+  const qs = params.toString();
+
+  try {
+    const response = await fetch(`/api/sessions${qs ? `?${qs}` : ""}`, {
+      cache: "no-store",
+      signal: options?.signal,
+    });
+    const text = await response.text();
+    let payload: Record<string, unknown> | null = null;
+    try {
+      payload = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+    } catch {
+      payload = null;
+    }
+    if (!response.ok) {
+      const errorMessage =
+        typeof payload?.error === "string"
+          ? payload.error
+          : typeof payload?.detail === "string"
+            ? payload.detail
+            : `No fue posible obtener el historial (HTTP ${response.status}).`;
+      return { ok: false, status: response.status, error: errorMessage };
     }
     return {
       ok: true,

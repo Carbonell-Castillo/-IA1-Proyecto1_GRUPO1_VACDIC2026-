@@ -113,12 +113,17 @@ def test_open_session_initial_state_without_hidden_leaks_and_cases_integration()
             for spoiler_id in ("ev_fiebre_alta", *UNREVEALED_SPOILER_IDS):
                 assert spoiler_id not in eval_json_initial
 
-            raw_post = resp.text.lower()
             get_resp = client.get(f"/sessions/{session_id}")
             assert get_resp.status_code == 200
-            raw_get = get_resp.text.lower()
 
-            for raw_text in (raw_post, raw_get):
+            for payload in (data, get_resp.json()):
+                # Las marcas de tiempo pueden contener cifras de un hallazgo por coincidencia.
+                public_content = {
+                    key: value
+                    for key, value in payload.items()
+                    if key not in {"started_at", "finished_at", "server_now"}
+                }
+                raw_text = json.dumps(public_content, ensure_ascii=False, separators=(",", ":")).lower()
                 for secret_snippet in (
                     "39.2",
                     "92000",

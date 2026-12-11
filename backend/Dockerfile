@@ -23,10 +23,10 @@ COPY requirements.txt ./
 RUN pip install --upgrade pip \
  && pip install -r requirements.txt
 
-# SWI-Prolog 9 (libswipl para PySwip, incluye plunit).
+# SWI-Prolog 9 (libswipl para PySwip, incluye plunit) y fuentes UTF-8 para PDF.
 FROM python-base AS prolog-base
 RUN apt-get update \
- && apt-get install -y --no-install-recommends swi-prolog-nox \
+ && apt-get install -y --no-install-recommends swi-prolog-nox fonts-dejavu-core \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 

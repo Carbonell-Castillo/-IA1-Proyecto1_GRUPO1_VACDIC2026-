@@ -373,6 +373,7 @@ class SessionDetailResponse(BaseModel):
     started_at: datetime
     finished_at: datetime | None = None
     duration_seconds: int | None = None
+    server_now: datetime | None = None
     paciente: PatientPublicInfo
     acciones_disponibles: GroupedActionsCatalog
     evaluacion_prolog: list[CandidateEvaluationItem]
@@ -437,6 +438,7 @@ class SessionActionsListResponse(BaseModel):
     started_at: datetime
     finished_at: datetime | None = None
     duration_seconds: int | None = None
+    server_now: datetime | None = None
     actions_count: int
     actions: list[SessionActionLogItem]
 
@@ -452,6 +454,7 @@ class SessionListItem(BaseModel):
     started_at: datetime
     finished_at: datetime | None = None
     duration_seconds: int | None = None
+    server_now: datetime | None = None
     actions_count: int
     hints_used: int
     hints_limit: int
@@ -470,6 +473,7 @@ class SessionListResponse(BaseModel):
 
     items: list[SessionListItem]
     total: int
+    server_now: datetime | None = None
 
 
 class SessionReportResponse(BaseModel):
@@ -487,6 +491,7 @@ class SessionReportResponse(BaseModel):
     started_at: datetime
     finished_at: datetime
     duration_seconds: int
+    server_now: datetime | None = None
     actions_count: int
     user_diagnosis: str
     user_diagnosis_name: str
@@ -517,3 +522,4 @@ class FinishSessionResponse(BaseModel):
 
     already_closed: bool
     report: SessionReportResponse
+    server_now: datetime | None = None
