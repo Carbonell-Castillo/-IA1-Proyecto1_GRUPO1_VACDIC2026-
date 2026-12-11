@@ -6,6 +6,7 @@ from secrets import token_urlsafe
 from uuid import UUID
 
 from fastapi.testclient import TestClient
+import pytest
 
 from app import main
 from app.config import settings
@@ -440,5 +441,140 @@ def test_admin_edits_survive_simulated_restart_without_seed_overwrite(
             assert pharmacy["estado_farmacia"] == "sin_opcion_segura"
             assert pharmacy["recomendados"] == []
             assert pharmacy["alternativas"] == []
+    finally:
+        _cleanup(created_sessions)
+
+
+def test_medication_reactivation_and_dynamic_flag_preserved_on_rollback(
+    monkeypatch,
+) -> None:
+    """Reactivar medicamento (true -> false -> true) y rollback mantienen bandera dinámica sin fallback estático."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    created_sessions: list[str] = []
+    steps = (
+        ("revelar_evidencia", "ev_nauseas_intensas"),
+        ("revelar_evidencia", "ev_vomitos_repetidos"),
+        ("revelar_evidencia", "ev_colico_abdominal"),
+        ("revelar_evidencia", "ev_diarrea_acuosa"),
+        ("revelar_antecedente", "ant_ingesta_alimento_riesgo"),
+        ("revelar_evidencia", "ev_inicio_subito_postprandial"),
+        ("revelar_antecedente", "ant_comensales_afectados"),
+    )
+
+    try:
+        with TestClient(main.app) as client:
+            med_detail = client.get(
+                "/admin/medications/med_ondansetron_4_tab", headers=_auth_headers()
+            ).json()
+            med_payload = deepcopy(med_detail)
+            med_payload.pop("prolog_facts", None)
+
+            # 1) Desactivar med_ondansetron_4_tab -> sin opción segura y sin fallback al estático
+            med_payload["activo"] = False
+            off_resp = client.put(
+                "/admin/medications/med_ondansetron_4_tab",
+                headers=_auth_headers(),
+                json=med_payload,
+            )
+            assert off_resp.status_code == 200, off_resp.text
+
+            off_pharmacy = prolog_engine.recomendar_tratamiento(
+                case_id="caso_digestivo_01",
+                session_id="ses_qa_inactive_before_rb",
+                diagnostico_id="intoxicacion_alimentaria",
+                edad_anios=23,
+                peso_kg=56.0,
+                embarazo="negativo",
+                alergias_positivas=["salicilatos"],
+                cronicas_positivas=[],
+                medicamentos_actuales=["levotiroxina"],
+                alarmas_activas=[],
+            )
+            assert off_pharmacy["estado_farmacia"] == "sin_opcion_segura"
+            assert off_pharmacy["recomendados"] == []
+            assert off_pharmacy["alternativas"] == []
+
+            # 2) Fallo a mitad de load_dynamic_facts: debe restaurar db_catalogo_farmacia_activo y estado inactivo
+            original_assert = prolog_engine._assert_clauses_locked
+
+            def _fail_on_probe(clauses):
+                if "db_medicamento_indicacion(med_rollback_only, dengue)" in clauses:
+                    raise RuntimeError("fallo simulado al afirmar clausulas")
+                return original_assert(clauses)
+
+            monkeypatch.setattr(prolog_engine, "_assert_clauses_locked", _fail_on_probe)
+            with pytest.raises(RuntimeError, match="fallo simulado"):
+                prolog_engine.load_dynamic_facts(
+                    [
+                        "db_catalogo_farmacia_activo",
+                        "db_medicamento_indicacion(med_rollback_only, dengue)",
+                    ]
+                )
+            monkeypatch.setattr(prolog_engine, "_assert_clauses_locked", original_assert)
+
+            # Si db_catalogo_farmacia_activo se hubiera perdido, Prolog haría fallback al catálogo estático
+            # y volvería a recomendar med_ondansetron_4_tab. Confirmamos que sigue sin opción segura.
+            after_rb_pharmacy = prolog_engine.recomendar_tratamiento(
+                case_id="caso_digestivo_01",
+                session_id="ses_qa_inactive_after_rb",
+                diagnostico_id="intoxicacion_alimentaria",
+                edad_anios=23,
+                peso_kg=56.0,
+                embarazo="negativo",
+                alergias_positivas=["salicilatos"],
+                cronicas_positivas=[],
+                medicamentos_actuales=["levotiroxina"],
+                alarmas_activas=[],
+            )
+            assert after_rb_pharmacy["estado_farmacia"] == "sin_opcion_segura"
+            assert after_rb_pharmacy["recomendados"] == []
+            assert after_rb_pharmacy["alternativas"] == []
+
+            # 3) Reactivar med_ondansetron_4_tab -> consulta real y base de conocimiento lo recuperan al instante
+            med_payload["activo"] = True
+            on_resp = client.put(
+                "/admin/medications/med_ondansetron_4_tab",
+                headers=_auth_headers(),
+                json=med_payload,
+            )
+            assert on_resp.status_code == 200, on_resp.text
+            assert on_resp.json()["activo"] is True
+
+            kb_resp = client.get("/admin/knowledge-base", headers=_auth_headers())
+            assert kb_resp.status_code == 200, kb_resp.text
+            kb_data = kb_resp.json()
+            assert "casos" in kb_data
+            assert any(
+                m["id"] == "med_ondansetron_4_tab" and m["activo"] is True
+                for m in kb_data["catalogo_farmacia"]["hechos"]
+            )
+
+            sess = client.post(
+                "/sessions",
+                json={"case_id": "caso_digestivo_01", "difficulty": "normal"},
+            ).json()
+            sid = sess["id"]
+            created_sessions.append(sid)
+            for act_type, target in steps:
+                _reveal(client, sid, act_type, target)
+
+            finish_resp = client.post(
+                f"/sessions/{sid}/finish",
+                json={
+                    "user_diagnosis": "intoxicacion_alimentaria",
+                    "clinical_notes": "Sesión posterior a reactivación de ondansetrón.",
+                },
+            )
+            assert finish_resp.status_code == 200, finish_resp.text
+            report = finish_resp.json()["report"]
+            assert report["farmacia"]["estado_farmacia"] == "alternativa_recomendada"
+            assert any(
+                m["medicamento_id"] == "med_ondansetron_4_tab"
+                for m in report["farmacia"]["recomendados"]
+            )
+            assert any(
+                alt["medicamento_id"] == "med_ondansetron_4_tab"
+                for alt in report["farmacia"]["alternativas"]
+            )
     finally:
         _cleanup(created_sessions)
