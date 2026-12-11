@@ -94,7 +94,7 @@ def parse_admin_case_payload(
     """Valida estructura, dominios e integridad cruzada devolviendo errores por campo."""
     if not isinstance(raw_payload, dict):
         raise CaseAdminError(
-            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="El cuerpo de la solicitud debe ser un objeto JSON válido.",
             errors=[{"field": "case", "message": "Formato JSON inválido."}],
         )
@@ -116,7 +116,7 @@ def parse_admin_case_payload(
                 }
             )
         raise CaseAdminError(
-            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 f"Se encontraron {len(field_errors)} error(es) de validación en el expediente."
             ),
@@ -203,7 +203,7 @@ def parse_admin_case_payload(
 
     if cross_errors:
         raise CaseAdminError(
-            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=http_status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=(
                 f"Se encontraron {len(cross_errors)} error(es) de integridad en el expediente."
             ),
@@ -341,8 +341,13 @@ def _build_case_detail(
     )
 
 
-def _load_case_complete(db: OrmSession, case_id: str) -> Case | None:
-    return db.scalar(
+def _load_case_complete(
+    db: OrmSession,
+    case_id: str,
+    *,
+    lock_for_update: bool = False,
+) -> Case | None:
+    stmt = (
         select(Case)
         .options(
             selectinload(Case.patient),
@@ -354,6 +359,9 @@ def _load_case_complete(db: OrmSession, case_id: str) -> Case | None:
         .execution_options(populate_existing=True)
         .where(Case.id == case_id)
     )
+    if lock_for_update:
+        stmt = stmt.with_for_update()
+    return db.scalar(stmt)
 
 
 def list_admin_cases(db: OrmSession) -> AdminCaseListResponse:
@@ -589,7 +597,7 @@ def update_admin_case(
     raw_payload: Any,
 ) -> AdminCaseDetailResponse:
     """Actualiza un expediente existente preservando IDs de caso y paciente de forma atómica."""
-    existing_case = _load_case_complete(db, case_id)
+    existing_case = _load_case_complete(db, case_id, lock_for_update=True)
     if existing_case is None:
         raise CaseAdminError(
             status_code=http_status.HTTP_404_NOT_FOUND,
