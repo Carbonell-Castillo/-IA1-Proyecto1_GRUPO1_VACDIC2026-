@@ -31,6 +31,7 @@ DYNAMIC_PREDICATES: tuple[tuple[str, int], ...] = (
 _SAFE_ATOM_FULL = re.compile(r"^[a-z][a-z0-9_]*$")
 _NON_ATOM_CHARS = re.compile(r"[^a-z0-9_]+")
 _NUMERIC_TEXT = re.compile(r"^-?\d+(?:\.\d+)?$")
+_HASTA_PESO_KG_PATTERN = re.compile(r"hasta_(\d+(?:_\d+)?)_kg", re.IGNORECASE)
 
 
 def normalize_atom(raw: str | None, fallback: str = "desconocido") -> str:
@@ -212,10 +213,15 @@ def build_medication_clauses(med_orm: Medication) -> list[str]:
 
     dosis_kg_dia = dosis.get("dosis_por_kg_dia")
     if isinstance(dosis_kg_dia, dict):
+        max_kg_val = dosis_kg_dia.get("max_kg")
+        if max_kg_val is None and isinstance(dosis_kg_dia.get("poblacion"), str):
+            match_max_kg = _HASTA_PESO_KG_PATTERN.search(dosis_kg_dia["poblacion"])
+            if match_max_kg:
+                max_kg_val = match_max_kg.group(1).replace("_", ".")
         clauses.append(
             f"db_medicamento_dosis_peso({med_atom}, por_kg_dia, "
             f"{prolog_decimal_or_no_aplica(dosis_kg_dia.get('min_kg'))}, "
-            f"{prolog_decimal_or_no_aplica(dosis_kg_dia.get('max_kg'))}, "
+            f"{prolog_decimal_or_no_aplica(max_kg_val)}, "
             f"{prolog_decimal_or_no_aplica(dosis_kg_dia.get('min'))}, "
             f"{prolog_decimal_or_no_aplica(dosis_kg_dia.get('max'))}, "
             f"{prolog_unit_or_atom(dosis_kg_dia.get('unidad'), fallback='mg')}, "
