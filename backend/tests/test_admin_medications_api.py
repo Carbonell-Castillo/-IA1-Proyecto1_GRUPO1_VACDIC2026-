@@ -424,3 +424,204 @@ def test_admin_medication_prolog_sync_failure_rolls_back_and_allows_retry(
             )
     finally:
         _cleanup_meds([med_id])
+
+
+def test_all_21_seeded_medications_prolog_parity(monkeypatch) -> None:
+    """Los 21 medicamentos sembrados generan hechos db_medicamento* equivalentes a catalogo_farmacia.pl."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+
+    with TestClient(main.app) as client:
+        list_resp = client.get("/admin/medications", headers=_auth_headers())
+        assert list_resp.status_code == 200
+        assert list_resp.json()["total"] == 21
+
+        for summary in list_resp.json()["items"]:
+            mid = summary["id"]
+            detail = client.get(
+                f"/admin/medications/{mid}", headers=_auth_headers()
+            ).json()
+            facts = detail["prolog_facts"]
+            assert any(line.startswith(f"db_medicamento({mid}, ") for line in facts)
+            assert any(line.startswith(f"db_medicamento_limites({mid}, ") for line in facts)
+            assert any(line.startswith(f"db_medicamento_dosis({mid}, ") for line in facts)
+            assert any(line.startswith(f"db_medicamento_fuente({mid}, ") for line in facts)
+
+        with prolog_engine._lock:
+            for summary in list_resp.json()["items"]:
+                mid = summary["id"]
+                s_cat = list(
+                    prolog_engine._prolog.query(
+                        f"catalogo_farmacia:medicamento_catalogo({mid}, N, PA, Cl, Pr, V, A)"
+                    )
+                )[0]
+                g_cat = list(
+                    prolog_engine._prolog.query(
+                        f"db_medicamento({mid}, N, PA, Cl, Pr, V, A)"
+                    )
+                )[0]
+                assert g_cat == s_cat
+
+                s_lim = list(
+                    prolog_engine._prolog.query(
+                        f"catalogo_farmacia:medicamento_limites({mid}, EMin, EMax, Emb)"
+                    )
+                )[0]
+                g_lim = list(
+                    prolog_engine._prolog.query(
+                        f"db_medicamento_limites({mid}, EMin, EMax, Emb)"
+                    )
+                )[0]
+                assert g_lim == s_lim
+
+                s_dos = list(
+                    prolog_engine._prolog.query(
+                        f"catalogo_farmacia:medicamento_dosis({mid}, V, U, P, F, MD, MU, EV)"
+                    )
+                )[0]
+                g_dos = list(
+                    prolog_engine._prolog.query(
+                        f"db_medicamento_dosis({mid}, V, U, P, F, MD, MU, EV)"
+                    )
+                )[0]
+                assert g_dos == s_dos
+
+                s_dp = sorted(
+                    list(
+                        prolog_engine._prolog.query(
+                            f"catalogo_farmacia:medicamento_dosis_peso({mid}, TR, MinP, MaxP, DMin, DMax, U, F)"
+                        )
+                    ),
+                    key=str,
+                )
+                g_dp = sorted(
+                    list(
+                        prolog_engine._prolog.query(
+                            f"db_medicamento_dosis_peso({mid}, TR, MinP, MaxP, DMin, DMax, U, F)"
+                        )
+                    ),
+                    key=str,
+                )
+                assert g_dp == s_dp
+
+
+def test_pediatric_weight_dosing_and_decimals_preserved_on_put(monkeypatch) -> None:
+    """Editar un medicamento pediátrico conserva tabla_peso_kg, dosis_por_kg_dia, decimales y null."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+
+    try:
+        with TestClient(main.app) as client:
+            # 1) Suspensión pediátrica con tabla_peso_kg (5 bandas)
+            susp = client.get(
+                "/admin/medications/med_acetaminofen_160_susp",
+                headers=_auth_headers(),
+            ).json()
+            orig_bands = deepcopy(susp["dosis_referencia"]["tabla_peso_kg"])
+            assert len(orig_bands) == 5
+
+            susp_edit = deepcopy(susp)
+            susp_edit.pop("prolog_facts", None)
+            susp_edit["presentacion"] = "Suspension oral 160 mg/5 mL (frasco)"
+            susp_put = client.put(
+                "/admin/medications/med_acetaminofen_160_susp",
+                headers=_auth_headers(),
+                json=susp_edit,
+            )
+            assert susp_put.status_code == 200
+            susp_saved = susp_put.json()
+            assert susp_saved["dosis_referencia"]["tabla_peso_kg"] == orig_bands
+            assert sum(
+                1
+                for line in susp_saved["prolog_facts"]
+                if line.startswith("db_medicamento_dosis_peso(med_acetaminofen_160_susp, ")
+            ) == 5
+
+            # 2) Amoxicilina con decimal edad_min_anios=0.25, edad_max_anios=None y dosis_por_kg_dia
+            amox = client.get(
+                "/admin/medications/med_amoxicilina_500_cap",
+                headers=_auth_headers(),
+            ).json()
+            amox_edit = deepcopy(amox)
+            amox_edit.pop("prolog_facts", None)
+            amox_edit["presentacion"] = "Capsula oral 500 mg (blister)"
+            amox_put = client.put(
+                "/admin/medications/med_amoxicilina_500_cap",
+                headers=_auth_headers(),
+                json=amox_edit,
+            )
+            assert amox_put.status_code == 200
+            amox_saved = amox_put.json()
+            assert float(amox_saved["edad_min_anios"]) == 0.25
+            assert amox_saved["edad_max_anios"] is None
+            assert (
+                amox_saved["dosis_referencia"]["dosis_por_kg_dia"]
+                == amox["dosis_referencia"]["dosis_por_kg_dia"]
+            )
+            assert (
+                "db_medicamento_limites(med_amoxicilina_500_cap, 0.25, no_aplica, precaucion)."
+                in amox_saved["prolog_facts"]
+            )
+            assert (
+                "db_medicamento_dosis_peso(med_amoxicilina_500_cap, por_kg_dia, no_aplica, 40, 20, 45, 'mg/kg/dia', 12)."
+                in amox_saved["prolog_facts"]
+            )
+    finally:
+        with SessionLocal() as db:
+            load_medications_file(db, MED_CATALOG_PATH, overwrite_existing=True)
+            prolog_engine.sync_facts_from_db(db)
+
+
+def test_medication_prolog_only_publishes_committed_changes(monkeypatch) -> None:
+    """Prolog no publica medicamentos sin confirmar si falla commit() antes de sincronizar."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    med_id = "med_admin_commit_fallido_01"
+
+    try:
+        from app.services import medication_admin as _med_admin_mod
+
+        payload = _sample_medication_payload(med_id)
+        sync_calls_on_commit_fail: list[str] = []
+        orig_validate = prolog_engine.validate_facts_from_db
+
+        def _fail_after_validate(db, only_active: bool = True):
+            with SessionLocal() as check_db:
+                assert check_db.get(Medication, med_id) is None
+            assert med_id not in {
+                item["id"] for item in prolog_engine.list_loaded_medications()
+            }
+            orig_validate(db, only_active=only_active)
+
+            def _boom_commit():
+                raise RuntimeError("fallo simulado en commit de medicamento")
+
+            db.commit = _boom_commit  # type: ignore[method-assign]
+            return 0
+
+        def _record_unexpected_sync(*_args, **_kwargs):
+            sync_calls_on_commit_fail.append("called")
+            return 0
+
+        with TestClient(main.app):
+            with monkeypatch.context() as m:
+                m.setattr(
+                    prolog_engine, "validate_facts_from_db", _fail_after_validate
+                )
+                m.setattr(
+                    prolog_engine, "sync_facts_from_db", _record_unexpected_sync
+                )
+                raised = False
+                with SessionLocal() as tmp_db:
+                    try:
+                        _med_admin_mod.create_admin_medication(tmp_db, payload)
+                    except RuntimeError:
+                        raised = True
+                assert raised is True
+
+        assert sync_calls_on_commit_fail == []
+        assert med_id not in {
+            item["id"] for item in prolog_engine.list_loaded_medications()
+        }
+        with SessionLocal() as check_db:
+            assert check_db.get(Medication, med_id) is None
+    finally:
+        _cleanup_meds([med_id])
+
