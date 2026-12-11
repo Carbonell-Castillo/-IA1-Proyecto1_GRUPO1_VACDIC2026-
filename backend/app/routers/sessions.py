@@ -1,7 +1,8 @@
 """Router de sesiones clínicas, investigación progresiva, bitácora y cierre."""
 
 from datetime import datetime, timezone
-from typing import Any
+import re
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status as http_status
@@ -34,6 +35,10 @@ from app.schemas.sessions import (
     HiddenClinicalActionItem,
     HiddenStatementActionItem,
     PatientPublicInfo,
+    PharmacyAlternativeItem,
+    PharmacyDiscardedItem,
+    PharmacyRecommendedItem,
+    PharmacyReportData,
     RankingCandidataItem,
     RevealedEvidenceItem,
     RevealedRiskItem,
@@ -53,7 +58,10 @@ from app.schemas.sessions import (
     SessionStatus,
     TimelineEventItem,
 )
+from app.services.medication_catalog import load_medication_metadata_map
 from app.services.prolog_engine import (
+    ALLOWED_PREGNANCY_STATES,
+    SAFE_ATOM_PATTERN,
     RevealedAntecedent,
     RevealedEvidence,
     RevealedStatement,
@@ -476,6 +484,184 @@ def _pick_primary_engine_diagnosis(
     return (best.id, best.nombre)
 
 
+def _extract_positive_patient_atoms(entries: Any) -> list[str]:
+    """Extrae átomos seguros únicamente de antecedentes personales confirmados positivos."""
+    if not isinstance(entries, list):
+        return []
+    seen: set[str] = set()
+    atoms: list[str] = []
+    for item in entries:
+        raw_id = ""
+        if isinstance(item, dict):
+            estado = str(item.get("estado") or "").strip().lower()
+            if estado != "positivo":
+                continue
+            raw_id = str(item.get("id") or "").strip().lower()
+        elif isinstance(item, str):
+            raw_id = item.strip().lower()
+        else:
+            continue
+
+        if not raw_id:
+            continue
+        candidate = (
+            raw_id
+            if SAFE_ATOM_PATTERN.fullmatch(raw_id)
+            else re.sub(r"[^a-z0-9]+", "_", raw_id).strip("_")
+        )
+        if SAFE_ATOM_PATTERN.fullmatch(candidate) and candidate not in seen:
+            seen.add(candidate)
+            atoms.append(candidate)
+    return atoms
+
+
+def _evaluate_pharmacy_recommendation(
+    db: OrmSession,
+    case_obj: Case,
+    session_id: UUID,
+    candidate_names: dict[str, str],
+    diagnostico_prolog: DiagnosticoPrologSummary,
+    user_diagnosis: str,
+    alarmas_eval: dict[str, Any],
+) -> PharmacyReportData:
+    """Evalúa recomendaciones, descartes y alternativas en SWI-Prolog y enriquece metadatos."""
+    diag_probable = diagnostico_prolog.diagnostico_probable
+    if diag_probable != "ninguno" and diag_probable in candidate_names:
+        diagnostico_evaluado = diag_probable
+        origen_diagnostico: Literal["motor_prolog", "propuesta_usuario"] = "motor_prolog"
+    else:
+        diagnostico_evaluado = user_diagnosis
+        origen_diagnostico = "propuesta_usuario"
+
+    patient = case_obj.patient
+    embarazo_val = (
+        patient.embarazo
+        if patient.embarazo in ALLOWED_PREGNANCY_STATES
+        else "desconocido"
+    )
+    pharmacy_raw = prolog_engine.recomendar_tratamiento(
+        case_id=case_obj.id,
+        session_id=str(session_id),
+        diagnostico_id=diagnostico_evaluado,
+        edad_anios=patient.edad_anios,
+        peso_kg=patient.peso_kg,
+        embarazo=embarazo_val,
+        alergias_positivas=_extract_positive_patient_atoms(patient.alergias),
+        cronicas_positivas=_extract_positive_patient_atoms(patient.enfermedades_cronicas),
+        medicamentos_actuales=_extract_positive_patient_atoms(patient.medicamentos_actuales),
+        alarmas_activas=alarmas_eval.get("alarmas") or [],
+    )
+
+    med_meta = load_medication_metadata_map(db)
+
+    def _med_name(med_id: str) -> str:
+        if med_id == "referencia_medica":
+            return "Referencia clínica prioritaria"
+        meta = med_meta.get(med_id)
+        if meta and meta.get("nombre"):
+            return str(meta["nombre"])
+        return _humanize_slug(med_id, ("med_",))
+
+    recomendados = [
+        PharmacyRecommendedItem(
+            medicamento_id=entry["medicamento_id"],
+            nombre=_med_name(entry["medicamento_id"]),
+            principio_activo=entry["principio_activo"],
+            clase_farmacologica=(
+                str(med_meta[entry["medicamento_id"]]["clase_farmacologica"])
+                if entry["medicamento_id"] in med_meta
+                and med_meta[entry["medicamento_id"]].get("clase_farmacologica")
+                else None
+            ),
+            presentacion=(
+                str(med_meta[entry["medicamento_id"]]["presentacion"])
+                if entry["medicamento_id"] in med_meta
+                and med_meta[entry["medicamento_id"]].get("presentacion")
+                else None
+            ),
+            via=entry["via"],
+            dosis_referencia=(
+                med_meta[entry["medicamento_id"]].get("dosis_referencia")
+                if entry["medicamento_id"] in med_meta
+                else None
+            ),
+            fuente_dailymed=(
+                med_meta[entry["medicamento_id"]].get("fuente_dailymed")
+                if entry["medicamento_id"] in med_meta
+                else None
+            ),
+            regla_id=entry["regla_id"],
+        )
+        for entry in pharmacy_raw["recomendados"]
+    ]
+
+    descartados = [
+        PharmacyDiscardedItem(
+            medicamento_id=entry["medicamento_id"],
+            nombre=_med_name(entry["medicamento_id"]),
+            principio_activo=(
+                str(med_meta[entry["medicamento_id"]]["principio_activo"])
+                if entry["medicamento_id"] in med_meta
+                and med_meta[entry["medicamento_id"]].get("principio_activo")
+                else None
+            ),
+            categoria=entry["categoria"],
+            dato_paciente=entry["dato_paciente"],
+            regla_id=entry["regla_id"],
+        )
+        for entry in pharmacy_raw["descartados"]
+    ]
+
+    alternativas = [
+        PharmacyAlternativeItem(
+            medicamento_id=entry["medicamento_id"],
+            nombre=_med_name(entry["medicamento_id"]),
+            principio_activo=entry["principio_activo"],
+            clase_farmacologica=(
+                str(med_meta[entry["medicamento_id"]]["clase_farmacologica"])
+                if entry["medicamento_id"] in med_meta
+                and med_meta[entry["medicamento_id"]].get("clase_farmacologica")
+                else None
+            ),
+            presentacion=(
+                str(med_meta[entry["medicamento_id"]]["presentacion"])
+                if entry["medicamento_id"] in med_meta
+                and med_meta[entry["medicamento_id"]].get("presentacion")
+                else None
+            ),
+            via=(
+                str(med_meta[entry["medicamento_id"]]["via"])
+                if entry["medicamento_id"] in med_meta
+                and med_meta[entry["medicamento_id"]].get("via")
+                else None
+            ),
+            dosis_referencia=(
+                med_meta[entry["medicamento_id"]].get("dosis_referencia")
+                if entry["medicamento_id"] in med_meta
+                else None
+            ),
+            reemplaza_a_medicamento_id=entry["reemplaza_a_medicamento_id"],
+            reemplaza_a_nombre=_med_name(entry["reemplaza_a_medicamento_id"]),
+            regla_id=entry["regla_id"],
+        )
+        for entry in pharmacy_raw["alternativas"]
+    ]
+
+    return PharmacyReportData(
+        estado_farmacia=pharmacy_raw["estado_farmacia"],
+        resumen_codigo=pharmacy_raw["resumen_codigo"],
+        diagnostico_evaluado=diagnostico_evaluado,
+        diagnostico_evaluado_nombre=candidate_names.get(
+            diagnostico_evaluado, diagnostico_evaluado
+        ),
+        origen_diagnostico=origen_diagnostico,
+        recomendados=recomendados,
+        descartados=descartados,
+        alternativas=alternativas,
+        reglas_activadas=pharmacy_raw["reglas_activadas"],
+    )
+
+
 def _build_closure_summary(report_obj: SessionReport) -> SessionClosureSummary:
     """Construye el resumen persistido del cierre a partir de session_reports."""
     snapshot = report_obj.closure_snapshot or {}
@@ -574,6 +760,20 @@ def _build_report_response(
             ComplicationItem.model_validate(c)
             for c in snapshot.get("complicaciones") or []
         ],
+        diagnostico_prolog=(
+            DiagnosticoPrologSummary.model_validate(snapshot["diagnostico_prolog"])
+            if isinstance(snapshot.get("diagnostico_prolog"), dict)
+            else None
+        ),
+        contradicciones=[
+            ContradictionItem.model_validate(c)
+            for c in snapshot.get("contradicciones") or []
+        ],
+        farmacia=(
+            PharmacyReportData.model_validate(snapshot["farmacia"])
+            if isinstance(snapshot.get("farmacia"), dict)
+            else None
+        ),
         activated_rules=[str(rule) for rule in (report_obj.activated_rules or [])],
         probability_breakdown=prob_breakdown,
         recommended_treatments=list(report_obj.recommended_treatments or []),
@@ -1294,10 +1494,10 @@ def finish_session(
         _revealed_dec_ids,
         revealed_for_prolog_evs,
         revealed_for_prolog_ants,
-        _revealed_for_prolog_decs,
+        revealed_for_prolog_decs,
     ) = _extract_revealed_context(case_obj, ordered_actions)
 
-    evaluacion_prolog = _evaluate_candidates_for_session(
+    evaluacion_prolog, diagnostico_prolog = _evaluate_candidates_and_diagnosis(
         case_obj=case_obj,
         prolog_session_token=str(locked_session.id),
         revealed_evs=revealed_for_prolog_evs,
@@ -1344,17 +1544,44 @@ def finish_session(
     else:
         outcome = "desacierto"
 
+    contradicciones_raw = prolog_engine.detectar_contradicciones(
+        case_id=case_obj.id,
+        session_id=str(locked_session.id),
+        declaraciones_reveladas=revealed_for_prolog_decs,
+        evidencias_reveladas=revealed_for_prolog_evs,
+    )
+    contradicciones_items = [
+        ContradictionItem(**item) for item in contradicciones_raw
+    ]
+
     alarmas_eval = prolog_engine.evaluar_alarmas(
         case_id=case_obj.id,
         session_id=str(locked_session.id),
         evidencias_reveladas=revealed_for_prolog_evs,
     )
 
+    farmacia_report = _evaluate_pharmacy_recommendation(
+        db=db,
+        case_obj=case_obj,
+        session_id=locked_session.id,
+        candidate_names=candidate_names,
+        diagnostico_prolog=diagnostico_prolog,
+        user_diagnosis=payload.user_diagnosis,
+        alarmas_eval=alarmas_eval,
+    )
+
     activated_rules: list[str] = []
     seen_rules: set[str] = set()
     candidate_rules = [r for item in evaluacion_prolog for r in item.reglas_activadas]
+    contradiction_rules = [item.regla_id for item in contradicciones_items]
     alarm_rules = [alarma["regla_id"] for alarma in alarmas_eval["alarmas"]]
-    for rule in candidate_rules + alarm_rules:
+    for rule in (
+        candidate_rules
+        + diagnostico_prolog.reglas_activadas
+        + contradiction_rules
+        + alarm_rules
+        + farmacia_report.reglas_activadas
+    ):
         if rule not in seen_rules:
             seen_rules.add(rule)
             activated_rules.append(rule)
@@ -1405,9 +1632,12 @@ def finish_session(
         "hints_limit": locked_session.hints_limit,
         "difficulty": normalized_diff,
         "evaluacion_prolog": [c.model_dump(mode="json") for c in evaluacion_prolog],
+        "diagnostico_prolog": diagnostico_prolog.model_dump(mode="json"),
+        "contradicciones": [c.model_dump(mode="json") for c in contradicciones_items],
         "bitacora": [b.model_dump(mode="json") for b in bitacora_items],
         "alarmas": alarmas_eval["alarmas"],
         "complicaciones": alarmas_eval["complicaciones"],
+        "farmacia": farmacia_report.model_dump(mode="json"),
     }
 
     locked_session.status = "closed"
@@ -1423,8 +1653,12 @@ def finish_session(
         clinical_notes=payload.clinical_notes,
         probability_breakdown=probability_breakdown,
         activated_rules=activated_rules,
-        recommended_treatments=[],
-        discarded_medications=[],
+        recommended_treatments=[
+            item.model_dump(mode="json") for item in farmacia_report.recomendados
+        ],
+        discarded_medications=[
+            item.model_dump(mode="json") for item in farmacia_report.descartados
+        ],
         closure_snapshot=closure_snapshot,
         referral_required=referral_required,
     )
