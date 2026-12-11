@@ -18,6 +18,8 @@ DYNAMIC_PREDICATES: tuple[tuple[str, int], ...] = (
     ("db_evidencia", 9),
     ("db_antecedente", 5),
     ("db_declaracion", 7),
+    ("db_regla_compatibilidad", 6),
+    ("db_regla_exclusion", 6),
     ("db_medicamento", 7),
     ("db_medicamento_indicacion", 2),
     ("db_medicamento_contraindicacion", 2),
@@ -353,6 +355,40 @@ def render_case_clauses(case_orm: Case) -> list[str]:
             f"{prolog_bool(st.visible_inicio)})"
         )
 
+    clauses.extend(_render_rule_clauses(case_atom, case_orm.reglas or []))
+    return clauses
+
+
+def _render_rule_clauses(case_atom: str, reglas: list[Any]) -> list[str]:
+    """Reglas ejecutables de casos importados (#48), con el formato del motor común."""
+    clauses: list[str] = []
+    for regla in reglas:
+        if not isinstance(regla, dict):
+            continue
+        regla_atom = normalize_atom(str(regla.get("regla_id")))
+        cand_atom = normalize_atom(str(regla.get("candidata_id")))
+        if regla.get("tipo") == "compatibilidad":
+            evs = ", ".join(
+                f"ev({normalize_atom(str(e['id']))}, {normalize_atom(str(e['valor']))})"
+                for e in regla.get("evidencias") or []
+            )
+            ants = ", ".join(
+                f"ant({normalize_atom(str(a['id']))}, {normalize_atom(str(a['valor']))})"
+                for a in regla.get("antecedentes") or []
+            )
+            dia_min = int(regla.get("dia_min", 0))
+            dia_max = int(regla.get("dia_max", 365))
+            clauses.append(
+                f"db_regla_compatibilidad({case_atom}, {cand_atom}, {regla_atom}, "
+                f"[{evs}], [{ants}], rango_dias({dia_min}, {dia_max}))"
+            )
+        elif regla.get("tipo") == "exclusion":
+            ev_atom = normalize_atom(str(regla.get("evidencia_id")))
+            valor_atom = normalize_atom(str(regla.get("valor")))
+            clauses.append(
+                f"db_regla_exclusion({case_atom}, {cand_atom}, {regla_atom}, "
+                f"{ev_atom}, {valor_atom}, criterio_exclusion_{ev_atom}_{valor_atom})"
+            )
     return clauses
 
 

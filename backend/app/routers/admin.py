@@ -18,6 +18,7 @@ from app.schemas.admin_medications import (
     AdminMedicationDetailResponse,
     AdminMedicationListResponse,
 )
+from app.schemas.case_import import CaseImportRequest
 from app.schemas.prolog import BaseConocimientoResponse
 from app.services.case_admin import (
     CaseAdminError,
@@ -26,6 +27,7 @@ from app.services.case_admin import (
     list_admin_cases,
     update_admin_case,
 )
+from app.services.case_import import import_case
 from app.services.medication_admin import (
     create_admin_medication,
     get_admin_medication_detail,
@@ -131,6 +133,23 @@ def create_admin_case_endpoint(
     """Crea un caso completo y su paciente en una única transacción atómica."""
     try:
         return create_admin_case(db, payload)
+    except CaseAdminError as exc:
+        return _error_response(exc)
+
+
+@router.post(
+    "/cases/import",
+    response_model=AdminCaseDetailResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def import_admin_case_endpoint(
+    payload: CaseImportRequest,
+    _authorized: None = Depends(require_admin_access),
+    db: OrmSession = Depends(get_db),
+) -> AdminCaseDetailResponse | JSONResponse:
+    """Importa un caso completo desde JSON o CSV en una única transacción (#48)."""
+    try:
+        return import_case(db, payload)
     except CaseAdminError as exc:
         return _error_response(exc)
 
