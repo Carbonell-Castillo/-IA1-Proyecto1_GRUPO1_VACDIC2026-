@@ -1,5 +1,5 @@
 # CD: despliegue manual de un SHA aprobado de main en la VM de Compute Engine (#32).
-# Publica frontend y backend en GHCR con el SHA y los ejecuta en la VM con Compose.
+# Publica frontend y backend en GHCR con el SHA y los ejecuta en la VM con Compose detrás de Caddy (HTTPS).
 name: Deploy
 
 on:
@@ -121,10 +121,19 @@ jobs:
       SHA: ${{ needs.verify.outputs.sha }}
       VM: ${{ secrets.VM_USER }}@${{ secrets.VM_HOST }}
       APP_URL: ${{ vars.APP_URL }}
+      APP_DOMAIN: ${{ vars.APP_DOMAIN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.verify.outputs.sha }}
+          persist-credentials: false
+
+      # El proxy HTTPS sale de la versión del workflow, así también se puede volver a SHAs anteriores.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: proxy-vm
+          sparse-checkout: docker-compose.vm.yml
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Preparar SSH
@@ -148,13 +157,14 @@ jobs:
             echo "POSTGRES_USER=logic_detective"
             echo "POSTGRES_PASSWORD=${POSTGRES_PASSWORD}"
             echo "ADMIN_API_TOKEN=${ADMIN_API_TOKEN}"
-            echo "ADMIN_COOKIE_SECURE=false"
-            echo "FRONTEND_PORT=80"
+            echo "ADMIN_COOKIE_SECURE=true"
+            echo "APP_DOMAIN=${APP_DOMAIN}"
+            echo "COMPOSE_FILE=docker-compose.yml:docker-compose.vm.yml"
             echo "BACKEND_PORT=8000"
             echo "IMAGE_REGISTRY=${REGISTRY}"
             echo "IMAGE_TAG=${SHA}"
           } > deploy.env
-          scp docker-compose.yml "$VM:/opt/logic-detective/docker-compose.yml"
+          scp docker-compose.yml proxy-vm/docker-compose.vm.yml "$VM:/opt/logic-detective/"
           scp deploy.env "$VM:/opt/logic-detective/.env"
           rm deploy.env
 
