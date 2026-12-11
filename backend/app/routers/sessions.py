@@ -1,7 +1,6 @@
 """Router de sesiones clínicas, investigación progresiva, bitácora y cierre."""
 
 from datetime import datetime, timezone
-import re
 from typing import Any, Literal
 from uuid import UUID
 
@@ -59,9 +58,9 @@ from app.schemas.sessions import (
     TimelineEventItem,
 )
 from app.services.medication_catalog import load_medication_metadata_map
+from app.services.prolog_facts import normalize_atom
 from app.services.prolog_engine import (
     ALLOWED_PREGNANCY_STATES,
-    SAFE_ATOM_PATTERN,
     RevealedAntecedent,
     RevealedEvidence,
     RevealedStatement,
@@ -496,20 +495,16 @@ def _extract_positive_patient_atoms(entries: Any) -> list[str]:
             estado = str(item.get("estado") or "").strip().lower()
             if estado != "positivo":
                 continue
-            raw_id = str(item.get("id") or "").strip().lower()
+            raw_id = str(item.get("id") or "").strip()
         elif isinstance(item, str):
-            raw_id = item.strip().lower()
+            raw_id = item.strip()
         else:
             continue
 
         if not raw_id:
             continue
-        candidate = (
-            raw_id
-            if SAFE_ATOM_PATTERN.fullmatch(raw_id)
-            else re.sub(r"[^a-z0-9]+", "_", raw_id).strip("_")
-        )
-        if SAFE_ATOM_PATTERN.fullmatch(candidate) and candidate not in seen:
+        candidate = normalize_atom(raw_id, fallback="")
+        if candidate and candidate not in seen:
             seen.add(candidate)
             atoms.append(candidate)
     return atoms
@@ -534,21 +529,43 @@ def _evaluate_pharmacy_recommendation(
         origen_diagnostico = "propuesta_usuario"
 
     patient = case_obj.patient
-    embarazo_val = (
-        patient.embarazo
-        if patient.embarazo in ALLOWED_PREGNANCY_STATES
-        else "desconocido"
-    )
+    if patient is None:
+        edad_anios = None
+        peso_kg = None
+        embarazo_val = "desconocido"
+        alergias_pos: list[str] = []
+        cronicas_pos: list[str] = []
+        meds_pos: list[str] = []
+    else:
+        edad_anios = (
+            patient.edad_anios
+            if patient.edad_anios is not None and float(patient.edad_anios) >= 0
+            else None
+        )
+        peso_kg = (
+            patient.peso_kg
+            if patient.peso_kg is not None and float(patient.peso_kg) > 0
+            else None
+        )
+        embarazo_val = (
+            patient.embarazo
+            if patient.embarazo in ALLOWED_PREGNANCY_STATES
+            else "desconocido"
+        )
+        alergias_pos = _extract_positive_patient_atoms(patient.alergias)
+        cronicas_pos = _extract_positive_patient_atoms(patient.enfermedades_cronicas)
+        meds_pos = _extract_positive_patient_atoms(patient.medicamentos_actuales)
+
     pharmacy_raw = prolog_engine.recomendar_tratamiento(
         case_id=case_obj.id,
         session_id=str(session_id),
         diagnostico_id=diagnostico_evaluado,
-        edad_anios=patient.edad_anios,
-        peso_kg=patient.peso_kg,
+        edad_anios=edad_anios,
+        peso_kg=peso_kg,
         embarazo=embarazo_val,
-        alergias_positivas=_extract_positive_patient_atoms(patient.alergias),
-        cronicas_positivas=_extract_positive_patient_atoms(patient.enfermedades_cronicas),
-        medicamentos_actuales=_extract_positive_patient_atoms(patient.medicamentos_actuales),
+        alergias_positivas=alergias_pos,
+        cronicas_positivas=cronicas_pos,
+        medicamentos_actuales=meds_pos,
         alarmas_activas=alarmas_eval.get("alarmas") or [],
     )
 

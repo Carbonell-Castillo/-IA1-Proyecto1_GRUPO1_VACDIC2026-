@@ -16,14 +16,25 @@ DEFAULT_CATALOG_PATH = (
     / "medicamentos"
     / "catalogo_medicamentos.json"
 )
+REPO_FALLBACK_CATALOG_PATH = (
+    Path(__file__).resolve().parents[2]
+    / "data"
+    / "medicamentos"
+    / "catalogo_medicamentos.json"
+)
 
 
 @lru_cache(maxsize=1)
 def _load_seed_catalog_by_id() -> dict[str, dict[str, Any]]:
     """Carga en memoria el catálogo base JSON cuando existe en el repositorio."""
-    if not DEFAULT_CATALOG_PATH.is_file():
+    catalog_path = (
+        DEFAULT_CATALOG_PATH
+        if DEFAULT_CATALOG_PATH.is_file()
+        else REPO_FALLBACK_CATALOG_PATH
+    )
+    if not catalog_path.is_file():
         return {}
-    raw_text = DEFAULT_CATALOG_PATH.read_text(encoding="utf-8")
+    raw_text = catalog_path.read_text(encoding="utf-8")
     payload = json.loads(raw_text)
     raw_items = (
         payload.get("medications") or payload.get("medicamentos")
