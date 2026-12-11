@@ -22,20 +22,20 @@ function parseTimerSeconds(text: string): number {
 test("temporizador persistente sobrevive recarga abierta, congela al cerrar e independiza sesiones", async ({
   page,
 }) => {
-  let firstSessionId = "";
-
   await page.goto("/casos");
-  await page
+  const digestivoCard = page
     .locator("article")
-    .filter({ hasText: "caso_fiebre_01" })
-    .first()
+    .filter({ hasText: "caso_digestivo_01" })
+    .first();
+
+  await digestivoCard
     .getByRole("button", { name: /^(Configurar e Iniciar|Nuevo)$/ })
     .click();
 
   const modal1 = page.getByRole("dialog", { name: "Configurar e Iniciar Sesión" });
   await modal1.getByRole("button", { name: "Iniciar Sesión" }).click();
   await expect(page).toHaveURL(/\/consulta\/[0-9a-f-]{36}$/);
-  firstSessionId = page.url().split("/").pop()!;
+  const firstSessionId = page.url().split("/").pop()!;
 
   const timer = page.getByTestId("session-timer");
   const timerState = page.getByTestId("session-timer-status");
@@ -64,7 +64,7 @@ test("temporizador persistente sobrevive recarga abierta, congela al cerrar e in
   // Cerrar la sesión y comprobar congelamiento inmediato
   await page.getByRole("button", { name: "Finalizar y emitir diagnóstico" }).click();
   const finishDialog = page.getByRole("dialog", { name: "Finalizar y emitir diagnóstico" });
-  await finishDialog.getByRole("radio", { name: /^Dengue/ }).check();
+  await finishDialog.getByRole("radio").first().check();
   await finishDialog.getByRole("button", { name: "Confirmar cierre" }).click();
 
   await expect(page.getByText("Sesión cerrada y resolución guardada")).toBeVisible();
@@ -88,11 +88,16 @@ test("temporizador persistente sobrevive recarga abierta, congela al cerrar e in
   await page.reload();
   await expect(reportDuration).toHaveText(frozenText);
 
+  // Volver a la consulta en modo lectura y confirmar el mismo valor congelado
+  await page.goto(`/consulta/${firstSessionId}`);
+  await expect(timerState).toHaveText("Congelado");
+  await expect(timer).toHaveText(frozenText);
+
   // Abrir una segunda sesión del mismo caso: inicia su propio reloj independiente
   await page.goto("/casos");
   await page
     .locator("article")
-    .filter({ hasText: "caso_fiebre_01" })
+    .filter({ hasText: "caso_digestivo_01" })
     .first()
     .getByRole("button", { name: /^(Configurar e Iniciar|Nuevo)$/ })
     .click();
