@@ -56,6 +56,24 @@ interface AdminCaseFormProps {
   initialSavedBanner?: boolean;
 }
 
+type AdminEvidenceFormItem = Omit<AdminEvidenceRecord, "dia_inicio"> & {
+  dia_inicio: string;
+};
+
+type AdminCaseFormState = Omit<AdminCaseWritePayload, "evidences"> & {
+  evidences: AdminEvidenceFormItem[];
+};
+
+function parseDiaInicioForPayload(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const parsed = Number(trimmed);
+  if (Number.isInteger(parsed)) {
+    return parsed;
+  }
+  return trimmed as unknown as number;
+}
+
 const RISK_CATEGORIES = [
   "epidemiologico",
   "patologico",
@@ -66,7 +84,7 @@ const RISK_CATEGORIES = [
   "habitos",
 ];
 
-function createEmptyFormState(): AdminCaseWritePayload {
+function createEmptyFormState(): AdminCaseFormState {
   return {
     case: {
       id: "",
@@ -101,7 +119,7 @@ function createEmptyFormState(): AdminCaseWritePayload {
         resultado: "positivo",
         valor_medido: null,
         unidad: "no_aplica",
-        dia_inicio: 1,
+        dia_inicio: "1",
         orden_temporal: 1,
         visible_inicio: false,
         es_alarma: false,
@@ -112,7 +130,7 @@ function createEmptyFormState(): AdminCaseWritePayload {
   };
 }
 
-function normalizeDetailToForm(detail: AdminCaseDetail): AdminCaseWritePayload {
+function normalizeDetailToForm(detail: AdminCaseDetail): AdminCaseFormState {
   const diffRaw = String(detail.case.dificultad_sugerida).toLowerCase();
   const normalizedDiff: AdminDifficulty =
     diffRaw === "facil" || diffRaw === "basico"
@@ -152,7 +170,10 @@ function normalizeDetailToForm(detail: AdminCaseDetail): AdminCaseWritePayload {
       resultado: ev.resultado,
       valor_medido: ev.valor_medido ?? null,
       unidad: ev.unidad ?? "no_aplica",
-      dia_inicio: ev.dia_inicio ?? 1,
+      dia_inicio:
+        ev.dia_inicio === null || ev.dia_inicio === undefined
+          ? ""
+          : String(ev.dia_inicio),
       orden_temporal: ev.orden_temporal ?? 1,
       visible_inicio: Boolean(ev.visible_inicio),
       es_alarma: Boolean(ev.es_alarma),
@@ -178,7 +199,7 @@ function normalizeDetailToForm(detail: AdminCaseDetail): AdminCaseWritePayload {
 
 function getTabForField(
   field: string,
-  evidences: AdminEvidenceRecord[]
+  evidences: Array<Pick<AdminEvidenceRecord, "tipo">>
 ): FormTabKey {
   if (field.startsWith("candidates")) return "candidates";
   if (field.startsWith("risk_factors")) return "antecedentes";
@@ -210,7 +231,7 @@ export function AdminCaseForm({
   initialSavedBanner = false,
 }: AdminCaseFormProps) {
   const router = useRouter();
-  const [form, setForm] = useState<AdminCaseWritePayload>(createEmptyFormState);
+  const [form, setForm] = useState<AdminCaseFormState>(createEmptyFormState);
   const [activeTab, setActiveTab] = useState<FormTabKey>("general");
   const [loading, setLoading] = useState(mode === "edit");
   const [needsAuth, setNeedsAuth] = useState(false);
@@ -220,6 +241,7 @@ export function AdminCaseForm({
   const [saving, setSaving] = useState(false);
   const isSubmittingRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitRetryable, setSubmitRetryable] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [errorsList, setErrorsList] = useState<AdminCaseFieldIssue[]>([]);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(
@@ -314,6 +336,7 @@ export function AdminCaseForm({
     isSubmittingRef.current = true;
     setSaving(true);
     setSubmitError(null);
+    setSubmitRetryable(false);
     setSaveSuccess(null);
     setFieldErrors({});
     setErrorsList([]);
@@ -327,6 +350,10 @@ export function AdminCaseForm({
           titulo: form.case.titulo.trim(),
           motivo_consulta: form.case.motivo_consulta.trim(),
         },
+        evidences: form.evidences.map((ev) => ({
+          ...ev,
+          dia_inicio: parseDiaInicioForPayload(ev.dia_inicio),
+        })),
         patient: {
           ...form.patient,
           case_id:
@@ -363,6 +390,7 @@ export function AdminCaseForm({
         setSubmitError(
           result.error ?? "No se pudo guardar el expediente clínico."
         );
+        setSubmitRetryable(Boolean(result.retryable || result.status === 503));
         setFieldErrors(result.fieldErrors);
         setErrorsList(result.errorsList);
         if (result.errorsList.length > 0) {
@@ -371,6 +399,7 @@ export function AdminCaseForm({
         return;
       }
 
+      setSubmitRetryable(false);
       setSessionExpiredOnSubmit(false);
       hydrateFromDetail(result.data);
       if (mode === "create") {
@@ -426,7 +455,7 @@ export function AdminCaseForm({
           resultado: "positivo",
           valor_medido: null,
           unidad: "no_aplica",
-          dia_inicio: 1,
+          dia_inicio: "1",
           orden_temporal: nextOrder,
           visible_inicio: false,
           es_alarma: false,
@@ -437,7 +466,7 @@ export function AdminCaseForm({
 
   function updateEvidenceAt(
     idx: number,
-    patch: Partial<AdminEvidenceRecord>
+    patch: Partial<AdminEvidenceFormItem>
   ) {
     setForm((prev) => {
       const next = [...prev.evidences];
@@ -456,7 +485,7 @@ export function AdminCaseForm({
   function renderEvidenceSection(
     tipo: AdminEvidenceType,
     sectionTitle: string,
-    entries: Array<{ ev: AdminEvidenceRecord; idx: number }>,
+    entries: Array<{ ev: AdminEvidenceFormItem; idx: number }>,
     emptyLabel: string
   ) {
     return (
@@ -607,17 +636,18 @@ export function AdminCaseForm({
                         htmlFor={`field-evidences.${idx}.dia_inicio`}
                         className="block text-xs font-medium text-[#29434F]"
                       >
-                        Día de inicio *
+                        Día de inicio
                       </label>
                       <input
                         id={`field-evidences.${idx}.dia_inicio`}
                         type="number"
-                        min={1}
+                        min={0}
+                        placeholder="Sin día específico"
                         value={ev.dia_inicio}
                         onChange={(e) => {
                           clearFieldError(`evidences.${idx}.dia_inicio`);
                           updateEvidenceAt(idx, {
-                            dia_inicio: Number(e.target.value),
+                            dia_inicio: e.target.value,
                           });
                         }}
                         className={`mt-1 w-full rounded-lg border px-3 py-2 font-mono text-xs outline-none focus:ring-2 ${inputBorderClass(
@@ -922,6 +952,15 @@ export function AdminCaseForm({
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
                 <div className="space-y-2">
                   <p className="font-semibold">{submitError}</p>
+                  {submitRetryable && (
+                    <p className="text-[11px] text-[#881337]">
+                      Tu borrador permanece intacto en el formulario y no se aplicaron cambios parciales. Puedes volver a pulsar{" "}
+                      <strong>
+                        {mode === "create" ? "Crear caso clínico" : "Guardar cambios"}
+                      </strong>{" "}
+                      para reintentar.
+                    </p>
+                  )}
                   {errorsList.length > 0 && (
                     <ul className="space-y-1">
                       {errorsList.map((issue, idx) => (

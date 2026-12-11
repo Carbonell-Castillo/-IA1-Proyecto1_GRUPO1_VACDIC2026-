@@ -88,7 +88,7 @@ export interface AdminEvidenceRecord {
   resultado: AdminEvidenceResult;
   valor_medido: string | null;
   unidad: string | null;
-  dia_inicio: number;
+  dia_inicio: number | null;
   orden_temporal: number;
   visible_inicio: boolean;
   es_alarma: boolean;
@@ -138,6 +138,8 @@ export interface AdminApiResult<T> {
   status: number;
   data?: T;
   error?: string;
+  code?: string;
+  retryable?: boolean;
   fieldErrors: Record<string, string>;
   errorsList: AdminCaseFieldIssue[];
 }
@@ -219,6 +221,11 @@ async function callAdminCasesApi<T>(
         ok: false,
         status: response.status,
         error: parsed.error,
+        code: typeof payload?.code === "string" ? payload.code : undefined,
+        retryable:
+          typeof payload?.retryable === "boolean"
+            ? payload.retryable
+            : response.status === 503,
         fieldErrors: parsed.fieldErrors,
         errorsList: parsed.errorsList,
       };
@@ -239,6 +246,7 @@ async function callAdminCasesApi<T>(
         err instanceof Error
           ? `No se pudo contactar el servicio (${err.message}).`
           : fallbackError,
+      retryable: true,
       fieldErrors: {},
       errorsList: [],
     };
