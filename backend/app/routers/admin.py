@@ -77,6 +77,10 @@ def read_knowledge_base(
 
 def _error_response(exc: CaseAdminError) -> JSONResponse:
     content: dict[str, Any] = {"detail": exc.detail}
+    if exc.code is not None:
+        content["code"] = exc.code
+    if exc.retryable:
+        content["retryable"] = True
     if exc.errors:
         content["errors"] = exc.errors
     return JSONResponse(status_code=exc.status_code, content=content)

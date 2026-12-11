@@ -46,11 +46,35 @@ class CaseAdminError(Exception):
         status_code: int,
         detail: str,
         errors: list[dict[str, str]] | None = None,
+        *,
+        code: str | None = None,
+        retryable: bool = False,
     ) -> None:
         super().__init__(detail)
         self.status_code = status_code
         self.detail = detail
         self.errors = errors or []
+        self.code = code
+        self.retryable = retryable
+
+
+class AdminPrologSyncError(CaseAdminError):
+    """Error 503 recuperable tras revertir PostgreSQL cuando falla la recarga Prolog."""
+
+    def __init__(
+        self,
+        detail: str = (
+            "No fue posible recargar los hechos en SWI-Prolog. "
+            "Los cambios en PostgreSQL fueron revertidos de forma atómica; "
+            "es seguro reintentar sin generar duplicados."
+        ),
+    ) -> None:
+        super().__init__(
+            status_code=http_status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=detail,
+            code="prolog_sync_failed",
+            retryable=True,
+        )
 
 
 def _humanize_pydantic_error(err: dict[str, Any]) -> str:
@@ -572,10 +596,24 @@ def create_admin_case(db: OrmSession, raw_payload: Any) -> AdminCaseDetailRespon
             db, data.case.id, Statement, {s["id"] for s in st_rows}, st_rows
         )
 
+        db.flush()
+        db.expire_all()
+        try:
+            prolog_engine.sync_facts_from_db(db)
+        except Exception as exc:
+            db.rollback()
+            raise AdminPrologSyncError() from exc
+
         db.commit()
         db.expire_all()
+    except AdminPrologSyncError:
+        raise
     except IntegrityError as exc:
         db.rollback()
+        try:
+            prolog_engine.sync_facts_from_db(db)
+        except Exception:
+            pass
         raise CaseAdminError(
             status_code=http_status.HTTP_409_CONFLICT,
             detail="No fue posible guardar el caso por conflicto de integridad en PostgreSQL.",
@@ -583,9 +621,12 @@ def create_admin_case(db: OrmSession, raw_payload: Any) -> AdminCaseDetailRespon
         ) from exc
     except Exception:
         db.rollback()
+        try:
+            prolog_engine.sync_facts_from_db(db)
+        except Exception:
+            pass
         raise
 
-    prolog_engine.sync_facts_from_db(db)
     reloaded = _load_case_complete(db, data.case.id)
     assert reloaded is not None
     return _build_case_detail(db, reloaded)
@@ -715,10 +756,24 @@ def update_admin_case(
             db, case_id, Statement, incoming_statement_ids, st_rows
         )
 
+        db.flush()
+        db.expire_all()
+        try:
+            prolog_engine.sync_facts_from_db(db)
+        except Exception as exc:
+            db.rollback()
+            raise AdminPrologSyncError() from exc
+
         db.commit()
         db.expire_all()
+    except AdminPrologSyncError:
+        raise
     except IntegrityError as exc:
         db.rollback()
+        try:
+            prolog_engine.sync_facts_from_db(db)
+        except Exception:
+            pass
         raise CaseAdminError(
             status_code=http_status.HTTP_409_CONFLICT,
             detail="No fue posible actualizar el caso por conflicto de integridad en PostgreSQL.",
@@ -726,9 +781,12 @@ def update_admin_case(
         ) from exc
     except Exception:
         db.rollback()
+        try:
+            prolog_engine.sync_facts_from_db(db)
+        except Exception:
+            pass
         raise
 
-    prolog_engine.sync_facts_from_db(db)
     reloaded = _load_case_complete(db, case_id)
     assert reloaded is not None
     return _build_case_detail(db, reloaded)

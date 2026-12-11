@@ -197,10 +197,24 @@ class AdminEvidenceInput(BaseModel):
     resultado: EvidenceResult
     valor_medido: str | None = Field(default=None, max_length=100)
     unidad: str | None = Field(default="no_aplica", max_length=50)
-    dia_inicio: int = Field(ge=1)
+    dia_inicio: int | None = Field(default=None, ge=0)
     orden_temporal: int = Field(ge=1)
     visible_inicio: bool = False
     es_alarma: bool = False
+
+    @field_validator("dia_inicio", mode="before")
+    @classmethod
+    def normalize_dia_inicio(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            raise ValueError("Debe ingresar un número entero válido.")
+        if isinstance(value, str):
+            text = value.strip()
+            if not text:
+                return None
+            return text
+        return value
 
     @field_validator("id", mode="before")
     @classmethod
