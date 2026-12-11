@@ -1,6 +1,6 @@
 """Generador de hechos Prolog normalizados a partir de casos persistidos en PostgreSQL."""
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import re
 from typing import Any
 import unicodedata
@@ -8,7 +8,7 @@ import unicodedata
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Case
+from app.models import Case, Medication
 
 DYNAMIC_PREDICATES: tuple[tuple[str, int], ...] = (
     ("db_caso", 4),
@@ -17,8 +17,18 @@ DYNAMIC_PREDICATES: tuple[tuple[str, int], ...] = (
     ("db_evidencia", 9),
     ("db_antecedente", 5),
     ("db_declaracion", 7),
+    ("db_medicamento", 7),
+    ("db_medicamento_indicacion", 2),
+    ("db_medicamento_contraindicacion", 2),
+    ("db_medicamento_interaccion", 2),
+    ("db_medicamento_limites", 4),
+    ("db_medicamento_alergia_cruzada", 2),
+    ("db_medicamento_dosis", 8),
+    ("db_medicamento_dosis_peso", 8),
+    ("db_medicamento_fuente", 5),
 )
 
+_SAFE_ATOM_FULL = re.compile(r"^[a-z][a-z0-9_]*$")
 _NON_ATOM_CHARS = re.compile(r"[^a-z0-9_]+")
 _NUMERIC_TEXT = re.compile(r"^-?\d+(?:\.\d+)?$")
 
@@ -62,6 +72,171 @@ def prolog_number_or_na(value: str | int | float | Decimal | None) -> str:
     if _NUMERIC_TEXT.fullmatch(text):
         return text
     return prolog_quote(text)
+
+
+def prolog_decimal_or_no_aplica(
+    value: str | int | float | Decimal | None,
+) -> str:
+    """Formatea números exactos (preservando 0 y decimales) o no_aplica si es nulo."""
+    if value is None or isinstance(value, bool):
+        return "no_aplica"
+    text = str(value).strip()
+    if not text:
+        return "no_aplica"
+    try:
+        dec = Decimal(text)
+    except (InvalidOperation, ValueError):
+        return "no_aplica"
+    if not dec.is_finite():
+        return "no_aplica"
+    if dec == dec.to_integral_value():
+        return str(int(dec))
+    return format(dec, "f").rstrip("0").rstrip(".")
+
+
+def prolog_unit_or_atom(raw: str | None, fallback: str = "no_aplica") -> str:
+    """Devuelve átomo bare si es seguro o comillas simples en unidades como 'mg/kg/dia'."""
+    if raw is None:
+        return fallback
+    text = str(raw).strip()
+    if not text:
+        return fallback
+    if _SAFE_ATOM_FULL.fullmatch(text):
+        return text
+    return prolog_quote(text)
+
+
+def extract_medication_metadata(
+    med_orm: Medication,
+) -> tuple[str, list[str], dict[str, Any]]:
+    """Extrae clase_farmacologica, grupos_alergia y dosis_referencia limpia."""
+    raw_dosis = dict(med_orm.dosis_referencia or {})
+    raw_clase = raw_dosis.pop("clase_farmacologica", None)
+    clase = normalize_atom(
+        str(raw_clase) if raw_clase else "sin_clasificar",
+        fallback="sin_clasificar",
+    )
+    principio_atom = normalize_atom(med_orm.principio_activo)
+    raw_grupos = raw_dosis.pop("grupos_alergia", None)
+    if isinstance(raw_grupos, list) and raw_grupos:
+        grupos = list(
+            dict.fromkeys(
+                normalize_atom(str(item))
+                for item in raw_grupos
+                if str(item).strip()
+            )
+        )
+        if not grupos:
+            grupos = [principio_atom]
+    else:
+        grupos = [principio_atom]
+    return clase, grupos, raw_dosis
+
+
+def build_medication_clauses(med_orm: Medication) -> list[str]:
+    """Genera las cláusulas db_medicamento* (sin punto final) alineadas a catalogo_farmacia.pl."""
+    med_atom = normalize_atom(med_orm.id)
+    principio_atom = normalize_atom(med_orm.principio_activo)
+    clase_atom, grupos_alergia, dosis = extract_medication_metadata(med_orm)
+    via_atom = normalize_atom(med_orm.via, fallback="oral")
+
+    clauses: list[str] = [
+        (
+            f"db_medicamento({med_atom}, "
+            f"{prolog_quote(med_orm.nombre_comercial_o_generico)}, "
+            f"{principio_atom}, "
+            f"{clase_atom}, "
+            f"{prolog_quote(med_orm.presentacion)}, "
+            f"{via_atom}, "
+            f"{prolog_bool(bool(med_orm.activo))})"
+        )
+    ]
+
+    for enfermedad_id in med_orm.indicaciones or ():
+        clauses.append(
+            f"db_medicamento_indicacion({med_atom}, {normalize_atom(str(enfermedad_id))})"
+        )
+
+    for condicion_id in med_orm.contraindicaciones or ():
+        clauses.append(
+            f"db_medicamento_contraindicacion({med_atom}, {normalize_atom(str(condicion_id))})"
+        )
+
+    for sustancia_id in med_orm.interacciones or ():
+        clauses.append(
+            f"db_medicamento_interaccion({med_atom}, {normalize_atom(str(sustancia_id))})"
+        )
+
+    clauses.append(
+        f"db_medicamento_limites({med_atom}, "
+        f"{prolog_decimal_or_no_aplica(med_orm.edad_min_anios)}, "
+        f"{prolog_decimal_or_no_aplica(med_orm.edad_max_anios)}, "
+        f"{normalize_atom(med_orm.seguro_embarazo, fallback='desconocido')})"
+    )
+
+    for grupo in grupos_alergia:
+        clauses.append(
+            f"db_medicamento_alergia_cruzada({principio_atom}, {grupo})"
+        )
+
+    valor_term = prolog_decimal_or_no_aplica(dosis.get("valor"))
+    unidad_term = prolog_unit_or_atom(dosis.get("unidad"))
+    poblacion_term = normalize_atom(
+        str(dosis.get("poblacion") or "general"), fallback="general"
+    )
+    frecuencia_term = prolog_decimal_or_no_aplica(dosis.get("frecuencia_horas"))
+    max_diario_term = prolog_decimal_or_no_aplica(dosis.get("max_diario"))
+    max_unidad_term = prolog_unit_or_atom(dosis.get("max_diario_unidad"))
+    estado_verif_term = normalize_atom(
+        str(dosis.get("estado_verificacion") or "verificado"),
+        fallback="verificado",
+    )
+    clauses.append(
+        f"db_medicamento_dosis({med_atom}, {valor_term}, {unidad_term}, "
+        f"{poblacion_term}, {frecuencia_term}, {max_diario_term}, "
+        f"{max_unidad_term}, {estado_verif_term})"
+    )
+
+    tabla_peso = dosis.get("tabla_peso_kg")
+    if isinstance(tabla_peso, list):
+        for band in tabla_peso:
+            if not isinstance(band, dict):
+                continue
+            dosis_band = prolog_decimal_or_no_aplica(band.get("dosis_mg"))
+            clauses.append(
+                f"db_medicamento_dosis_peso({med_atom}, banda_peso, "
+                f"{prolog_decimal_or_no_aplica(band.get('min_kg'))}, "
+                f"{prolog_decimal_or_no_aplica(band.get('max_kg'))}, "
+                f"{dosis_band}, {dosis_band}, mg, {frecuencia_term})"
+            )
+
+    dosis_kg_dia = dosis.get("dosis_por_kg_dia")
+    if isinstance(dosis_kg_dia, dict):
+        clauses.append(
+            f"db_medicamento_dosis_peso({med_atom}, por_kg_dia, "
+            f"{prolog_decimal_or_no_aplica(dosis_kg_dia.get('min_kg'))}, "
+            f"{prolog_decimal_or_no_aplica(dosis_kg_dia.get('max_kg'))}, "
+            f"{prolog_decimal_or_no_aplica(dosis_kg_dia.get('min'))}, "
+            f"{prolog_decimal_or_no_aplica(dosis_kg_dia.get('max'))}, "
+            f"{prolog_unit_or_atom(dosis_kg_dia.get('unidad'), fallback='mg')}, "
+            f"{prolog_decimal_or_no_aplica(dosis_kg_dia.get('frecuencia_horas') or dosis.get('frecuencia_horas'))})"
+        )
+
+    fuente = dict(med_orm.fuente_dailymed or {})
+    clauses.append(
+        f"db_medicamento_fuente({med_atom}, "
+        f"{prolog_quote(fuente.get('setid') or 'na')}, "
+        f"{prolog_quote(fuente.get('url') or '')}, "
+        f"{prolog_quote(fuente.get('seccion') or '')}, "
+        f"{prolog_quote(fuente.get('fecha_consulta') or '')})"
+    )
+
+    return clauses
+
+
+def build_medication_prolog_clauses(medication: Medication) -> list[str]:
+    """Genera los hechos Prolog terminados en punto (.) para un medicamento."""
+    return [f"{clause}." for clause in build_medication_clauses(medication)]
 
 
 def _format_patient_terms(case_orm: Case) -> str:
@@ -197,13 +372,34 @@ def _query_cases_for_prolog(db: Session, only_active: bool = True) -> list[Case]
     return list(db.scalars(stmt).all())
 
 
+def _query_medications_for_prolog(
+    db: Session, only_active: bool = True
+) -> list[Medication]:
+    stmt = (
+        select(Medication)
+        .execution_options(populate_existing=True)
+        .order_by(Medication.id)
+    )
+    if only_active:
+        stmt = stmt.where(Medication.activo.is_(True))
+    return list(db.scalars(stmt).all())
+
+
 def collect_dynamic_clauses_from_db(
     db: Session, only_active: bool = True
 ) -> list[str]:
-    """Obtiene todas las cláusulas dinámicas de los casos cargados en PostgreSQL."""
+    """Obtiene todas las cláusulas dinámicas de casos y medicamentos en PostgreSQL."""
     clauses: list[str] = []
     for case_orm in _query_cases_for_prolog(db, only_active=only_active):
         clauses.extend(render_case_clauses(case_orm))
+    seen_allergy_pairs: set[str] = set()
+    for med_orm in _query_medications_for_prolog(db, only_active=only_active):
+        for clause in build_medication_clauses(med_orm):
+            if clause.startswith("db_medicamento_alergia_cruzada("):
+                if clause in seen_allergy_pairs:
+                    continue
+                seen_allergy_pairs.add(clause)
+            clauses.append(clause)
     return clauses
 
 
@@ -222,6 +418,11 @@ def render_knowledge_base_from_db(
     for case_orm in _query_cases_for_prolog(db, only_active=only_active):
         lines.append(f"% --- Caso: {normalize_atom(case_orm.id)} ---")
         lines.extend(render_case_facts(case_orm))
+        lines.append("")
+
+    for med_orm in _query_medications_for_prolog(db, only_active=only_active):
+        lines.append(f"% --- Medicamento: {normalize_atom(med_orm.id)} ---")
+        lines.extend(build_medication_prolog_clauses(med_orm))
         lines.append("")
 
     return "\n".join(lines).rstrip() + "\n"
