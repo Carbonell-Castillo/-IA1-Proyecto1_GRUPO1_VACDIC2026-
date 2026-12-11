@@ -25,7 +25,11 @@ def _load_seed_catalog_by_id() -> dict[str, dict[str, Any]]:
         return {}
     raw_text = DEFAULT_CATALOG_PATH.read_text(encoding="utf-8")
     payload = json.loads(raw_text)
-    raw_items = payload.get("medicamentos") if isinstance(payload, dict) else []
+    raw_items = (
+        payload.get("medications") or payload.get("medicamentos")
+        if isinstance(payload, dict)
+        else []
+    )
     if not isinstance(raw_items, list):
         return {}
 

@@ -38,6 +38,14 @@ def _reveal(
 
 def test_prolog_engine_recomendar_tratamiento_tres_casos_y_alarma() -> None:
     """recomendar_tratamiento/9 + resumen_recomendacion_informe/5 responden según contrato."""
+    from app.services.medication_catalog import load_medication_metadata_map
+
+    with SessionLocal() as db:
+        metadata_map = load_medication_metadata_map(db)
+        assert len(metadata_map) >= 21
+        assert "med_acetaminofen_500_tab" in metadata_map
+        assert metadata_map["med_acetaminofen_500_tab"]["dosis_referencia"] is not None
+
     fiebre = prolog_engine.recomendar_tratamiento(
         case_id="caso_fiebre_01",
         session_id="ses_unit_fiebre",
