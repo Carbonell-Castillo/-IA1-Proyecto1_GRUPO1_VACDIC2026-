@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   Activity,
   AlertCircle,
@@ -214,9 +214,11 @@ export function AdminCaseForm({
   const [activeTab, setActiveTab] = useState<FormTabKey>("general");
   const [loading, setLoading] = useState(mode === "edit");
   const [needsAuth, setNeedsAuth] = useState(false);
+  const [sessionExpiredOnSubmit, setSessionExpiredOnSubmit] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [saving, setSaving] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [errorsList, setErrorsList] = useState<AdminCaseFieldIssue[]>([]);
@@ -307,74 +309,83 @@ export function AdminCaseForm({
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (saving) return;
+    if (saving || isSubmittingRef.current) return;
 
+    isSubmittingRef.current = true;
     setSaving(true);
     setSubmitError(null);
     setSaveSuccess(null);
     setFieldErrors({});
     setErrorsList([]);
 
-    const payloadToSend: AdminCaseWritePayload = {
-      ...form,
-      case: {
-        ...form.case,
-        id: form.case.id.trim(),
-        titulo: form.case.titulo.trim(),
-        motivo_consulta: form.case.motivo_consulta.trim(),
-      },
-      patient: {
-        ...form.patient,
-        case_id:
-          mode === "edit"
-            ? form.case.id.trim()
-            : form.patient.case_id || form.case.id.trim() || null,
-        edad_anios: Number(form.patient.edad_anios),
-        peso_kg: Number(form.patient.peso_kg),
-        alergias: form.patient.alergias.filter((item) => String(item.id ?? "").trim()),
-        enfermedades_cronicas: form.patient.enfermedades_cronicas.filter((item) =>
-          String(item.id ?? "").trim()
-        ),
-        medicamentos_actuales: form.patient.medicamentos_actuales.filter((item) =>
-          String(item.id ?? "").trim()
-        ),
-      },
-    };
+    try {
+      const payloadToSend: AdminCaseWritePayload = {
+        ...form,
+        case: {
+          ...form.case,
+          id: form.case.id.trim(),
+          titulo: form.case.titulo.trim(),
+          motivo_consulta: form.case.motivo_consulta.trim(),
+        },
+        patient: {
+          ...form.patient,
+          case_id:
+            mode === "edit"
+              ? form.case.id.trim()
+              : form.patient.case_id || form.case.id.trim() || null,
+          edad_anios: Number(form.patient.edad_anios),
+          peso_kg: Number(form.patient.peso_kg),
+          alergias: form.patient.alergias.filter((item) => String(item.id ?? "").trim()),
+          enfermedades_cronicas: form.patient.enfermedades_cronicas.filter((item) =>
+            String(item.id ?? "").trim()
+          ),
+          medicamentos_actuales: form.patient.medicamentos_actuales.filter((item) =>
+            String(item.id ?? "").trim()
+          ),
+        },
+      };
 
-    const result =
-      mode === "create"
-        ? await createAdminCaseFromClient(payloadToSend)
-        : await updateAdminCaseFromClient(caseId ?? form.case.id, payloadToSend);
+      const result =
+        mode === "create"
+          ? await createAdminCaseFromClient(payloadToSend)
+          : await updateAdminCaseFromClient(caseId ?? form.case.id, payloadToSend);
 
-    setSaving(false);
-
-    if (result.status === 401) {
-      setNeedsAuth(true);
-      return;
-    }
-
-    if (!result.ok || !result.data) {
-      setSubmitError(
-        result.error ?? "No se pudo guardar el expediente clínico."
-      );
-      setFieldErrors(result.fieldErrors);
-      setErrorsList(result.errorsList);
-      if (result.errorsList.length > 0) {
-        setActiveTab(getTabForField(result.errorsList[0].field, form.evidences));
+      if (result.status === 401) {
+        setSessionExpiredOnSubmit(true);
+        setSubmitError(
+          "Tu sesión administrativa expiró. Inicia sesión nuevamente para guardar sin perder los datos cargados."
+        );
+        setNeedsAuth(true);
+        return;
       }
-      return;
-    }
 
-    hydrateFromDetail(result.data);
-    if (mode === "create") {
-      router.push(
-        `/admin/casos/${encodeURIComponent(result.data.case.id)}/editar?saved=1`
+      if (!result.ok || !result.data) {
+        setSubmitError(
+          result.error ?? "No se pudo guardar el expediente clínico."
+        );
+        setFieldErrors(result.fieldErrors);
+        setErrorsList(result.errorsList);
+        if (result.errorsList.length > 0) {
+          setActiveTab(getTabForField(result.errorsList[0].field, form.evidences));
+        }
+        return;
+      }
+
+      setSessionExpiredOnSubmit(false);
+      hydrateFromDetail(result.data);
+      if (mode === "create") {
+        router.push(
+          `/admin/casos/${encodeURIComponent(result.data.case.id)}/editar?saved=1`
+        );
+        return;
+      }
+      setSaveSuccess(
+        "Cambios guardados en PostgreSQL conservando los identificadores del expediente."
       );
-      return;
+    } finally {
+      isSubmittingRef.current = false;
+      setSaving(false);
     }
-    setSaveSuccess(
-      "Cambios guardados en PostgreSQL conservando los identificadores del expediente."
-    );
   }
 
   const sintomaEntries = form.evidences
@@ -456,7 +467,8 @@ export function AdminCaseForm({
               {sectionTitle}
             </h2>
             <p className="text-xs text-[#556C77]">
-              Identificador en formato átomo seguro (`^[a-z][a-z0-9_]*$`),
+              Identificador en formato átomo seguro (
+              <code className="font-mono text-[#0E2630]">^[a-z][a-z0-9_]*$</code>),
               resultado clínico, cronología y marcador de alarma.
             </p>
           </div>
@@ -824,14 +836,35 @@ export function AdminCaseForm({
       </section>
 
       {needsAuth && (
-        <AdminAccessGate
-          onAuthenticated={async () => {
-            setNeedsAuth(false);
-            if (mode === "edit") {
-              await loadExistingCase();
-            }
-          }}
-        />
+        <div className="space-y-4">
+          {sessionExpiredOnSubmit && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-2xl border border-[#BE123C]/30 bg-[#FFF1F2] p-4 text-xs text-[#9F1239]"
+            >
+              <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={2} />
+              <div>
+                <p className="font-semibold">
+                  Tu sesión administrativa expiró antes de guardar.
+                </p>
+                <p className="mt-0.5">
+                  Tus cambios siguen intactos en el borrador actual. Inicia sesión nuevamente para continuar y guardar el expediente.
+                </p>
+              </div>
+            </div>
+          )}
+          <AdminAccessGate
+            onAuthenticated={async () => {
+              const shouldReloadFromServer =
+                mode === "edit" && !sessionExpiredOnSubmit;
+              setNeedsAuth(false);
+              setSessionExpiredOnSubmit(false);
+              if (shouldReloadFromServer) {
+                await loadExistingCase();
+              }
+            }}
+          />
+        </div>
       )}
 
       {!needsAuth && loading && (
@@ -1300,7 +1333,8 @@ export function AdminCaseForm({
                       <option value="no_aplica">no_aplica</option>
                     </select>
                     <p className="mt-1 text-[11px] text-[#647985]">
-                      En sexo masculino debe corresponder a `no_aplica`.
+                      En sexo masculino debe corresponder a{" "}
+                      <code className="font-mono text-[#0E2630]">no_aplica</code>.
                     </p>
                     {fieldErrors["patient.embarazo"] && (
                       <p className="mt-1 text-[11px] text-[#BE123C]">
