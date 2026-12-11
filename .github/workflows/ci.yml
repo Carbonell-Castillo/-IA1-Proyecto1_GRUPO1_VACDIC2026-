@@ -72,6 +72,9 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
+      - name: Validar la combinación de la VM (docker-compose.vm.yml)
+        if: hashFiles('docker-compose.vm.yml') != ''
+        run: APP_DOMAIN=ci.example docker compose -f docker-compose.yml -f docker-compose.vm.yml config --quiet
 
   prolog:
     name: prolog (plunit)

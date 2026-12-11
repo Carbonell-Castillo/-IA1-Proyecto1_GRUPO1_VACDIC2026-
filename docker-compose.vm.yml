@@ -1,0 +1,48 @@
+# Solo en la VM de GCP (#32): HTTPS con Caddy y certificado de Let's Encrypt.
+# Se combina con docker-compose.yml mediante COMPOSE_FILE en el .env de la VM.
+
+services:
+  frontend:
+    ports: !reset [] # solo accesible a través del proxy
+
+  proxy:
+    image: caddy:2.11.1-alpine
+    restart: unless-stopped
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    depends_on:
+      frontend:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    networks:
+      - web
+
+configs:
+  caddyfile:
+    # Compose sustituye APP_DOMAIN; cualquier otro host (p. ej. la IP) se redirige al dominio.
+    content: |
+      ${APP_DOMAIN:?definir APP_DOMAIN en .env} {
+        reverse_proxy frontend:3000
+      }
+
+      http:// {
+        redir https://${APP_DOMAIN}{uri} permanent
+      }
+
+volumes:
+  caddy-data:
+    name: logic-detective-caddy-data # certificados de Let's Encrypt
+  caddy-config:
+    name: logic-detective-caddy-config
