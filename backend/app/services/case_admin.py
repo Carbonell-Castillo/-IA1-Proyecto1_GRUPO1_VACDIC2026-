@@ -1,5 +1,6 @@
 """Servicio transaccional y de validación por campo para administración de casos (#26)."""
 
+from copy import deepcopy
 from typing import Any
 import uuid
 
@@ -523,204 +524,165 @@ def _children_records(data: AdminCaseWritePayload) -> tuple[
     return candidates, evidences, risk_factors, statements
 
 
+def _snapshot_case_for_rollback(case_obj: Case) -> dict[str, Any]:
+    """Captura una copia inmutable en memoria para revertir si falla la recarga Prolog post-commit."""
+    patient = case_obj.patient
+    return {
+        "case": {
+            "titulo": case_obj.titulo,
+            "motivo_consulta": case_obj.motivo_consulta,
+            "dificultad_sugerida": case_obj.dificultad_sugerida,
+            "activo": case_obj.activo,
+        },
+        "patient": (
+            {
+                "id": patient.id,
+                "edad_anios": patient.edad_anios,
+                "peso_kg": patient.peso_kg,
+                "sexo": patient.sexo,
+                "embarazo": patient.embarazo,
+                "alergias": deepcopy(patient.alergias),
+                "enfermedades_cronicas": deepcopy(patient.enfermedades_cronicas),
+                "medicamentos_actuales": deepcopy(patient.medicamentos_actuales),
+            }
+            if patient is not None
+            else None
+        ),
+        "candidates": [
+            {
+                "id": c.id,
+                "nombre": c.nombre,
+                "complicaciones_asociadas": list(c.complicaciones_asociadas or []),
+            }
+            for c in case_obj.candidates
+        ],
+        "evidences": [
+            {
+                "id": e.id,
+                "tipo": e.tipo,
+                "descripcion": e.descripcion,
+                "resultado": e.resultado,
+                "valor_medido": e.valor_medido,
+                "unidad": e.unidad,
+                "dia_inicio": e.dia_inicio,
+                "orden_temporal": e.orden_temporal,
+                "visible_inicio": e.visible_inicio,
+                "es_alarma": e.es_alarma,
+            }
+            for e in case_obj.evidences
+        ],
+        "risk_factors": [
+            {
+                "id": r.id,
+                "categoria": r.categoria,
+                "descripcion": r.descripcion,
+                "valor": r.valor,
+                "visible_inicio": r.visible_inicio,
+            }
+            for r in case_obj.risk_factors
+        ],
+        "statements": [
+            {
+                "id": s.id,
+                "fuente": s.fuente,
+                "texto": s.texto,
+                "momento_temporal": s.momento_temporal,
+                "ref_concepto": s.ref_concepto,
+                "valor_declarado": s.valor_declarado,
+                "visible_inicio": s.visible_inicio,
+            }
+            for s in case_obj.statements
+        ],
+    }
+
+
+def _restore_case_from_snapshot(
+    db: OrmSession,
+    case_id: str,
+    snapshot: dict[str, Any],
+) -> None:
+    """Restaura un expediente existente al estado previo capturado en memoria."""
+    case_obj = _load_case_complete(db, case_id, lock_for_update=True)
+    if case_obj is None:
+        return
+
+    case_data = snapshot["case"]
+    case_obj.titulo = case_data["titulo"]
+    case_obj.motivo_consulta = case_data["motivo_consulta"]
+    case_obj.dificultad_sugerida = case_data["dificultad_sugerida"]
+    case_obj.activo = case_data["activo"]
+
+    patient_data = snapshot["patient"]
+    if patient_data is not None:
+        if case_obj.patient is None:
+            db.add(Patient(case_id=case_id, **patient_data))
+        else:
+            case_obj.patient.edad_anios = patient_data["edad_anios"]
+            case_obj.patient.peso_kg = patient_data["peso_kg"]
+            case_obj.patient.sexo = patient_data["sexo"]
+            case_obj.patient.embarazo = patient_data["embarazo"]
+            case_obj.patient.alergias = patient_data["alergias"]
+            case_obj.patient.enfermedades_cronicas = patient_data["enfermedades_cronicas"]
+            case_obj.patient.medicamentos_actuales = patient_data["medicamentos_actuales"]
+
+    cand_rows = snapshot["candidates"]
+    ev_rows = snapshot["evidences"]
+    rf_rows = snapshot["risk_factors"]
+    st_rows = snapshot["statements"]
+    _upsert_case_children(db, case_id, Candidate, {c["id"] for c in cand_rows}, cand_rows)
+    _upsert_case_children(db, case_id, Evidence, {e["id"] for e in ev_rows}, ev_rows)
+    _upsert_case_children(db, case_id, RiskFactor, {r["id"] for r in rf_rows}, rf_rows)
+    _upsert_case_children(db, case_id, Statement, {s["id"] for s in st_rows}, st_rows)
+
+
 def create_admin_case(db: OrmSession, raw_payload: Any) -> AdminCaseDetailResponse:
     """Crea un expediente completo y su paciente en una transacción atómica."""
     data = parse_admin_case_payload(raw_payload)
-
-    conflict_errors: list[dict[str, str]] = []
-    if db.get(Case, data.case.id) is not None:
-        conflict_errors.append(
-            {
-                "field": "case.id",
-                "message": f"Ya existe un caso registrado con el identificador '{data.case.id}'.",
-            }
-        )
-
     patient_uuid = (
         uuid.UUID(data.patient.id)
         if data.patient.id is not None
         else deterministic_patient_uuid(data.case.id)
     )
-    if db.get(Patient, patient_uuid) is not None:
-        conflict_errors.append(
-            {
-                "field": "patient.id",
-                "message": f"Ya existe un paciente registrado con el identificador '{patient_uuid}'.",
-            }
-        )
-
-    if conflict_errors:
-        raise CaseAdminError(
-            status_code=http_status.HTTP_409_CONFLICT,
-            detail="Existe un conflicto con identificadores ya registrados.",
-            errors=conflict_errors,
-        )
-
     cand_rows, ev_rows, rf_rows, st_rows = _children_records(data)
 
-    try:
-        case_obj = Case(
-            id=data.case.id,
-            titulo=data.case.titulo,
-            motivo_consulta=data.case.motivo_consulta,
-            dificultad_sugerida=data.case.dificultad_sugerida,
-            activo=data.case.activo,
-        )
-        db.add(case_obj)
-        db.flush()
-
-        db.add(
-            Patient(
-                id=patient_uuid,
-                case_id=data.case.id,
-                edad_anios=data.patient.edad_anios,
-                peso_kg=data.patient.peso_kg,
-                sexo=data.patient.sexo,
-                embarazo=data.patient.embarazo,
-                alergias=data.patient.alergias,
-                enfermedades_cronicas=data.patient.enfermedades_cronicas,
-                medicamentos_actuales=data.patient.medicamentos_actuales,
-            )
-        )
-
-        _upsert_case_children(
-            db, data.case.id, Candidate, {c["id"] for c in cand_rows}, cand_rows
-        )
-        _upsert_case_children(
-            db, data.case.id, Evidence, {e["id"] for e in ev_rows}, ev_rows
-        )
-        _upsert_case_children(
-            db, data.case.id, RiskFactor, {r["id"] for r in rf_rows}, rf_rows
-        )
-        _upsert_case_children(
-            db, data.case.id, Statement, {s["id"] for s in st_rows}, st_rows
-        )
-
-        db.flush()
-        db.expire_all()
-        try:
-            prolog_engine.sync_facts_from_db(db)
-        except Exception as exc:
-            db.rollback()
-            raise AdminPrologSyncError() from exc
-
-        db.commit()
-        db.expire_all()
-    except AdminPrologSyncError:
-        raise
-    except IntegrityError as exc:
-        db.rollback()
-        try:
-            prolog_engine.sync_facts_from_db(db)
-        except Exception:
-            pass
-        raise CaseAdminError(
-            status_code=http_status.HTTP_409_CONFLICT,
-            detail="No fue posible guardar el caso por conflicto de integridad en PostgreSQL.",
-            errors=[{"field": "case.id", "message": "Conflicto de clave única en base de datos."}],
-        ) from exc
-    except Exception:
-        db.rollback()
-        try:
-            prolog_engine.sync_facts_from_db(db)
-        except Exception:
-            pass
-        raise
-
-    reloaded = _load_case_complete(db, data.case.id)
-    assert reloaded is not None
-    return _build_case_detail(db, reloaded)
-
-
-def update_admin_case(
-    db: OrmSession,
-    case_id: str,
-    raw_payload: Any,
-) -> AdminCaseDetailResponse:
-    """Actualiza un expediente existente preservando IDs de caso y paciente de forma atómica."""
-    existing_case = _load_case_complete(db, case_id, lock_for_update=True)
-    if existing_case is None:
-        raise CaseAdminError(
-            status_code=http_status.HTTP_404_NOT_FOUND,
-            detail=f"No se encontró el caso clínico '{case_id}'.",
-        )
-
-    data = parse_admin_case_payload(
-        raw_payload,
-        expected_case_id=existing_case.id,
-        expected_patient_id=(
-            str(existing_case.patient.id)
-            if existing_case.patient is not None
-            else None
-        ),
-    )
-
-    _sessions_count, referenced_candidates, referenced_targets = _collect_case_references(
-        db, case_id
-    )
-    incoming_candidate_ids = {c.id for c in data.candidates}
-    incoming_evidence_ids = {e.id for e in data.evidences}
-    incoming_risk_ids = {r.id for r in data.risk_factors}
-    incoming_statement_ids = {s.id for s in data.statements}
-
-    ref_errors: list[dict[str, str]] = []
-    removed_ref_candidates = sorted(
-        (
-            {c.id for c in existing_case.candidates} - incoming_candidate_ids
-        )
-        & referenced_candidates
-    )
-    if removed_ref_candidates:
-        ref_errors.append(
-            {
-                "field": "candidates",
-                "message": (
-                    "No se pueden eliminar candidatas referenciadas por sesiones existentes: "
-                    + ", ".join(removed_ref_candidates)
-                ),
-            }
-        )
-
-    for section_key, existing_items, incoming_ids, label in (
-        ("evidences", existing_case.evidences, incoming_evidence_ids, "evidencias"),
-        ("risk_factors", existing_case.risk_factors, incoming_risk_ids, "antecedentes"),
-        ("statements", existing_case.statements, incoming_statement_ids, "declaraciones"),
-    ):
-        removed_refs = sorted(
-            ({item.id for item in existing_items} - incoming_ids)
-            & referenced_targets
-        )
-        if removed_refs:
-            ref_errors.append(
+    with prolog_engine.sync_guard():
+        conflict_errors: list[dict[str, str]] = []
+        if db.get(Case, data.case.id) is not None:
+            conflict_errors.append(
                 {
-                    "field": section_key,
-                    "message": (
-                        f"No se pueden eliminar {label} con historial en sesiones previas: "
-                        + ", ".join(removed_refs)
-                    ),
+                    "field": "case.id",
+                    "message": f"Ya existe un caso registrado con el identificador '{data.case.id}'.",
                 }
             )
+        if db.get(Patient, patient_uuid) is not None:
+            conflict_errors.append(
+                {
+                    "field": "patient.id",
+                    "message": f"Ya existe un paciente registrado con el identificador '{patient_uuid}'.",
+                }
+            )
+        if conflict_errors:
+            raise CaseAdminError(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail="Existe un conflicto con identificadores ya registrados.",
+                errors=conflict_errors,
+            )
 
-    if ref_errors:
-        raise CaseAdminError(
-            status_code=http_status.HTTP_409_CONFLICT,
-            detail="Algunos elementos no pueden eliminarse porque tienen referencias en sesiones históricas.",
-            errors=ref_errors,
-        )
+        try:
+            case_obj = Case(
+                id=data.case.id,
+                titulo=data.case.titulo,
+                motivo_consulta=data.case.motivo_consulta,
+                dificultad_sugerida=data.case.dificultad_sugerida,
+                activo=data.case.activo,
+            )
+            db.add(case_obj)
+            db.flush()
 
-    cand_rows, ev_rows, rf_rows, st_rows = _children_records(data)
-
-    try:
-        existing_case.titulo = data.case.titulo
-        existing_case.motivo_consulta = data.case.motivo_consulta
-        existing_case.dificultad_sugerida = data.case.dificultad_sugerida
-        existing_case.activo = data.case.activo
-
-        if existing_case.patient is None:
             db.add(
                 Patient(
-                    id=deterministic_patient_uuid(existing_case.id),
-                    case_id=existing_case.id,
+                    id=patient_uuid,
+                    case_id=data.case.id,
                     edad_anios=data.patient.edad_anios,
                     peso_kg=data.patient.peso_kg,
                     sexo=data.patient.sexo,
@@ -730,63 +692,215 @@ def update_admin_case(
                     medicamentos_actuales=data.patient.medicamentos_actuales,
                 )
             )
-        else:
-            existing_case.patient.edad_anios = data.patient.edad_anios
-            existing_case.patient.peso_kg = data.patient.peso_kg
-            existing_case.patient.sexo = data.patient.sexo
-            existing_case.patient.embarazo = data.patient.embarazo
-            existing_case.patient.alergias = data.patient.alergias
-            existing_case.patient.enfermedades_cronicas = (
-                data.patient.enfermedades_cronicas
+
+            _upsert_case_children(
+                db, data.case.id, Candidate, {c["id"] for c in cand_rows}, cand_rows
             )
-            existing_case.patient.medicamentos_actuales = (
-                data.patient.medicamentos_actuales
+            _upsert_case_children(
+                db, data.case.id, Evidence, {e["id"] for e in ev_rows}, ev_rows
+            )
+            _upsert_case_children(
+                db, data.case.id, RiskFactor, {r["id"] for r in rf_rows}, rf_rows
+            )
+            _upsert_case_children(
+                db, data.case.id, Statement, {s["id"] for s in st_rows}, st_rows
             )
 
-        _upsert_case_children(
-            db, case_id, Candidate, incoming_candidate_ids, cand_rows
-        )
-        _upsert_case_children(
-            db, case_id, Evidence, incoming_evidence_ids, ev_rows
-        )
-        _upsert_case_children(
-            db, case_id, RiskFactor, incoming_risk_ids, rf_rows
-        )
-        _upsert_case_children(
-            db, case_id, Statement, incoming_statement_ids, st_rows
-        )
+            db.flush()
+            db.expire_all()
+            try:
+                prolog_engine.validate_facts_from_db(db)
+            except Exception as exc:
+                db.rollback()
+                raise AdminPrologSyncError() from exc
 
-        db.flush()
-        db.expire_all()
+            db.commit()
+            db.expire_all()
+        except AdminPrologSyncError:
+            raise
+        except IntegrityError as exc:
+            db.rollback()
+            raise CaseAdminError(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail="No fue posible guardar el caso por conflicto de integridad en PostgreSQL.",
+                errors=[{"field": "case.id", "message": "Conflicto de clave única en base de datos."}],
+            ) from exc
+        except Exception:
+            db.rollback()
+            raise
+
         try:
             prolog_engine.sync_facts_from_db(db)
         except Exception as exc:
             db.rollback()
+            created_row = db.get(Case, data.case.id)
+            if created_row is not None:
+                db.delete(created_row)
+                db.commit()
             raise AdminPrologSyncError() from exc
 
-        db.commit()
-        db.expire_all()
-    except AdminPrologSyncError:
-        raise
-    except IntegrityError as exc:
-        db.rollback()
-        try:
-            prolog_engine.sync_facts_from_db(db)
-        except Exception:
-            pass
-        raise CaseAdminError(
-            status_code=http_status.HTTP_409_CONFLICT,
-            detail="No fue posible actualizar el caso por conflicto de integridad en PostgreSQL.",
-            errors=[{"field": "case.id", "message": "Conflicto de clave en base de datos."}],
-        ) from exc
-    except Exception:
-        db.rollback()
-        try:
-            prolog_engine.sync_facts_from_db(db)
-        except Exception:
-            pass
-        raise
+        reloaded = _load_case_complete(db, data.case.id)
+        assert reloaded is not None
+        return _build_case_detail(db, reloaded)
 
-    reloaded = _load_case_complete(db, case_id)
-    assert reloaded is not None
-    return _build_case_detail(db, reloaded)
+
+def update_admin_case(
+    db: OrmSession,
+    case_id: str,
+    raw_payload: Any,
+) -> AdminCaseDetailResponse:
+    """Actualiza un expediente existente preservando IDs de caso y paciente de forma atómica."""
+    with prolog_engine.sync_guard():
+        existing_case = _load_case_complete(db, case_id, lock_for_update=True)
+        if existing_case is None:
+            raise CaseAdminError(
+                status_code=http_status.HTTP_404_NOT_FOUND,
+                detail=f"No se encontró el caso clínico '{case_id}'.",
+            )
+
+        data = parse_admin_case_payload(
+            raw_payload,
+            expected_case_id=existing_case.id,
+            expected_patient_id=(
+                str(existing_case.patient.id)
+                if existing_case.patient is not None
+                else None
+            ),
+        )
+
+        _sessions_count, referenced_candidates, referenced_targets = _collect_case_references(
+            db, case_id
+        )
+        incoming_candidate_ids = {c.id for c in data.candidates}
+        incoming_evidence_ids = {e.id for e in data.evidences}
+        incoming_risk_ids = {r.id for r in data.risk_factors}
+        incoming_statement_ids = {s.id for s in data.statements}
+
+        ref_errors: list[dict[str, str]] = []
+        removed_ref_candidates = sorted(
+            (
+                {c.id for c in existing_case.candidates} - incoming_candidate_ids
+            )
+            & referenced_candidates
+        )
+        if removed_ref_candidates:
+            ref_errors.append(
+                {
+                    "field": "candidates",
+                    "message": (
+                        "No se pueden eliminar candidatas referenciadas por sesiones existentes: "
+                        + ", ".join(removed_ref_candidates)
+                    ),
+                }
+            )
+
+        for section_key, existing_items, incoming_ids, label in (
+            ("evidences", existing_case.evidences, incoming_evidence_ids, "evidencias"),
+            ("risk_factors", existing_case.risk_factors, incoming_risk_ids, "antecedentes"),
+            ("statements", existing_case.statements, incoming_statement_ids, "declaraciones"),
+        ):
+            removed_refs = sorted(
+                ({item.id for item in existing_items} - incoming_ids)
+                & referenced_targets
+            )
+            if removed_refs:
+                ref_errors.append(
+                    {
+                        "field": section_key,
+                        "message": (
+                            f"No se pueden eliminar {label} con historial en sesiones previas: "
+                            + ", ".join(removed_refs)
+                        ),
+                    }
+                )
+
+        if ref_errors:
+            raise CaseAdminError(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail="Algunos elementos no pueden eliminarse porque tienen referencias en sesiones históricas.",
+                errors=ref_errors,
+            )
+
+        previous_snapshot = _snapshot_case_for_rollback(existing_case)
+        cand_rows, ev_rows, rf_rows, st_rows = _children_records(data)
+
+        try:
+            existing_case.titulo = data.case.titulo
+            existing_case.motivo_consulta = data.case.motivo_consulta
+            existing_case.dificultad_sugerida = data.case.dificultad_sugerida
+            existing_case.activo = data.case.activo
+
+            if existing_case.patient is None:
+                db.add(
+                    Patient(
+                        id=deterministic_patient_uuid(existing_case.id),
+                        case_id=existing_case.id,
+                        edad_anios=data.patient.edad_anios,
+                        peso_kg=data.patient.peso_kg,
+                        sexo=data.patient.sexo,
+                        embarazo=data.patient.embarazo,
+                        alergias=data.patient.alergias,
+                        enfermedades_cronicas=data.patient.enfermedades_cronicas,
+                        medicamentos_actuales=data.patient.medicamentos_actuales,
+                    )
+                )
+            else:
+                existing_case.patient.edad_anios = data.patient.edad_anios
+                existing_case.patient.peso_kg = data.patient.peso_kg
+                existing_case.patient.sexo = data.patient.sexo
+                existing_case.patient.embarazo = data.patient.embarazo
+                existing_case.patient.alergias = data.patient.alergias
+                existing_case.patient.enfermedades_cronicas = (
+                    data.patient.enfermedades_cronicas
+                )
+                existing_case.patient.medicamentos_actuales = (
+                    data.patient.medicamentos_actuales
+                )
+
+            _upsert_case_children(
+                db, case_id, Candidate, incoming_candidate_ids, cand_rows
+            )
+            _upsert_case_children(
+                db, case_id, Evidence, incoming_evidence_ids, ev_rows
+            )
+            _upsert_case_children(
+                db, case_id, RiskFactor, incoming_risk_ids, rf_rows
+            )
+            _upsert_case_children(
+                db, case_id, Statement, incoming_statement_ids, st_rows
+            )
+
+            db.flush()
+            db.expire_all()
+            try:
+                prolog_engine.validate_facts_from_db(db)
+            except Exception as exc:
+                db.rollback()
+                raise AdminPrologSyncError() from exc
+
+            db.commit()
+            db.expire_all()
+        except AdminPrologSyncError:
+            raise
+        except IntegrityError as exc:
+            db.rollback()
+            raise CaseAdminError(
+                status_code=http_status.HTTP_409_CONFLICT,
+                detail="No fue posible actualizar el caso por conflicto de integridad en PostgreSQL.",
+                errors=[{"field": "case.id", "message": "Conflicto de clave en base de datos."}],
+            ) from exc
+        except Exception:
+            db.rollback()
+            raise
+
+        try:
+            prolog_engine.sync_facts_from_db(db)
+        except Exception as exc:
+            db.rollback()
+            _restore_case_from_snapshot(db, case_id, previous_snapshot)
+            db.commit()
+            raise AdminPrologSyncError() from exc
+
+        reloaded = _load_case_complete(db, case_id)
+        assert reloaded is not None
+        return _build_case_detail(db, reloaded)

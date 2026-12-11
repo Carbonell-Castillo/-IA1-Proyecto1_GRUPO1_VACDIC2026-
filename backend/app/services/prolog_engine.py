@@ -1,6 +1,7 @@
 """Adaptador thread-safe para SWI-Prolog mediante PySwip."""
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 import re
@@ -243,6 +244,7 @@ class PrologEngine:
         diagnosis_path: Path | None = None,
     ) -> None:
         self._lock = threading.Lock()
+        self._sync_lock = threading.RLock()
         self._contract_path = (contract_path or DEFAULT_CONTRACT_PATH).resolve()
         self._compatibility_path = (
             compatibility_path or DEFAULT_COMPATIBILITY_PATH
@@ -345,6 +347,30 @@ class PrologEngine:
             raise RuntimeError("ping_motor/1 no devolvió resultados")
         return str(results[0]["Estado"])
 
+    @contextmanager
+    def sync_guard(self) -> Iterator[None]:
+        """Serializa secciones críticas de escritura DB + publicación en SWI-Prolog."""
+        with self._sync_lock:
+            yield
+
+    def validate_dynamic_clauses(self, fact_clauses: Sequence[str]) -> int:
+        """Valida sintácticamente cláusulas db_* sin alterar los hechos activos en Prolog."""
+        cleaned_clauses = [
+            raw.strip().rstrip(".")
+            for raw in fact_clauses
+            if raw and raw.strip().rstrip(".")
+        ]
+        with self._lock:
+            self._ensure_loaded_locked()
+            self._ensure_dynamic_declared_locked()
+            self._prevalidate_clauses_locked(cleaned_clauses)
+        return len(cleaned_clauses)
+
+    def validate_facts_from_db(self, db: Session, only_active: bool = True) -> int:
+        """Valida hechos generados desde la sesión DB actual sin publicarlos todavía."""
+        clauses = collect_dynamic_clauses_from_db(db, only_active=only_active)
+        return self.validate_dynamic_clauses(clauses)
+
     def load_dynamic_facts(self, fact_clauses: Sequence[str]) -> int:
         """Recarga atómicamente los hechos dinámicos db_* con rollback ante fallos."""
         cleaned_clauses = [
@@ -372,8 +398,9 @@ class PrologEngine:
 
     def sync_facts_from_db(self, db: Session, only_active: bool = True) -> int:
         """Genera y recarga en SWI-Prolog los hechos vigentes desde PostgreSQL."""
-        clauses = collect_dynamic_clauses_from_db(db, only_active=only_active)
-        return self.load_dynamic_facts(clauses)
+        with self._sync_lock:
+            clauses = collect_dynamic_clauses_from_db(db, only_active=only_active)
+            return self.load_dynamic_facts(clauses)
 
     def list_loaded_cases(self) -> list[dict[str, str]]:
         """Consulta los casos dinámicos cargados actualmente en SWI-Prolog."""
