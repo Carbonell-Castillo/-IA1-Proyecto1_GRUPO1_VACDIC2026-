@@ -269,13 +269,13 @@ def test_admin_validation_errors_return_field_map_and_atomic_rollback(monkeypatc
 
     try:
         with TestClient(main.app) as client:
-            # 1) Formato inválido de ID + resultado fuera de dominio + día < 1 + embarazo inconsistente
+            # 1) Formato inválido de ID + resultado fuera de dominio + día < 0 + embarazo inconsistente
             invalid_create = _sample_case_payload(bad_create_id)
             invalid_create["patient"]["sexo"] = "masculino"
             invalid_create["patient"]["embarazo"] = "positivo"
             invalid_create["evidences"][0]["id"] = "Ev-Mala Con Espacios"
             invalid_create["evidences"][1]["resultado"] = "desconocido"
-            invalid_create["evidences"][2]["dia_inicio"] = 0
+            invalid_create["evidences"][2]["dia_inicio"] = -1
 
             resp1 = client.post("/admin/cases", headers=_auth_headers(), json=invalid_create)
             assert resp1.status_code == 422
@@ -666,3 +666,216 @@ def test_admin_created_case_syncs_knowledge_base_and_fires_generic_alarm(
             } >= {("ev_admin_alerta_critica", "r_alarm_ref_prioritaria")}
     finally:
         _cleanup([case_id], created_sessions)
+
+
+def test_admin_edit_preserves_null_and_zero_dia_inicio_when_editing_title(
+    monkeypatch,
+) -> None:
+    """Preserva dia_inicio=None y dia_inicio=0 al cargar y editar otro campo, y rechaza <0."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    case_id = "caso_admin_dia_inicio_01"
+
+    try:
+        payload = _sample_case_payload(case_id)
+        payload["evidences"][0]["dia_inicio"] = None
+        payload["evidences"][1]["dia_inicio"] = 0
+        payload["evidences"][2]["dia_inicio"] = 2
+
+        with TestClient(main.app) as client:
+            created = client.post(
+                "/admin/cases", headers=_auth_headers(), json=payload
+            )
+            assert created.status_code == 201, created.text
+            created_evs = {
+                ev["id"]: ev["dia_inicio"] for ev in created.json()["evidences"]
+            }
+            assert created_evs["ev_admin_cefalea"] is None
+            assert created_evs["ev_admin_febricula"] == 0
+            assert created_evs["ev_admin_pcr_basal"] == 2
+
+            fetched = client.get(f"/admin/cases/{case_id}", headers=_auth_headers())
+            assert fetched.status_code == 200
+            detail = fetched.json()
+            fetched_evs = {
+                ev["id"]: ev["dia_inicio"] for ev in detail["evidences"]
+            }
+            assert fetched_evs["ev_admin_cefalea"] is None
+            assert fetched_evs["ev_admin_febricula"] == 0
+            assert fetched_evs["ev_admin_pcr_basal"] == 2
+
+            # Editar únicamente el título conservando null, 0 y 2
+            edit_payload = deepcopy(detail)
+            edit_payload["case"]["titulo"] = "Título actualizado preservando días exactos"
+            updated = client.put(
+                f"/admin/cases/{case_id}",
+                headers=_auth_headers(),
+                json=edit_payload,
+            )
+            assert updated.status_code == 200, updated.text
+            updated_evs = {
+                ev["id"]: ev["dia_inicio"] for ev in updated.json()["evidences"]
+            }
+            assert updated_evs["ev_admin_cefalea"] is None
+            assert updated_evs["ev_admin_febricula"] == 0
+            assert updated_evs["ev_admin_pcr_basal"] == 2
+
+            refetched = client.get(f"/admin/cases/{case_id}", headers=_auth_headers())
+            assert refetched.status_code == 200
+            refetched_evs = {
+                ev["id"]: ev["dia_inicio"] for ev in refetched.json()["evidences"]
+            }
+            assert refetched_evs["ev_admin_cefalea"] is None
+            assert refetched_evs["ev_admin_febricula"] == 0
+            assert refetched_evs["ev_admin_pcr_basal"] == 2
+
+            with SessionLocal() as db:
+                ev_null = db.get(Evidence, (case_id, "ev_admin_cefalea"))
+                ev_zero = db.get(Evidence, (case_id, "ev_admin_febricula"))
+                ev_two = db.get(Evidence, (case_id, "ev_admin_pcr_basal"))
+                assert ev_null is not None and ev_null.dia_inicio is None
+                assert ev_zero is not None and ev_zero.dia_inicio == 0
+                assert ev_two is not None and ev_two.dia_inicio == 2
+
+            # dia_inicio < 0 debe rechazarse con 422 en el campo exacto
+            bad_neg = deepcopy(detail)
+            bad_neg["evidences"][1]["dia_inicio"] = -1
+            bad_resp = client.put(
+                f"/admin/cases/{case_id}",
+                headers=_auth_headers(),
+                json=bad_neg,
+            )
+            assert bad_resp.status_code == 422
+            assert any(
+                item["field"] == "evidences.1.dia_inicio"
+                for item in bad_resp.json()["errors"]
+            )
+    finally:
+        _cleanup([case_id])
+
+
+def test_admin_post_rolls_back_and_allows_retry_when_prolog_sync_fails(
+    monkeypatch,
+) -> None:
+    """Si falla la recarga Prolog en POST, revierte PostgreSQL (503) y permite reintentar sin 409."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    case_id = "caso_admin_sync_retry_post_01"
+
+    try:
+        payload = _sample_case_payload(case_id)
+        with TestClient(main.app) as client:
+            with monkeypatch.context() as m:
+                def _fail_sync(*_args, **_kwargs):
+                    raise RuntimeError("fallo simulado prolog")
+
+                m.setattr(prolog_engine, "sync_facts_from_db", _fail_sync)
+                fail_resp = client.post(
+                    "/admin/cases", headers=_auth_headers(), json=payload
+                )
+
+            assert fail_resp.status_code == 503
+            body = fail_resp.json()
+            assert body["code"] == "prolog_sync_failed"
+            assert body["retryable"] is True
+            assert "revert" in body["detail"].lower()
+
+            # El caso NO quedó persistido en PostgreSQL
+            missing = client.get(f"/admin/cases/{case_id}", headers=_auth_headers())
+            assert missing.status_code == 404
+            with SessionLocal() as db:
+                assert db.get(Case, case_id) is None
+
+            # Los hechos previos en Prolog siguen íntegros
+            kb_before_retry = client.get(
+                "/admin/knowledge-base", headers=_auth_headers()
+            )
+            assert kb_before_retry.status_code == 200
+            assert any(
+                item["caso_id"] == "caso_fiebre_01"
+                for item in kb_before_retry.json()["casos"]
+            )
+
+            # Reintentar exactamente el mismo POST tras recuperar Prolog -> 201 (no 409)
+            retry_resp = client.post(
+                "/admin/cases", headers=_auth_headers(), json=payload
+            )
+            assert retry_resp.status_code == 201, retry_resp.text
+            kb_after_retry = client.get(
+                "/admin/knowledge-base", headers=_auth_headers()
+            )
+            assert kb_after_retry.status_code == 200
+            assert any(
+                item["caso_id"] == case_id
+                for item in kb_after_retry.json()["casos"]
+            )
+    finally:
+        _cleanup([case_id])
+
+
+def test_admin_put_rolls_back_and_allows_retry_when_prolog_sync_fails(
+    monkeypatch,
+) -> None:
+    """Si falla la recarga Prolog en PUT, revierte cambios en PostgreSQL (503) y permite reintentar."""
+    monkeypatch.setattr(settings, "admin_api_token", ADMIN_TEST_TOKEN)
+    case_id = "caso_admin_sync_retry_put_01"
+
+    try:
+        with TestClient(main.app) as client:
+            created = client.post(
+                "/admin/cases",
+                headers=_auth_headers(),
+                json=_sample_case_payload(case_id),
+            )
+            assert created.status_code == 201
+            saved = created.json()
+
+            edit_payload = deepcopy(saved)
+            edit_payload["case"]["titulo"] = "Título actualizado tras recuperar Prolog"
+            edit_payload["evidences"][0]["dia_inicio"] = None
+            edit_payload["evidences"][1]["dia_inicio"] = 0
+
+            with monkeypatch.context() as m:
+                def _fail_sync(*_args, **_kwargs):
+                    raise RuntimeError("fallo simulado prolog en put")
+
+                m.setattr(prolog_engine, "sync_facts_from_db", _fail_sync)
+                fail_put = client.put(
+                    f"/admin/cases/{case_id}",
+                    headers=_auth_headers(),
+                    json=edit_payload,
+                )
+
+            assert fail_put.status_code == 503
+            body = fail_put.json()
+            assert body["code"] == "prolog_sync_failed"
+            assert body["retryable"] is True
+
+            # PostgreSQL conservó el título original intacto
+            with SessionLocal() as db:
+                row = db.get(Case, case_id)
+                assert row is not None
+                assert row.titulo == "Cuadro febril vespertino de prueba administrativa"
+
+            # Reintentar exactamente el mismo PUT -> 200 OK y reflejado en BD y knowledge-base
+            retry_put = client.put(
+                f"/admin/cases/{case_id}",
+                headers=_auth_headers(),
+                json=edit_payload,
+            )
+            assert retry_put.status_code == 200, retry_put.text
+            assert retry_put.json()["case"]["titulo"] == "Título actualizado tras recuperar Prolog"
+
+            with SessionLocal() as db:
+                row = db.get(Case, case_id)
+                assert row is not None
+                assert row.titulo == "Título actualizado tras recuperar Prolog"
+
+            kb_resp = client.get("/admin/knowledge-base", headers=_auth_headers())
+            assert kb_resp.status_code == 200
+            kb_case = next(
+                (item for item in kb_resp.json()["casos"] if item["caso_id"] == case_id),
+                None,
+            )
+            assert kb_case is not None
+            assert kb_case["titulo"] == "Título actualizado tras recuperar Prolog"
+    finally:
+        _cleanup([case_id])
