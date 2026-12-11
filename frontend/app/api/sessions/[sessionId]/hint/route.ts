@@ -4,15 +4,18 @@ import { getApiUrl } from "@/lib/backend";
 export const dynamic = "force-dynamic";
 
 export async function POST(
-  _request: NextRequest,
+  request: NextRequest,
   context: { params: Promise<{ sessionId: string }> }
 ) {
   const { sessionId } = await context.params;
   try {
+    const requestBody = await request.json().catch(() => ({}));
     const response = await fetch(
       `${getApiUrl()}/sessions/${encodeURIComponent(sessionId)}/hint`,
       {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
         cache: "no-store",
         signal: AbortSignal.timeout(5000),
       }

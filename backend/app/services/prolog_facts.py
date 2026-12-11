@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.models import Case, Medication
 
 DYNAMIC_PREDICATES: tuple[tuple[str, int], ...] = (
+    ("db_catalogo_farmacia_activo", 0),
     ("db_caso", 4),
     ("db_paciente", 7),
     ("db_candidata", 3),
@@ -395,7 +396,7 @@ def collect_dynamic_clauses_from_db(
     db: Session, only_active: bool = True
 ) -> list[str]:
     """Obtiene todas las cláusulas dinámicas de casos y medicamentos en PostgreSQL."""
-    clauses: list[str] = []
+    clauses: list[str] = ["db_catalogo_farmacia_activo"]
     for case_orm in _query_cases_for_prolog(db, only_active=only_active):
         clauses.extend(render_case_clauses(case_orm))
     seen_allergy_pairs: set[str] = set()
@@ -419,6 +420,8 @@ def render_knowledge_base_from_db(
     ]
     for pred, arity in DYNAMIC_PREDICATES:
         lines.append(f":- dynamic {pred}/{arity}.")
+    lines.append("")
+    lines.append("db_catalogo_farmacia_activo.")
     lines.append("")
 
     for case_orm in _query_cases_for_prolog(db, only_active=only_active):

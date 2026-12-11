@@ -931,11 +931,14 @@ class PrologEngine:
         declaraciones_reveladas: Sequence[
             RevealedStatement | tuple[str, str, int | str | None, str, str]
         ],
+        numero_pista: int = 2,
     ) -> dict[str, str]:
-        """Pide una acción pendiente a Prolog usando solo el contexto de la sesión."""
+        """Pide la pista de la etapa indicada usando el contexto de la sesión."""
         safe_caso = validate_safe_atom(case_id, "case_id")
         safe_sesion = normalize_session_atom(session_id)
         safe_difficulty = validate_safe_atom(difficulty, "difficulty")
+        if isinstance(numero_pista, bool) or not isinstance(numero_pista, int) or numero_pista < 1:
+            raise ValueError("numero_pista debe ser un entero positivo")
 
         ev_terms: list[str] = []
         for idx, item in enumerate(evidencias_reveladas):
@@ -1004,7 +1007,7 @@ class PrologEngine:
 
         query = (
             f"explicacion_pistas:sugerir_pista({safe_caso}, {safe_sesion}, "
-            f"{safe_difficulty}, [{', '.join(ev_terms)}], "
+            f"{safe_difficulty}, {numero_pista}, [{', '.join(ev_terms)}], "
             f"[{', '.join(ant_terms)}], [{', '.join(dec_terms)}], "
             "TipoPista, ObjetivoSugerido, ReglaId, MensajeAtom)"
         )
@@ -1012,7 +1015,7 @@ class PrologEngine:
             self._ensure_loaded_locked()
             results = list(self._prolog.query(query))
         if not results:
-            raise RuntimeError("sugerir_pista/10 no devolvió resultados")
+            raise RuntimeError("sugerir_pista/11 no devolvió resultados")
         row = results[0]
         return {
             "tipo_pista": str(row["TipoPista"]),

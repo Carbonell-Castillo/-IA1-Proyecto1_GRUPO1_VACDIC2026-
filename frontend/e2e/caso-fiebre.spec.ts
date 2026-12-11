@@ -97,17 +97,30 @@ test("caso de fiebre: abrir, revelar, registrar y cerrar", async ({ page }) => {
     await expect(page.getByText("Aún no se han revelado hallazgos")).toBeVisible();
   });
 
-  await test.step("la pista básica sugiere una acción sin exponer su resultado (#18)", async () => {
-    const hintResponse = page.waitForResponse(
-      (response) =>
-        response.url().includes(`/api/sessions/${sesionId}/hint`) &&
-        response.request().method() === "POST",
-    );
-    await investigacion(page).getByRole("button", { name: "Pedir pista" }).click();
-    const response = await hintResponse;
-    expect(response.ok()).toBeTruthy();
-    const hint = await response.json();
+  await test.step("las pistas orientan y luego sugieren una acción sin exponer el resultado (#18, #43)", async () => {
+    const pedirPista = async () => {
+      const hintResponse = page.waitForResponse(
+        (response) =>
+          response.url().includes(`/api/sessions/${sesionId}/hint`) &&
+          response.request().method() === "POST",
+      );
+      await investigacion(page).getByRole("button", { name: "Pedir pista" }).click();
+      const response = await hintResponse;
+      expect(response.ok()).toBeTruthy();
+      return response.json();
+    };
+
+    const primera = await pedirPista();
+    expect(primera.tipo_pista).toBe("orientacion");
+    expect(primera.numero_pista).toBe(1);
+    expect(primera.hints_used).toBe(1);
+    expect(primera.accion_sugerida).toBeNull();
+    await expect(investigacion(page)).toContainText("Pista 1");
+
+    const hint = await pedirPista();
     expect(hint.tipo_pista).toBe("accion_sugerida");
+    expect(hint.numero_pista).toBe(2);
+    expect(hint.hints_used).toBe(2);
     expect(hint.accion_sugerida.target_id).toBe(hint.objetivo_sugerido);
     expect(JSON.stringify(hint).toLowerCase()).not.toMatch(
       /positivo|negativo|dengue|influenza|covid/,
@@ -159,14 +172,14 @@ test("caso de fiebre: abrir, revelar, registrar y cerrar", async ({ page }) => {
       .filter({ has: page.getByRole("heading", { name: "Bitácora de hallazgos revelados" }) });
     await expect(bitacora).toContainText("8 registro(s)");
     await expect(bitacora.getByRole("listitem")).toHaveText([
-      /#01.*ev_fiebre_alta/,
-      /#02.*ev_dolor_retroocular/,
-      /#03.*ev_mialgias_artralgias/,
-      /#04.*ev_exantema_maculopapular/,
-      /#05.*ant_viaje_zona_endemica/,
-      /#06.*ev_prueba_rapida_influenza/,
-      /#07.*ev_prueba_rapida_covid/,
-      /#08.*ev_radt_estreptococo/,
+      /#03.*ev_fiebre_alta/,
+      /#04.*ev_dolor_retroocular/,
+      /#05.*ev_mialgias_artralgias/,
+      /#06.*ev_exantema_maculopapular/,
+      /#07.*ant_viaje_zona_endemica/,
+      /#08.*ev_prueba_rapida_influenza/,
+      /#09.*ev_prueba_rapida_covid/,
+      /#10.*ev_radt_estreptococo/,
     ]);
   });
 
@@ -244,7 +257,13 @@ test("la pista de una declaración pendiente conserva texto neutral hasta revela
   await expect(workspace.getByText(targetText, { exact: true })).toHaveCount(0);
 
   await workspace.getByRole("button", { name: "Pedir pista" }).click();
+  await expect(workspace.getByRole("status")).toContainText("Pista 1");
+  await expect(workspace.getByRole("status")).not.toContainText(
+    "Interrogar al paciente sobre una prueba previa",
+  );
+  await workspace.getByRole("button", { name: "Pedir pista" }).click();
   const hint = workspace.getByRole("status");
+  await expect(hint).toContainText("Pista 2");
   await expect(hint).toContainText("Interrogar al paciente sobre una prueba previa");
   await expect(hint).not.toContainText(/negativa|negativo|NS1|dengue/i);
   await expect(workspace.getByText(targetId, { exact: true })).toHaveCount(0);
@@ -257,4 +276,12 @@ test("la pista de una declaración pendiente conserva texto neutral hasta revela
   await expect(revealedStatement).toBeVisible();
   await expect(revealedStatement).toContainText(targetText);
   await expect(revealedStatement).toContainText("negativo");
+
+  const finish = await page.request.post(`/api/sessions/${sessionId}/finish`, {
+    data: {
+      user_diagnosis: "dengue",
+      idempotency_key: `e2e-cleanup:${sessionId}`,
+    },
+  });
+  expect(finish.ok()).toBeTruthy();
 });
