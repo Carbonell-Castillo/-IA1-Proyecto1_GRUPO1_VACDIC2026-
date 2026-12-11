@@ -19,6 +19,7 @@ import {
   Stethoscope,
   XCircle,
 } from "lucide-react";
+import { DownloadReportPdfButton } from "@/components/DownloadReportPdfButton";
 import { RetryPageButton } from "@/components/RetryPageButton";
 import { fetchSessionReport } from "@/lib/backend";
 import {
@@ -240,6 +241,10 @@ export default async function SessionReportPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <DownloadReportPdfButton
+              sessionId={report.session_id}
+              caseId={report.case_id}
+            />
             <Link
               href={`/consulta/${encodeURIComponent(report.session_id)}`}
               className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/20"
