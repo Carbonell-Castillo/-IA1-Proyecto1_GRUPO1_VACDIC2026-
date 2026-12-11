@@ -215,6 +215,15 @@ export interface TimelineEventItem {
   es_alarma: boolean;
 }
 
+export interface SessionScore {
+  puntaje: number;
+  puntaje_investigacion: number;
+  preguntas: number;
+  pruebas: number;
+  pistas: number;
+  factor_resultado: number | null;
+}
+
 export interface AlarmItem {
   evidencia_id: string;
   regla_id: string;
@@ -271,6 +280,7 @@ export interface SessionDetailResponse {
   requiere_referencia?: boolean;
   alarmas?: AlarmItem[];
   complicaciones?: ComplicationItem[];
+  puntuacion?: SessionScore | null;
   linea_temporal?: TimelineEventItem[];
   bitacora: SessionActionLogItem[];
   resumen_cierre: SessionClosureSummary | null;
@@ -327,6 +337,7 @@ export interface SessionListItem {
   engine_diagnosis_name: string | null;
   outcome: string | null;
   clinical_notes: string | null;
+  score?: number | null;
 }
 
 export interface SessionListResponse {
@@ -359,6 +370,7 @@ export interface SessionReportResponse {
   referral_required: boolean;
   alarmas?: AlarmItem[];
   complicaciones?: ComplicationItem[];
+  puntuacion?: SessionScore | null;
   activated_rules: string[];
   probability_breakdown: Record<string, unknown>;
   recommended_treatments: unknown[];
