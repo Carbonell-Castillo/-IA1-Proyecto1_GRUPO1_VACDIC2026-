@@ -284,7 +284,10 @@ export default async function SessionReportPage({
           </div>
           <div className="rounded-xl border border-white/15 bg-white/[0.06] p-3.5">
             <dt className="text-[11px] text-slate-300">Duración congelada</dt>
-            <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-teal-200">
+            <dd
+              data-testid="report-duration"
+              className="mt-1 font-mono text-base font-semibold tabular-nums text-teal-200"
+            >
               {formatDurationMMSS(report.duration_seconds)}
             </dd>
           </div>
