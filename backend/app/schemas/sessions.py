@@ -403,15 +403,29 @@ class HintSuggestedAction(BaseModel):
     etiqueta_accion: str
 
 
+class SessionHintRequest(BaseModel):
+    """Clave estable para reintentar una misma solicitud de pista."""
+
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=120)
+
+
 class SessionHintResponse(BaseModel):
-    """Pista básica calculada sobre las revelaciones de una sola sesión."""
+    """Pista progresiva y estado persistido del cupo de una sesión."""
 
     session_id: UUID
+    estado_pista: Literal[
+        "pista_disponible", "cupo_agotado", "sin_acciones_pendientes"
+    ]
     tipo_pista: Literal["orientacion", "accion_sugerida", "sin_pista_disponible"]
+    numero_pista: int | None = None
+    hints_used: int
+    hints_limit: int
+    hints_remaining: int
     objetivo_sugerido: str | None = None
     regla_id: str
     mensaje: str
     accion_sugerida: HintSuggestedAction | None = None
+    puntuacion: SessionScore
 
 
 class SessionActionsListResponse(BaseModel):

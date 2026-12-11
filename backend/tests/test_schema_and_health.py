@@ -1,8 +1,10 @@
 """Pruebas iniciales de conectividad /health, esquema de 11 tablas y constraints."""
 
 from decimal import Decimal
+from pathlib import Path
 
 import pytest
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
 from sqlalchemy import inspect, select
 from sqlalchemy.exc import IntegrityError
@@ -47,7 +49,10 @@ def test_health_endpoint_returns_ok() -> None:
     assert payload["status"] == "ok"
     assert payload["database"] == "ok"
     assert payload["prolog"] == "ok_logic_detective"
-    assert payload["alembic_revision"] == "0003_session_report_closure"
+    migrations = ScriptDirectory(str(Path(__file__).resolve().parents[1] / "alembic"))
+    expected_revision = migrations.get_current_head()
+    assert expected_revision is not None
+    assert payload["alembic_revision"] == expected_revision
 
 
 def test_alembic_schema_contains_all_11_tables() -> None:

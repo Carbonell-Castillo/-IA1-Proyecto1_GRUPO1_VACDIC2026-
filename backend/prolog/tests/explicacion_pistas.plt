@@ -150,13 +150,26 @@ test(sugiere_accion_pendiente_sin_revelar_su_resultado) :-
     assertion(\+ sub_atom(Mensaje, _, _, _, positivo)),
     assertion(\+ sub_atom(Mensaje, _, _, _, negativo)).
 
+test(primera_pista_orienta_sin_sugerir_ni_filtrar_un_hallazgo) :-
+    sugerir_pista(
+        caso_fiebre_01, ses_primera_pista, normal, 1,
+        [], [], [], Tipo, Objetivo, Regla, Mensaje
+    ),
+    assertion(Tipo == orientacion),
+    assertion(Objetivo == sin_objetivo),
+    assertion(Regla == r_pista_orientacion),
+    assertion(atom(Mensaje)),
+    assertion(\+ sub_atom(Mensaje, _, _, _, dengue)),
+    assertion(\+ sub_atom(Mensaje, _, _, _, positivo)),
+    assertion(\+ sub_atom(Mensaje, _, _, _, negativo)).
+
 test(al_revelar_objetivo_la_pista_pasa_a_otra_accion_pendiente) :-
     sugerir_pista(
-        caso_fiebre_01, ses_cambia_pista, facil, [], [], [],
+        caso_fiebre_01, ses_cambia_pista, facil, 2, [], [], [],
         accion_sugerida, Objetivo1, _, _
     ),
     sugerir_pista(
-        caso_fiebre_01, ses_cambia_pista, facil,
+        caso_fiebre_01, ses_cambia_pista, facil, 2,
         [ev(Objetivo1, positivo)], [], [],
         accion_sugerida, Objetivo2, _, _
     ),
@@ -175,7 +188,7 @@ test(sin_pistas_cuando_todos_los_elementos_estan_revelados) :-
             ),
             Decs),
     sugerir_pista(
-        caso_fiebre_01, ses_sin_pistas, facil, Evs, Ants, Decs,
+        caso_fiebre_01, ses_sin_pistas, facil, 1, Evs, Ants, Decs,
         Tipo, Objetivo, Regla, _Mensaje
     ),
     assertion(Tipo == sin_pista_disponible),

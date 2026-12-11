@@ -346,11 +346,20 @@ export interface HintSuggestedAction {
 
 export interface SessionHintResponse {
   session_id: string;
+  estado_pista:
+    | "pista_disponible"
+    | "cupo_agotado"
+    | "sin_acciones_pendientes";
   tipo_pista: "orientacion" | "accion_sugerida" | "sin_pista_disponible";
+  numero_pista: number | null;
+  hints_used: number;
+  hints_limit: number;
+  hints_remaining: number;
   objetivo_sugerido: string | null;
   regla_id: string;
   mensaje: string;
   accion_sugerida: HintSuggestedAction | null;
+  puntuacion: SessionScore;
 }
 
 export interface SessionActionsListResponse {
@@ -876,7 +885,7 @@ export async function revealSessionActionFromClient(
 
 export async function requestSessionHintFromClient(
   sessionId: string,
-  options?: { signal?: AbortSignal }
+  options: { idempotencyKey: string; signal?: AbortSignal }
 ): Promise<BackendResult<SessionHintResponse>> {
   try {
     const response = await fetch(
@@ -884,6 +893,8 @@ export async function requestSessionHintFromClient(
       {
         method: "POST",
         cache: "no-store",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idempotency_key: options.idempotencyKey }),
         signal: options?.signal,
       }
     );
