@@ -144,6 +144,39 @@ def test_open_session_initial_state_without_hidden_leaks_and_cases_integration()
         _cleanup(created_ids)
 
 
+def test_each_difficulty_persists_its_hint_budget() -> None:
+    """Cada sesión guarda el nivel elegido y devuelve su cupo desde la API."""
+    created_ids: list[str] = []
+    expected_budgets = (("facil", 5), ("normal", 3), ("dificil", 1))
+    try:
+        with TestClient(app) as client:
+            for difficulty, hints_limit in expected_budgets:
+                created = client.post(
+                    "/sessions",
+                    json={"case_id": "caso_fiebre_01", "difficulty": difficulty},
+                )
+                assert created.status_code == 201
+                created_data = created.json()
+                session_id = created_data["id"]
+                created_ids.append(session_id)
+
+                assert created_data["difficulty"] == difficulty
+                assert created_data["hints_limit"] == hints_limit
+
+                with SessionLocal() as db:
+                    saved_session = db.get(Session, UUID(session_id))
+                    assert saved_session is not None
+                    assert saved_session.difficulty == difficulty
+                    assert saved_session.hints_limit == hints_limit
+
+                recovered = client.get(f"/sessions/{session_id}")
+                assert recovered.status_code == 200
+                assert recovered.json()["difficulty"] == difficulty
+                assert recovered.json()["hints_limit"] == hints_limit
+    finally:
+        _cleanup(created_ids)
+
+
 def test_progressive_reveal_anti_spoiler_and_prolog_transitions() -> None:
     """SWI-Prolog transiciona en caso_fiebre_01 sin exponer criterios aún no revelados."""
     created_ids: list[str] = []
