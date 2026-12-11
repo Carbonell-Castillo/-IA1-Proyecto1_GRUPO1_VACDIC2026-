@@ -1,15 +1,17 @@
 """Pruebas de recomendación farmacéutica, diagnóstico final e informe persistido (#29)."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 import pytest
+from sqlalchemy import func, select
 
 from app.db import SessionLocal
 from app.main import app
-from app.models import Session, SessionReport
+from app.models import Candidate, Case, Evidence, Patient, Session, SessionReport
 from app.services.prolog_engine import prolog_engine
 
 
@@ -500,3 +502,155 @@ def test_finish_with_no_revelations_uses_user_diagnosis_and_legacy_report_is_com
             assert legacy_body["user_diagnosis"] == "dengue"
     finally:
         _cleanup(created_ids)
+
+
+def test_dynamic_case_missing_patient_data_and_boundary_report_status() -> None:
+    """Casos dinámicos fuera del catálogo, alergias con acentos/espacios, datos faltantes y 404/409."""
+    datos_faltantes = prolog_engine.recomendar_tratamiento(
+        case_id="caso_fiebre_01",
+        session_id="ses_datos_faltantes",
+        diagnostico_id="dengue",
+        edad_anios=None,
+        peso_kg=None,
+        embarazo="desconocido",
+        alergias_positivas=[],
+        cronicas_positivas=[],
+        medicamentos_actuales=[],
+        alarmas_activas=[],
+    )
+    assert datos_faltantes["estado_farmacia"] == "datos_insuficientes"
+    assert (
+        datos_faltantes["resumen_codigo"]
+        == "completar_edad_o_embarazo_antes_de_recomendar"
+    )
+
+    custom_case_id = f"caso_qa_din_{uuid4().hex[:8]}"
+    created_sessions: list[str] = []
+    try:
+        with SessionLocal() as db:
+            custom_case = Case(
+                id=custom_case_id,
+                titulo="Cuadro clínico dinámico de prueba QA",
+                motivo_consulta="Evaluación de candidata fuera del catálogo estándar.",
+                dificultad_sugerida="normal",
+                activo=True,
+            )
+            db.add(custom_case)
+            db.flush()
+            db.add(
+                Patient(
+                    case_id=custom_case_id,
+                    edad_anios=Decimal("29.00"),
+                    peso_kg=Decimal("65.00"),
+                    sexo="femenino",
+                    embarazo="negativo",
+                    alergias=[
+                        {"id": "Penicilina sódica", "estado": "positivo"},
+                        {"id": "   ---   ", "estado": "positivo"},
+                        {"id": "sulfas", "estado": "negativo"},
+                    ],
+                    enfermedades_cronicas=[
+                        {"id": "Hipertensión Arterial", "estado": "positivo"}
+                    ],
+                    medicamentos_actuales=[
+                        {"id": "Ácido Acetilsalicílico", "estado": "positivo"}
+                    ],
+                )
+            )
+            db.add(
+                Candidate(
+                    case_id=custom_case_id,
+                    id="sindromico_personalizado",
+                    nombre="Síndrome personalizado sin fármacos",
+                    complicaciones_asociadas=[],
+                )
+            )
+            db.add(
+                Evidence(
+                    case_id=custom_case_id,
+                    id="ev_qa_hallazgo",
+                    tipo="sintoma",
+                    descripcion="Hallazgo clínico dinámico de prueba.",
+                    resultado="positivo",
+                    valor_medido=None,
+                    unidad=None,
+                    dia_inicio=1,
+                    orden_temporal=1,
+                    visible_inicio=False,
+                    es_alarma=False,
+                )
+            )
+            db.commit()
+            prolog_engine.sync_facts_from_db(db)
+
+        with TestClient(app) as client:
+            assert client.get(f"/sessions/{uuid4()}/report").status_code == 404
+
+            sess = client.post(
+                "/sessions",
+                json={"case_id": custom_case_id, "difficulty": "normal"},
+            )
+            assert sess.status_code == 201
+            sid = sess.json()["id"]
+            created_sessions.append(sid)
+
+            assert client.get(f"/sessions/{sid}/report").status_code == 409
+
+            _reveal(client, sid, "revelar_evidencia", "ev_qa_hallazgo")
+
+            def _finish_once(idx: int) -> tuple[int, dict]:
+                with TestClient(app) as worker_client:
+                    resp = worker_client.post(
+                        f"/sessions/{sid}/finish",
+                        json={
+                            "user_diagnosis": "sindromico_personalizado",
+                            "clinical_notes": f"Cierre concurrente QA {idx}",
+                            "idempotency_key": f"qa-finish-{sid}-{idx}",
+                        },
+                    )
+                    return resp.status_code, resp.json()
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                concurrent_results = list(pool.map(_finish_once, range(2)))
+
+            assert all(code == 200 for code, _ in concurrent_results)
+            flags = [body["already_closed"] for _, body in concurrent_results]
+            assert sorted(flags) == [False, True]
+
+            winner_report = next(
+                body["report"]
+                for _, body in concurrent_results
+                if body["already_closed"] is False
+            )
+            assert winner_report["farmacia"]["estado_farmacia"] == "sin_opcion_segura"
+            assert (
+                winner_report["farmacia"]["resumen_codigo"]
+                == "referir_a_medico_sin_opcion_segura_en_catalogo"
+            )
+            assert winner_report["farmacia"]["recomendados"] == []
+
+            with SessionLocal() as db:
+                reports_count = db.scalar(
+                    select(func.count(SessionReport.id)).where(
+                        SessionReport.session_id == UUID(sid)
+                    )
+                )
+                assert reports_count == 1
+
+            post_close = client.post(
+                f"/sessions/{sid}/actions",
+                json={"action_type": "revelar_evidencia", "target_id": "ev_qa_hallazgo"},
+            )
+            assert post_close.status_code == 409
+    finally:
+        with SessionLocal() as db:
+            for sid in created_sessions:
+                s_row = db.get(Session, UUID(sid))
+                if s_row is not None:
+                    db.delete(s_row)
+            db.flush()
+            c_row = db.get(Case, custom_case_id)
+            if c_row is not None:
+                db.delete(c_row)
+            db.commit()
+            prolog_engine.sync_facts_from_db(db)
