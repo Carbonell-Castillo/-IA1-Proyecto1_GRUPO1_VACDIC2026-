@@ -46,33 +46,66 @@ const RELATION_COLORS: Record<string, string> = {
   indicado_para: "#475569",
 };
 
+function formatShortNodeLabel(label: string, maxLength = 28): string {
+  const clean = label.trim().replace(/\s+/g, " ");
+  if (clean.length <= maxLength) {
+    return clean;
+  }
+  return `${clean.slice(0, maxLength - 1).trimEnd()}…`;
+}
+
 function computeNodeStyleMeta(node: ClinicalGraphNode): {
   bg: string;
   border: string;
+  borderStyle: "solid" | "dashed";
   shape: string;
 } {
   if (node.type === "enfermedad") {
-    if (node.subtype === "probable") {
-      return { bg: "#0E2630", border: "#0E2630", shape: "round-hexagon" };
+    if (node.subtype === "descartada") {
+      return {
+        bg: "#0F3D4C",
+        border: "#64748B",
+        borderStyle: "dashed",
+        shape: "round-rectangle",
+      };
     }
-    if (node.subtype === "compatible") {
-      return { bg: "#104B5A", border: "#0E2630", shape: "round-hexagon" };
-    }
-    return { bg: "#475569", border: "#334155", shape: "round-hexagon" };
+    return {
+      bg: "#0F3D4C",
+      border: "#0E2630",
+      borderStyle: "solid",
+      shape: "round-rectangle",
+    };
   }
   if (node.type === "medicamento") {
-    if (node.subtype === "recomendado") {
-      return { bg: "#047857", border: "#065F46", shape: "diamond" };
+    if (node.subtype === "descartado") {
+      return {
+        bg: "#BE123C",
+        border: "#9F1239",
+        borderStyle: "solid",
+        shape: "diamond",
+      };
     }
-    if (node.subtype === "alternativa") {
-      return { bg: "#0F766E", border: "#115E59", shape: "diamond" };
-    }
-    return { bg: "#BE123C", border: "#9F1239", shape: "diamond" };
+    return {
+      bg: "#047857",
+      border: "#065F46",
+      borderStyle: "solid",
+      shape: "diamond",
+    };
   }
   if (node.subtype === "alarma") {
-    return { bg: "#B45309", border: "#92400E", shape: "ellipse" };
+    return {
+      bg: "#C2410C",
+      border: "#9A3412",
+      borderStyle: "solid",
+      shape: "ellipse",
+    };
   }
-  return { bg: "#334155", border: "#1E293B", shape: "ellipse" };
+  return {
+    bg: "#0284C7",
+    border: "#0369A1",
+    borderStyle: "solid",
+    shape: "ellipse",
+  };
 }
 
 function buildLayeredPositions(
@@ -97,16 +130,16 @@ function buildLayeredPositions(
     1,
     ...columnOrder.map((t) => columns[t].length)
   );
-  const rowGap = 110;
-  const colGap = columnOrder.length === 3 ? 300 : 320;
-  const totalHeight = Math.max(220, (maxRows - 1) * rowGap);
+  const rowGap = 132;
+  const colGap = columnOrder.length === 3 ? 350 : 380;
+  const totalHeight = Math.max(260, (maxRows - 1) * rowGap);
   const positions: Record<string, { x: number; y: number }> = {};
 
   columnOrder.forEach((colType, colIdx) => {
     const colNodes = columns[colType];
     const colHeight = (colNodes.length - 1) * rowGap;
     const startY = (totalHeight - colHeight) / 2;
-    const x = 140 + colIdx * colGap;
+    const x = 150 + colIdx * colGap;
     colNodes.forEach((node, rowIdx) => {
       positions[node.id] = {
         x,
@@ -139,13 +172,13 @@ const METADATA_LABELS: Record<string, string> = {
   resultado: "Resultado",
   es_alarma: "Signo de alarma",
   dia_inicio: "Día de inicio",
+  rol_farmacia: "Rol terapéutico",
   principio_activo: "Principio activo",
   grupo_terapeutico: "Grupo terapéutico",
-  via_administracion: "Vía",
+  via: "Vía",
   presentacion: "Presentación",
-  dosis: "Dosis sugerida",
-  duracion: "Duración",
-  motivo_descarte: "Motivo de descarte",
+  descarte_categoria: "Motivo de descarte",
+  descarte_dato: "Dato del paciente",
 };
 
 export function ClinicalGraphPanel({
@@ -222,11 +255,12 @@ export function ClinicalGraphPanel({
         return {
           data: {
             id: node.id,
-            label: node.label,
+            label: formatShortNodeLabel(node.label),
             nodeType: node.type,
             subtype: node.subtype,
             bgColor: meta.bg,
             borderColor: meta.border,
+            borderStyle: meta.borderStyle,
             shape: meta.shape,
           },
           position: positions[node.id],
@@ -268,22 +302,23 @@ export function ClinicalGraphPanel({
             label: "data(label)",
             "background-color": "data(bgColor)",
             "border-color": "data(borderColor)",
-            "border-width": 2,
+            "border-width": 2.5,
+            "border-style": "data(borderStyle)" as unknown as cytoscape.Css.LineStyle,
             shape: "data(shape)" as unknown as cytoscape.Css.NodeShape,
-            color: "#FFFFFF",
+            color: "#0F172A",
             "font-size": 11,
             "font-weight": 600,
             "text-valign": "bottom",
             "text-halign": "center",
             "text-margin-y": 6,
             "text-wrap": "wrap",
-            "text-max-width": "132px",
+            "text-max-width": "125px",
             "text-background-color": "#FFFFFF",
-            "text-background-opacity": 0.92,
-            "text-background-padding": "3px",
+            "text-background-opacity": 0.96,
+            "text-background-padding": "4px",
             "text-background-shape": "roundrectangle",
             "text-border-width": 1,
-            "text-border-color": "#DCE5E9",
+            "text-border-color": "#CBD5E1",
             "text-border-opacity": 1,
             width: 34,
             height: 34,
@@ -292,8 +327,8 @@ export function ClinicalGraphPanel({
         {
           selector: "node[nodeType = 'enfermedad']",
           style: {
-            width: 42,
-            height: 42,
+            width: 44,
+            height: 36,
           },
         },
         {
@@ -301,6 +336,7 @@ export function ClinicalGraphPanel({
           style: {
             "border-color": "#0EA5E9",
             "border-width": 4,
+            "border-style": "solid",
           },
         },
         {
@@ -311,13 +347,14 @@ export function ClinicalGraphPanel({
             "target-arrow-color": "data(lineColor)",
             "target-arrow-shape": "triangle",
             "curve-style": "bezier",
+            "control-point-step-size": 46,
             "line-style": "data(lineStyle)" as unknown as cytoscape.Css.LineStyle,
             label: "data(label)",
-            "font-size": 9,
-            color: "#3B525E",
+            "font-size": 10,
+            color: "#1E293B",
             "text-rotation": "autorotate",
             "text-background-color": "#FFFFFF",
-            "text-background-opacity": 0.9,
+            "text-background-opacity": 0.92,
             "text-background-padding": "2px",
           },
         },
@@ -499,25 +536,25 @@ export function ClinicalGraphPanel({
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#556C77]">
+          <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#334155]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#334155]" />
+              <span className="h-3 w-3 rounded-full border border-[#0369A1] bg-[#0284C7]" />
               Síntoma
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-full bg-[#B45309]" />
-              Alarma
+              <span className="h-3 w-3 rounded-full border border-[#9A3412] bg-[#C2410C]" />
+              Alarma clínica
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-xs bg-[#104B5A]" />
+              <span className="h-3 w-4 rounded-[3px] border border-[#0E2630] bg-[#0F3D4C]" />
               Enfermedad
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rotate-45 bg-[#047857]" />
+              <span className="h-2.5 w-2.5 rotate-45 border border-[#065F46] bg-[#047857]" />
               Medicamento seguro
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rotate-45 bg-[#BE123C]" />
+              <span className="h-2.5 w-2.5 rotate-45 border border-[#9F1239] bg-[#BE123C]" />
               Medicamento descartado
             </span>
           </div>
@@ -577,12 +614,12 @@ export function ClinicalGraphPanel({
       )}
 
       {graph && graph.nodes.length > 0 && (
-        <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.75fr)_minmax(260px,1fr)]">
+        <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.7fr)_320px]">
           <div className="relative overflow-hidden rounded-xl border border-[#DCE5E9] bg-[#FAFDFE]">
             <div
               ref={containerRef}
               data-testid="clinical-graph-canvas"
-              className="h-[420px] w-full"
+              className="h-[460px] min-h-[440px] w-full"
             />
           </div>
 
