@@ -1,8 +1,13 @@
-# CD: despliegue manual de un SHA aprobado de main en la VM de Compute Engine (#32).
+# CD: despliega en la VM de Compute Engine cada commit de main con el CI en verde (#32).
 # Publica frontend y backend en GHCR con el SHA y los ejecuta en la VM con Compose detrás de Caddy (HTTPS).
+# workflow_dispatch queda para volver a desplegar un SHA de main (por ejemplo, uno anterior).
 name: Deploy
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       sha:
@@ -23,6 +28,10 @@ env:
 jobs:
   verify:
     name: verificar SHA aprobado
+    # Automático solo tras un push a main con el CI en verde.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -30,6 +39,7 @@ jobs:
       checks: read
     outputs:
       sha: ${{ steps.sha.outputs.sha }}
+      desplegar: ${{ steps.sha.outputs.desplegar }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,7 +50,7 @@ jobs:
       - id: sha
         name: Resolver el SHA dentro de main
         env:
-          INPUT_SHA: ${{ inputs.sha }}
+          INPUT_SHA: ${{ inputs.sha || github.event.workflow_run.head_sha }}
         run: |
           sha=$(git rev-parse --verify "${INPUT_SHA:-origin/main}^{commit}")
           if ! git merge-base --is-ancestor "$sha" origin/main; then
@@ -48,6 +58,13 @@ jobs:
             exit 1
           fi
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # Un re-run de un CI viejo no debe devolver producción a un SHA anterior.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ] && [ "$sha" != "$(git rev-parse origin/main)" ]; then
+            echo "::notice::${sha} ya no es el último commit de main; no se despliega."
+            echo "desplegar=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "desplegar=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Exigir el check verify en verde
         env:
@@ -64,6 +81,7 @@ jobs:
   publish:
     name: publicar imágenes
     needs: verify
+    if: needs.verify.outputs.desplegar == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -126,6 +144,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.verify.outputs.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       # El proxy HTTPS sale de la versión del workflow, así también se puede volver a SHAs anteriores.
@@ -145,6 +164,31 @@ jobs:
           printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$VM_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Respaldar la base si hay migraciones nuevas
+        run: |
+          if ! ssh "$VM" "test -f /opt/logic-detective/.env"; then
+            echo "Primera instalación en la VM: no hay datos que respaldar."
+            exit 0
+          fi
+          # shellcheck disable=SC2029
+          previo=$(ssh "$VM" "cat /opt/logic-detective/DEPLOYED_SHA 2>/dev/null" || true)
+          if [ -n "$previo" ] && git cat-file -e "${previo}^{commit}" 2>/dev/null; then
+            nuevas=$(git diff --name-only "$previo" "$SHA" -- backend/alembic/versions)
+          else
+            nuevas="sin_registro_previo"
+          fi
+          if [ -z "$nuevas" ]; then
+            echo "Sin migraciones nuevas desde ${previo:0:7}; no hace falta respaldo."
+            exit 0
+          fi
+          echo "Migraciones nuevas: ${nuevas}"
+          # Levanta db si estaba detenida: el volumen puede tener datos.
+          # shellcheck disable=SC2029
+          ssh "$VM" "set -e; cd /opt/logic-detective; mkdir -p backups; set -a; . ./.env; set +a; \
+            docker compose up -d --wait db; \
+            docker compose exec -T db pg_dump -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -Fc > backups/backup_\$(date +%Y%m%d_%H%M%S)_${SHA:0:7}.dump; \
+            ls -la backups | tail -1"
 
       - name: Copiar Compose y .env
         env:

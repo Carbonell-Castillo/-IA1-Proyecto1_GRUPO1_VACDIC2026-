@@ -9,7 +9,7 @@
 3. Para integrar se necesitan dos condiciones: el check `verify` en verde y la aprobación de un integrante ajeno a los commits, según la rotación de [planificacion.md](../planificacion.md).
 4. Si falta alguna, se corrige y se hace push. El nuevo push descarta la aprobación anterior.
 5. Al integrar, GitHub cierra el issue y CI vuelve a ejecutarse sobre `main`.
-6. El despliegue a la VM de Compute Engine no es automático: Bruce lo inicia con `workflow_dispatch` sobre un SHA aprobado de `main`. El workflow [`deploy.yml`](../../.github/workflows/deploy.yml) exige que el SHA esté en `main` con `verify` en verde, publica las imágenes en GHCR con ese SHA, las levanta en la VM y verifica salud y una consulta a Prolog ([operación de la VM](../deploy/operacion-vm.md)). Ver el [diagrama de despliegue](../diagramas/05-despliegue-gcp.png).
+6. Cuando el CI de `main` termina en verde, el despliegue a la VM de Compute Engine se ejecuta solo (`workflow_run`, sin aprobación manual); `workflow_dispatch` queda para volver a desplegar un SHA de `main`. El workflow [`deploy.yml`](../../.github/workflows/deploy.yml) exige que el SHA esté en `main` con `verify` en verde, publica las imágenes en GHCR con ese SHA, las levanta en la VM y verifica salud y una consulta a Prolog ([operación de la VM](../deploy/operacion-vm.md)). Ver el [diagrama de despliegue](../diagramas/05-despliegue-gcp.png).
 
 ## Jobs del workflow CI
 
