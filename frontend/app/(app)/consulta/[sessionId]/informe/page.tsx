@@ -437,14 +437,18 @@ export default async function SessionReportPage({
                 <span>Recomendación farmacéutica y seguridad (SWI-Prolog)</span>
               </p>
               <h2 className="mt-1 text-base font-semibold text-[#0E2630]">
-                Conducta terapéutica para {farmacia.diagnostico_evaluado_nombre}
+                {farmacia.estado_farmacia === "evidencia_insuficiente"
+                  ? "No se emite recomendación terapéutica"
+                  : `Conducta terapéutica para ${farmacia.diagnostico_evaluado_nombre}`}
               </h2>
               <p className="mt-0.5 text-xs text-[#556C77]">
                 Base evaluada:{" "}
                 <span className="font-medium text-[#0E2630]">
                   {farmacia.origen_diagnostico === "motor_prolog"
                     ? "Diagnóstico probable de SWI-Prolog"
-                    : "Diagnóstico propuesto por el investigador"}
+                    : farmacia.origen_diagnostico === "evidencia_insuficiente"
+                      ? "Sin diagnóstico sustentado por la sesión"
+                      : "Diagnóstico propuesto por el investigador"}
                 </span>{" "}
                 (<span className="font-mono">{farmacia.diagnostico_evaluado}</span>)
               </p>
@@ -478,6 +482,8 @@ export default async function SessionReportPage({
                 <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-4 text-xs text-[#556C77]">
                   {farmacia.estado_farmacia === "referencia_prioritaria"
                     ? "No se recomiendan fármacos ambulatorios por presencia de signos de alarma."
+                    : farmacia.estado_farmacia === "evidencia_insuficiente"
+                      ? "No se emitieron recomendaciones: los hallazgos revelados no sustentan una selección de tratamiento."
                     : farmacia.estado_farmacia === "datos_insuficientes"
                       ? "No se emitieron recomendaciones farmacológicas hasta completar edad o embarazo del paciente."
                       : "No quedaron opciones farmacológicas seguras tras aplicar los filtros del paciente."}

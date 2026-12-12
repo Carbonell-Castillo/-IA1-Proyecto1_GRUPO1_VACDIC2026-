@@ -59,6 +59,7 @@ PHARMACY_STATUS_LABELS: dict[str, str] = {
     "alternativa_recomendada": "Alternativa segura recomendada",
     "recomendado": "Tratamiento seguro recomendado",
     "datos_insuficientes": "Datos del paciente insuficientes",
+    "evidencia_insuficiente": "Evidencia clínica insuficiente",
     "sin_opcion_segura": "Sin opción segura en catálogo",
 }
 
@@ -71,6 +72,9 @@ PHARMACY_SUMMARY_LABELS: dict[str, str] = {
     ),
     "completar_edad_o_embarazo_antes_de_recomendar": (
         "Se requiere confirmar edad exacta o estado de embarazo antes de emitir una recomendación farmacológica segura."
+    ),
+    "no_recomendar_por_evidencia_insuficiente": (
+        "La evidencia revelada en esta sesión no sustenta un diagnóstico para seleccionar tratamiento. No se emite una recomendación farmacológica; continúe la evaluación o solicite valoración médica."
     ),
     "alternativa_con_otro_principio_activo_segura": (
         "Se descartaron opciones por riesgo clínico y el motor lógico propone alternativas seguras con otro principio activo."
@@ -570,11 +574,11 @@ def build_session_report_pdf(report: SessionReportResponse) -> bytes:
         pharm_summary = PHARMACY_SUMMARY_LABELS.get(
             farmacia.resumen_codigo, farmacia.resumen_codigo
         )
-        origin_label = (
-            "Evaluación SWI-Prolog"
-            if farmacia.origen_diagnostico == "motor_prolog"
-            else "Propuesta del investigador"
-        )
+        origin_label = {
+            "motor_prolog": "Evaluación SWI-Prolog",
+            "propuesta_usuario": "Propuesta del investigador",
+            "evidencia_insuficiente": "Sin diagnóstico sustentado por la sesión",
+        }[farmacia.origen_diagnostico]
         story.append(
             Paragraph(
                 f"<b>Estado farmacéutico:</b> {_escape_paragraph(pharm_status)} · "
@@ -589,6 +593,8 @@ def build_session_report_pdf(report: SessionReportResponse) -> bytes:
         if not farmacia.recomendados:
             if farmacia.estado_farmacia == "referencia_prioritaria":
                 empty_rec = "No se recomiendan fármacos ambulatorios por presencia de signos de alarma."
+            elif farmacia.estado_farmacia == "evidencia_insuficiente":
+                empty_rec = "No se emitieron recomendaciones: los hallazgos revelados no sustentan una selección de tratamiento."
             elif farmacia.estado_farmacia == "datos_insuficientes":
                 empty_rec = "No se emitieron recomendaciones farmacológicas hasta completar edad o embarazo del paciente."
             else:

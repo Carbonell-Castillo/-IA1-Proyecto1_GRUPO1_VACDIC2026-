@@ -276,7 +276,10 @@ export interface PharmacyReportData {
   resumen_codigo: string;
   diagnostico_evaluado: string;
   diagnostico_evaluado_nombre: string;
-  origen_diagnostico: "motor_prolog" | "propuesta_usuario";
+  origen_diagnostico:
+    | "motor_prolog"
+    | "propuesta_usuario"
+    | "evidencia_insuficiente";
   recomendados: PharmacyRecommendedItem[];
   descartados: PharmacyDiscardedItem[];
   alternativas: PharmacyAlternativeItem[];
@@ -664,13 +667,14 @@ export async function fetchKnowledgeBaseFromClient(): Promise<
 }
 
 export async function createAdminSessionFromClient(
-  credential: string,
+  username: string,
+  password: string,
 ): Promise<BackendResult<AdminSessionResponse>> {
   try {
     const response = await fetch("/api/admin/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ credential }),
+      body: JSON.stringify({ username, password }),
       cache: "no-store",
     });
     const payload = (await response.json().catch(() => null)) as

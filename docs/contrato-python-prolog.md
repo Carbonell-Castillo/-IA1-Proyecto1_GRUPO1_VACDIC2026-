@@ -486,27 +486,28 @@ El catálogo farmacéutico se devuelve una sola vez en el campo global
 y `activo`. La lectura consulta el motor activo y no vuelve a sincronizar la
 base de datos.
 
-El endpoint FastAPI exige `Authorization: Bearer <ADMIN_API_TOKEN>` y devuelve
-`401` si falta o no coincide. Si el secreto no está configurado o tiene menos
-de 32 bytes, la API falla cerrada con `503`. Next.js también protege
-`/api/admin/knowledge-base`: requiere una cookie de sesión `HttpOnly`, firmada
-por el servidor y con duración de ocho horas, antes de consultar FastAPI. La
-credencial se valida en `POST /api/admin/session`; no se devuelve al navegador,
-no se guarda en almacenamiento web y el proxy agrega el Bearer únicamente en
-el servidor. `DELETE /api/admin/session` cierra la sesión.
+FastAPI exige `Authorization: Bearer <ADMIN_API_TOKEN>` en todas las rutas
+`/admin/*` y devuelve `401` si falta o no coincide. Si el secreto no está
+configurado o tiene menos de 32 bytes, la API falla cerrada con `503`. El login
+`POST /api/admin/session` valida usuario y contraseña de demo en código
+server-only; no devuelve esas credenciales ni las guarda en almacenamiento web.
+Cuando son correctas, Next.js emite `logic_detective_admin`, una cookie
+HttpOnly, SameSite Strict, Path `/`, Secure en producción y con duración de ocho
+horas, firmada mediante HMAC por el servidor. El layout server-side protege
+todas las páginas `/admin`; el proxy vuelve a validar la cookie antes de agregar
+el Bearer al request hacia FastAPI. `DELETE /api/admin/session` cierra la sesión
+y borra tanto la cookie nueva como la cookie con alcance `/api/admin` que emitía
+B19. Las páginas públicas de consulta no requieren autenticación.
 
-El control es una credencial compartida del equipo y no identifica personas.
-Compose la inyecta en runtime a backend y frontend mediante `ADMIN_API_TOKEN`;
-no es una variable `NEXT_PUBLIC_*` ni un argumento de build. La cookie queda
-marcada `Secure` cuando `NODE_ENV=production`; solo se desactiva para pruebas
-locales por HTTP con `ADMIN_COOKIE_SECURE=false`. Para desarrollo
-puede guardarse en `.env` (ignorado por Git), generada con `openssl rand -hex
-32`. El despliegue del proyecto usa Docker Compose en una VM de Compute Engine:
-la opción recomendada para producción es guardar el valor en Google Cloud
-Secret Manager y exponerlo al proceso que ejecuta Compose con una cuenta de
-servicio de mínimo privilegio. El acceso a Docker en la VM también permite
-inspeccionar variables de contenedor, por lo que debe restringirse a operadores
-de confianza. El CI genera una credencial efímera por corrida.
+`ADMIN_API_TOKEN` sigue siendo secreto de runtime para la firma HMAC y la
+autorización backend; Compose lo inyecta al backend y frontend de servidor, no
+es una variable `NEXT_PUBLIC_*` ni un argumento de build. La cookie queda
+marcada `Secure` en producción; solo se desactiva para pruebas locales por HTTP
+con `ADMIN_COOKIE_SECURE=false`. Puede guardarse en `.env` (ignorado por Git),
+generado con `openssl rand -hex 32`. El despliegue usa Docker Compose en una VM
+de Compute Engine; el secreto vive en el entorno de ejecución y el acceso Docker
+a la VM se restringe a operadores de confianza. El CI genera un secreto efímero
+por corrida.
 
 La interfaz solo enlaza esta vista desde Administración y el flujo normal de
 consulta no solicita su endpoint. La respuesta incluye

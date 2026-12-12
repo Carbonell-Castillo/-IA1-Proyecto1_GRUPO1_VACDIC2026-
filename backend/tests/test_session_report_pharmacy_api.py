@@ -304,6 +304,7 @@ def test_finish_and_report_persist_pharmacy_diagnosis_and_contradictions_all_cas
             assert resp_finish.status_code == 200
             resp_rep = resp_finish.json()["report"]
             assert resp_rep["diagnostico_prolog"]["diagnostico_probable"] == "sinusitis"
+            assert resp_rep["diagnostico_prolog"]["estado_diagnostico"] == "confirmado_probable"
             assert len(resp_rep["contradicciones"]) >= 1
             assert resp_rep["farmacia"]["estado_farmacia"] == "alternativa_recomendada"
             assert any(
@@ -424,8 +425,61 @@ def test_finish_and_report_persist_pharmacy_diagnosis_and_contradictions_all_cas
         _cleanup(created_ids)
 
 
-def test_finish_with_no_revelations_uses_user_diagnosis_and_legacy_report_is_compatible() -> None:
-    """Si Prolog aún indica 'ninguno', farmacia evalúa user_diagnosis; reportes previos siguen abriendo."""
+def test_respiratory_report_needs_session_supported_diagnosis_for_therapy() -> None:
+    """No usa el diagnóstico escrito para emitir medicamentos sin hallazgos revelados."""
+    created_ids: list[str] = []
+    try:
+        with TestClient(app) as client:
+            for reveal_partial in (False, True):
+                session_response = client.post(
+                    "/sessions",
+                    json={"case_id": "caso_respiratorio_01", "difficulty": "normal"},
+                )
+                assert session_response.status_code == 201
+                session_id = session_response.json()["id"]
+                created_ids.append(session_id)
+
+                if reveal_partial:
+                    _reveal(
+                        client,
+                        session_id,
+                        "revelar_evidencia",
+                        "ev_congestion_nasal",
+                    )
+
+                finish_response = client.post(
+                    f"/sessions/{session_id}/finish",
+                    json={"user_diagnosis": "sinusitis"},
+                )
+                assert finish_response.status_code == 200
+                report = finish_response.json()["report"]
+                assert report["diagnostico_prolog"]["estado_diagnostico"] != "confirmado_probable"
+                pharmacy = report["farmacia"]
+                assert pharmacy["estado_farmacia"] == "evidencia_insuficiente"
+                assert pharmacy["resumen_codigo"] == "no_recomendar_por_evidencia_insuficiente"
+                assert pharmacy["origen_diagnostico"] == "evidencia_insuficiente"
+                assert pharmacy["recomendados"] == []
+                assert pharmacy["alternativas"] == []
+                assert pharmacy["diagnostico_evaluado"] == "evidencia_insuficiente"
+
+                persisted_response = client.get(f"/sessions/{session_id}/report")
+                assert persisted_response.status_code == 200
+                assert persisted_response.json() == report
+                assert persisted_response.json()["farmacia"]["estado_farmacia"] == "evidencia_insuficiente"
+
+                if not reveal_partial:
+                    assert report["actions_count"] == 0
+                    assert report["bitacora"] == []
+                else:
+                    assert report["actions_count"] == 1
+                    assert len(report["bitacora"]) == 1
+                    assert report["bitacora"][0]["target_id"] == "ev_congestion_nasal"
+    finally:
+        _cleanup(created_ids)
+
+
+def test_finish_with_no_revelations_blocks_pharmacy_and_legacy_report_is_compatible() -> None:
+    """Sin hallazgos, el diagnóstico escrito no sustenta una recomendación farmacéutica."""
     created_ids: list[str] = []
     try:
         with TestClient(app) as client:
@@ -442,9 +496,11 @@ def test_finish_with_no_revelations_uses_user_diagnosis_and_legacy_report_is_com
             )
             assert finish_resp.status_code == 200
             rep = finish_resp.json()["report"]
-            assert rep["farmacia"]["origen_diagnostico"] == "propuesta_usuario"
-            assert rep["farmacia"]["diagnostico_evaluado"] == "influenza"
-            assert rep["farmacia"]["estado_farmacia"] == "recomendado"
+            assert rep["diagnostico_prolog"]["estado_diagnostico"] == "evidencia_insuficiente"
+            assert rep["farmacia"]["origen_diagnostico"] == "evidencia_insuficiente"
+            assert rep["farmacia"]["diagnostico_evaluado"] == "evidencia_insuficiente"
+            assert rep["farmacia"]["estado_farmacia"] == "evidencia_insuficiente"
+            assert rep["farmacia"]["recomendados"] == []
 
             # Simular reporte legado previo a #29 (sin claves diagnostico_prolog/contradicciones/farmacia)
             legacy_sid = uuid4()
@@ -622,10 +678,11 @@ def test_dynamic_case_missing_patient_data_and_boundary_report_status() -> None:
                 for _, body in concurrent_results
                 if body["already_closed"] is False
             )
-            assert winner_report["farmacia"]["estado_farmacia"] == "sin_opcion_segura"
+            assert winner_report["diagnostico_prolog"]["estado_diagnostico"] != "confirmado_probable"
+            assert winner_report["farmacia"]["estado_farmacia"] == "evidencia_insuficiente"
             assert (
                 winner_report["farmacia"]["resumen_codigo"]
-                == "referir_a_medico_sin_opcion_segura_en_catalogo"
+                == "no_recomendar_por_evidencia_insuficiente"
             )
             assert winner_report["farmacia"]["recomendados"] == []
 

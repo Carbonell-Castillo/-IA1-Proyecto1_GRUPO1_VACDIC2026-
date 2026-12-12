@@ -1,21 +1,13 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { signInAsAdmin as loginAdmin } from "./helpers/admin-session";
 
-const ADMIN_TOKEN = process.env.E2E_ADMIN_TOKEN ?? "";
 const RUN_ID = Date.now().toString(36);
 
 async function signInAsAdmin(page: Page) {
-  expect(ADMIN_TOKEN.length).toBeGreaterThanOrEqual(32);
   await page.goto("/admin/casos");
-  await page.getByLabel("Credencial administrativa").fill(ADMIN_TOKEN);
-  const responsePromise = page.waitForResponse(
-    (response) =>
-      response.url().includes("/api/admin/session") &&
-      response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "Ingresar" }).click();
-  expect((await responsePromise).status()).toBe(200);
+  await loginAdmin(page);
 }
 
 function investigation(page: Page) {

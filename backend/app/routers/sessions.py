@@ -522,7 +522,29 @@ def _evaluate_pharmacy_recommendation(
 ) -> PharmacyReportData:
     """Evalúa recomendaciones, descartes y alternativas en SWI-Prolog y enriquece metadatos."""
     diag_probable = diagnostico_prolog.diagnostico_probable
-    if diag_probable != "ninguno" and diag_probable in candidate_names:
+    diagnostico_sustentado = (
+        diagnostico_prolog.estado_diagnostico == "confirmado_probable"
+        and diag_probable in candidate_names
+    )
+
+    # Los filtros farmacológicos comprueban seguridad para un paciente, pero no
+    # justifican por sí mismos una indicación para el cuadro actual. Nunca usar
+    # el diagnóstico propuesto por el usuario como sustituto de evidencia clínica
+    # revelada. Las alarmas sí siguen su camino normal para priorizar referencia.
+    if not diagnostico_sustentado and not (alarmas_eval.get("alarmas") or []):
+        return PharmacyReportData(
+            estado_farmacia="evidencia_insuficiente",
+            resumen_codigo="no_recomendar_por_evidencia_insuficiente",
+            diagnostico_evaluado="evidencia_insuficiente",
+            diagnostico_evaluado_nombre="Evidencia insuficiente en SWI-Prolog",
+            origen_diagnostico="evidencia_insuficiente",
+            recomendados=[],
+            descartados=[],
+            alternativas=[],
+            reglas_activadas=[],
+        )
+
+    if diagnostico_sustentado:
         diagnostico_evaluado = diag_probable
         origen_diagnostico: Literal["motor_prolog", "propuesta_usuario"] = "motor_prolog"
     else:

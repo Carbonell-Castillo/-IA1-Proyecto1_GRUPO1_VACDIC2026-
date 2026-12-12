@@ -87,6 +87,11 @@ export const PHARMACY_STATUS_META: Record<
     badgeClass: "border-amber-300 bg-amber-50 text-amber-900",
     boxClass: "border-amber-300 bg-amber-50 text-amber-900",
   },
+  evidencia_insuficiente: {
+    label: "Evidencia clínica insuficiente",
+    badgeClass: "border-amber-300 bg-amber-50 text-amber-900",
+    boxClass: "border-amber-300 bg-amber-50 text-amber-900",
+  },
   sin_opcion_segura: {
     label: "Sin opción segura en catálogo",
     badgeClass: "border-[#BE123C]/30 bg-[#FFF1F2] text-[#BE123C]",
@@ -101,6 +106,8 @@ export const PHARMACY_RESUMEN_LABELS: Record<string, string> = {
     "Ningún medicamento evaluado superó todos los filtros de seguridad para este paciente; se recomienda referencia médica.",
   completar_edad_o_embarazo_antes_de_recomendar:
     "Se requiere confirmar edad exacta o estado de embarazo antes de emitir una recomendación farmacológica segura.",
+  no_recomendar_por_evidencia_insuficiente:
+    "La evidencia revelada en esta sesión no sustenta un diagnóstico para seleccionar tratamiento. No se emite una recomendación farmacológica; continúe la evaluación o solicite valoración médica.",
   alternativa_con_otro_principio_activo_segura:
     "Se descartaron opciones por riesgo clínico y SWI-Prolog propone alternativas seguras con otro principio activo.",
   opciones_terapeuticas_seguras_disponibles:

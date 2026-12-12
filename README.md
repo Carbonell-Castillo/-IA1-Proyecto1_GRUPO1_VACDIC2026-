@@ -3,18 +3,24 @@
 Sistema experto académico (Laboratorio de IA 1, vacaciones de diciembre 2026) que resuelve casos clínicos ficticios mediante inferencia en **SWI-Prolog**, con API en **FastAPI** (PySwip), interfaz en **Next.js** y persistencia en **PostgreSQL**. No sustituye el criterio de un profesional de la salud.
 
 - Alcance, EDT y arquitectura: [docs/alcance.md](docs/alcance.md)
+- Manual técnico, componentes y diagramas: [docs/arquitectura-tecnica.md](docs/arquitectura-tecnica.md)
 - Matriz de aceptación: [docs/matriz-aceptacion.md](docs/matriz-aceptacion.md)
+- Validación final del paquete B38: [docs/qa/validacion-paquete-entrega.md](docs/qa/validacion-paquete-entrega.md)
 - Informe de participación y evidencias de milestones: [docs/informe-participacion.md](docs/informe-participacion.md)
+- Evolución visual del tablero M1–M4: [capturas cronológicas](docs/evidencias/kanban/evolucion-milestones.md)
+- Grabaciones de milestones en Drive: [carpeta compartida (M0–M3)](https://drive.google.com/drive/folders/1R3SIi4wSFmDJbRJPHwljaPs-q2t90FlX). Se verificaron cuatro videos, uno por M0, M1, M2 y M3; no se encontró una grabación de M4.
 - Manual web de usuario (recorrido, administración y recuperación): [docs/manual-web.md](docs/manual-web.md)
 - Defensa: [presentación](docs/defensa/presentacion.md) y [guion de demo y ensayo](docs/defensa/guion-demo.md)
 - Planificación, Kanban y flujo de ramas: [docs/planificacion.md](docs/planificacion.md)
 - Pipeline CI/CD y despliegue: [docs/ci/pipeline.md](docs/ci/pipeline.md)
 
+![Estado final del tablero Kanban: 63 tarjetas en Hecho y cero en las otras columnas](docs/evidencias/kanban/m4-final.png)
+
 ---
 
 ## Arranque con Docker Compose
 
-Compose levanta tres servicios y ejecuta las migraciones antes de habilitar la API:
+Compose define cuatro servicios y ejecuta las migraciones antes de habilitar la API:
 
 | Servicio | Imagen | Función | Puerto en el host |
 |---|---|---|---|
@@ -40,7 +46,7 @@ cp .env.example .env
 
 Edita `.env` y cambia al menos `POSTGRES_PASSWORD` (solo letras, números, `-` o `_`, porque forma parte de `DATABASE_URL`). `.env` no se versiona. Compose falla con un mensaje claro si falta `POSTGRES_DB`, `POSTGRES_USER` o `POSTGRES_PASSWORD`.
 
-Para habilitar Administración, genera `ADMIN_API_TOKEN` con `openssl rand -hex 32` y guarda el valor en ese `.env` local ignorado. La API y el proxy de Next.js fallan cerrados si falta. En la VM de Compute Engine la credencial vive solo en el secreto `ADMIN_API_TOKEN` del entorno `production` de GitHub, y el workflow de despliegue la escribe en el `.env` de la VM; no la incluyas en Git ni en la imagen. Next.js marca la cookie como `Secure` salvo que `ADMIN_COOKIE_SECURE=false`; la VM se sirve por HTTPS en https://logic-detective.34-132-73-175.sslip.io, con `ADMIN_COOKIE_SECURE=true` (ver [operacion-vm.md](docs/deploy/operacion-vm.md#secretos)).
+Para habilitar Administración, genera `ADMIN_API_TOKEN` con `openssl rand -hex 32` y guárdalo en el `.env` local ignorado. Este secreto firma la sesión y autoriza el puente servidor a servidor; no es la contraseña que se escribe en el formulario. El login valida la cuenta de demostración en el servidor, crea una cookie `HttpOnly` de ocho horas y protege las páginas y APIs administrativas. La API y el proxy de Next.js fallan cerrados si falta `ADMIN_API_TOKEN`. En la VM de Compute Engine el secreto vive en el entorno `production` de GitHub y el workflow de despliegue lo escribe en el `.env` de la VM; no lo incluyas en Git ni en la imagen. Next.js marca la cookie como `Secure` salvo que `ADMIN_COOKIE_SECURE=false`; la VM se sirve por HTTPS en https://logic-detective.34-132-73-175.sslip.io, con `ADMIN_COOKIE_SECURE=true` (ver [operacion-vm.md](docs/deploy/operacion-vm.md#secretos)).
 
 Comprueba que la configuración es válida:
 

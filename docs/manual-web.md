@@ -57,7 +57,7 @@ Para recuperar el mismo informe más tarde, abre **Historial** y, en la fila de 
 
 ## 4. Administración de casos y medicamentos
 
-La administración requiere una credencial configurada por el entorno. Desde la portada, pulsa **Administración**, introduce la credencial bajo **Credencial administrativa** y pulsa **Ingresar**. Luego elige el módulo **Casos**, **Medicamentos** o **Base de conocimiento**. No copies tokens en capturas, documentos o mensajes.
+La administración pide iniciar sesión antes de mostrar el panel. Desde la portada, pulsa **Administración**, escribe el usuario y la contraseña de la cuenta de demostración y pulsa **Ingresar**. La sesión se conserva en una cookie protegida del servidor; no copies contraseñas ni tokens en capturas, documentos o mensajes. Para terminar, pulsa **Cerrar sesión**. El investigador sigue usando casos, consulta, historial e informes sin iniciar sesión.
 
 ### Crear y editar un medicamento y comprobar persistencia
 
@@ -94,7 +94,7 @@ En **Casos**, pulsa **Nuevo caso**. Completa el identificador, título, motivo, 
 
 ### Importar un caso JSON o CSV
 
-1. En **Casos**, pulsa **Importar JSON o CSV**. La administración pedirá una credencial válida si todavía no has iniciado sesión.
+1. En **Casos**, pulsa **Importar JSON o CSV** después de iniciar sesión en Administración.
 2. Elige un archivo de ejemplo JSON o CSV válido y pulsa **Importar caso**. Espera la confirmación que incluye el identificador del caso.
 3. Repite con el otro formato. Pulsa **Ver catálogo de casos** y confirma que ambos identificadores aparecen en `/casos`.
 
