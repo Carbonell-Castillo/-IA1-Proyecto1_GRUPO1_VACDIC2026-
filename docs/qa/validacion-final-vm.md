@@ -44,7 +44,7 @@ Contra la VM no se corrieron `b33-m3-validation`, `admin-knowledge-base` ni `mul
 | Hallazgo | Detalle | Responsable |
 |---|---|---|
 | O07 sin integrar en la aplicación | El PR #100 agrega `backend/prolog/dosis.pl` y `dosis.plt`, que pasan en CI, pero el backend no carga el módulo ni expone el cálculo por peso y edad. En la VM, el informe solo muestra la dosis de referencia del catálogo. | Diego (`#45`) |
-| Sesiones abiertas tras los E2E en una base con datos | Varios specs anteriores al B35 (`caso-fiebre`, `difficulty`, `random-case`, `timer`) no cierran todas las sesiones que crean. En el CI no importa, porque parte de una base limpia; en la VM quedaron 7 abiertas (sección 5). | QA |
+| Sesiones abiertas tras los E2E en una base con datos | Varios specs anteriores al B35 (`caso-fiebre`, `difficulty`, `random-case`, `timer`) no cierran todas las sesiones que crean. En el CI no importa, porque parte de una base limpia; en la VM quedaron 7 abiertas, ya cerradas (sección 5). | QA |
 
 ## 4. Flujo completo del `#35`
 
@@ -62,7 +62,7 @@ Contra la VM no se corrieron `b33-m3-validation`, `admin-knowledge-base` ni `mul
 - Un caso `caso_b35_<id>` **inactivo**, que no aparece en el selector público.
 - Una ronda **cerrada** y sus sesiones **cerradas** en el historial.
 
-La corrida dejó **7 sesiones abiertas**, iniciadas entre las 00:27 y las 00:28 (antes de la corrida no había ninguna). Mientras sigan abiertas, `/casos` muestra **Reanudar** en esos casos. Cada una se cierra desde su consulta con **Finalizar y emitir diagnóstico**.
+La corrida dejó **7 sesiones abiertas**, iniciadas entre las 00:27 y las 00:28 (antes de la corrida no había ninguna). Con autorización de Bruce se cerraron a las 00:37 por la API (`POST /sessions/{id}/finish`, con la primera candidata de Prolog). Después, `GET /api/sessions?status=open` en la VM devuelve `total: 0`. Si vuelve a pasar, cada sesión también se puede cerrar desde su consulta con **Finalizar y emitir diagnóstico**.
 
 | Sesión | Caso | Nivel |
 |---|---|---|
