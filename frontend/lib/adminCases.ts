@@ -133,6 +133,12 @@ export interface AdminCaseWritePayload {
   statements: AdminStatementRecord[];
 }
 
+export interface AdminCaseImportRequest {
+  formato: "json" | "csv";
+  contenido: string;
+  nombre_archivo: string;
+}
+
 export interface AdminApiResult<T> {
   ok: boolean;
   status: number;
@@ -284,6 +290,20 @@ export async function createAdminCaseFromClient(
       body: JSON.stringify(payload),
     },
     "No se pudo crear el expediente clínico."
+  );
+}
+
+export async function importAdminCaseFromClient(
+  payload: AdminCaseImportRequest
+): Promise<AdminApiResult<AdminCaseDetail>> {
+  return callAdminCasesApi<AdminCaseDetail>(
+    "/api/admin/cases/import",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+    "No se pudo importar el expediente clínico."
   );
 }
 

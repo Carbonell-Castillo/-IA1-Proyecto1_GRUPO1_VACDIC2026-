@@ -107,7 +107,23 @@ test(q09_alergia_descarta_y_propone_otro_principio_activo) :-
     % Fuera de assertion/1, que no conserva las variables que liga.
     findall(Pr, member(alternativa(_, Pr, med_amoxicilina_500_cap, _), Alt), Principios),
     assertion(Principios \== []),
-    assertion(\+ memberchk(amoxicilina, Principios)).
+    assertion(\+ memberchk(amoxicilina, Principios)),
+    assertion(memberchk(
+        alternativa(med_azitromicina_500_tab, azitromicina, med_amoxicilina_500_cap, r_farm_alt_azitromicina),
+        Alt
+    )),
+    assertion(memberchk(
+        alternativa(med_doxiciclina_100_cap, doxiciclina, med_amoxicilina_500_cap, r_farm_alt_doxiciclina),
+        Alt
+    )),
+    assertion(\+ member(
+        alternativa(med_acetaminofen_500_tab, _, med_amoxicilina_500_cap, _),
+        Alt
+    )),
+    assertion(\+ member(
+        alternativa(med_acetaminofen_160_susp, _, med_amoxicilina_500_cap, _),
+        Alt
+    )).
 
 % El plan dice ev_fiebre; en el caso respiratorio la fiebre es ev_fiebre_moderada.
 test(q10_rinitis_alergica_estacional) :-

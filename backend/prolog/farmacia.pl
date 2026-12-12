@@ -198,16 +198,30 @@ construir_alternativas(Aptos, DescartadosFiltros, Alternativas) :-
         (
             member(descartado(MedDesc, Categoria, _Dato, _ReglaDesc), DescartadosFiltros),
             memberchk(Categoria, [alergia, contraindicacion, embarazo, interaccion]),
-            catalogo_farmacia:medicamento_catalogo(MedDesc, _ND, PrincipioDesc, _CD, _PD, _VD, _AD),
+            catalogo_farmacia:medicamento_catalogo(MedDesc, _ND, PrincipioDesc, ClaseDesc, _PD, _VD, _AD),
             member(MedAlt, Aptos),
-            catalogo_farmacia:medicamento_catalogo(MedAlt, _NA, PrincipioAlt, _CA, _PA, _VA, true),
+            catalogo_farmacia:medicamento_catalogo(MedAlt, _NA, PrincipioAlt, ClaseAlt, _PA, _VA, true),
             PrincipioAlt \= PrincipioDesc,
+            reemplazo_terapeuticamente_compatible(ClaseDesc, ClaseAlt),
             \+ memberchk(PrincipioAlt, PrincipiosBloqueados),
             atom_concat(r_farm_alt_, PrincipioAlt, ReglaAlt)
         ),
         Brutas
     ),
     list_to_set(Brutas, Alternativas).
+
+% El catalogo incluye medicamentos sintomaticos como indicados para varias
+% enfermedades. No deben reemplazar un tratamiento antibacteriano descartado.
+% Se clasifican usando las clases farmacologicas ya persistidas en el catalogo.
+reemplazo_terapeuticamente_compatible(ClaseDesc, ClaseAlt) :-
+    (   clase_antibacteriana(ClaseDesc)
+    ->  clase_antibacteriana(ClaseAlt)
+    ;   true
+    ).
+
+clase_antibacteriana(penicilina).
+clase_antibacteriana(macrolidos).
+clase_antibacteriana(tetraciclina).
 
 principios_con_descarte_clinico(Descartados, Principios) :-
     findall(
