@@ -42,4 +42,14 @@ Como todo sale de datos persistidos, volver a consultar una ronda devuelve lo mi
 | [tests/unit/test_multicaso.py](../backend/tests/unit/test_multicaso.py) (`U14`) | Dos cerradas y una abierta: los totales usan solo las cerradas. Ronda vacía sin divisiones entre cero. Cerrada sin puntaje. |
 | [tests/integration/test_multicaso_api.py](../backend/tests/integration/test_multicaso_api.py) | Ronda con tres casos: fiebre cerrada con `acierto`, digestivo cerrado y respiratorio abierto. Los totales coinciden con los informes, recuperar la ronda da lo mismo y el historial muestra `round_id`. Una ronda cerrada rechaza sesiones (`409`) y una inexistente da `404`. |
 
-La pantalla `/multicaso` de Next.js se conecta a esta API en la parte de interfaz (Gahel).
+## Pantalla `/multicaso`
+
+La pantalla de Next.js usa esta API a través de los proxies `frontend/app/api/rounds` y del helper `frontend/lib/rounds.ts`.
+
+1. **Sin ronda abierta:** muestra **Iniciar ronda** (`POST /rounds`). Al entrar sin `?ronda=`, retoma la ronda abierta más reciente.
+2. **Ronda abierta:** lista los casos activos con su nivel. **Iniciar en la ronda** crea la sesión con `round_id` (`POST /sessions`) y abre la consulta. Al volver a Multicaso, las estadísticas incluyen los casos cerrados.
+3. **Estadísticas:** casos resueltos de los iniciados, precisión, tiempo y puntaje promedio, y el desglose por resultado. Cada sesión enlaza a **Continuar** (abierta) o **Ver informe** (cerrada).
+4. **Cerrar ronda** (`POST /rounds/{id}/finish`): oculta la lista de casos; la API rechaza sesiones nuevas con `409`.
+5. **Rondas registradas:** historial de rondas para reabrir cualquiera. La ronda elegida queda en la URL (`/multicaso?ronda=<id>`).
+
+[frontend/e2e/multicaso.spec.ts](../frontend/e2e/multicaso.spec.ts) recorre los pasos 1 a 4 con un caso cerrado y otro abierto, y compara los números de la pantalla con `GET /rounds/{id}`.
