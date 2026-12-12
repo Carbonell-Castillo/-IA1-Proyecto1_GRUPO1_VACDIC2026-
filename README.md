@@ -6,6 +6,7 @@ Sistema experto académico (Laboratorio de IA 1, vacaciones de diciembre 2026) q
 - Matriz de aceptación: [docs/matriz-aceptacion.md](docs/matriz-aceptacion.md)
 - Informe de participación y evidencias de milestones: [docs/informe-participacion.md](docs/informe-participacion.md)
 - Manual web de usuario (recorrido, administración y recuperación): [docs/manual-web.md](docs/manual-web.md)
+- Defensa: [presentación](docs/defensa/presentacion.md) y [guion de demo y ensayo](docs/defensa/guion-demo.md)
 - Planificación, Kanban y flujo de ramas: [docs/planificacion.md](docs/planificacion.md)
 - Pipeline CI/CD y despliegue: [docs/ci/pipeline.md](docs/ci/pipeline.md)
 
