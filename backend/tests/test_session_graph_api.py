@@ -1,14 +1,19 @@
 """Pruebas del grafo clínico enfermedad-síntoma-medicamento en FastAPI y SWI-Prolog."""
 
+from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
 
 from app import main
+from app.config import settings
 from app.db import SessionLocal
-from app.models import Case, Session
+from app.models import Case, Medication, Session
 from app.routers.sessions import _extract_positive_patient_atoms, _extract_revealed_context
+from app.services.medication_loader import load_medications_file
 from app.services.prolog_engine import ALLOWED_PREGNANCY_STATES, prolog_engine
+
+MED_CATALOG_PATH = Path(settings.medication_seed_path)
 
 
 def _cleanup_sessions(session_ids: list[str]) -> None:
@@ -251,3 +256,87 @@ def test_graph_errors_for_missing_or_invalid_session() -> None:
 
         invalid_resp = client.get("/sessions/no-es-uuid/graph")
         assert invalid_resp.status_code == 422
+
+
+def test_graph_handles_alarm_discarded_medications_and_disabled_catalog_gracefully() -> None:
+    """Con alarma clínica y medicamentos descartados/desactivados mantiene integridad referencial sin 500."""
+    created_sessions: list[str] = []
+    modified_med_catalog = False
+    try:
+        with TestClient(main.app) as client:
+            create_resp = client.post(
+                "/sessions",
+                json={"case_id": "caso_digestivo_01", "difficulty": "normal"},
+            )
+            assert create_resp.status_code == 201, create_resp.text
+            sid = create_resp.json()["id"]
+            created_sessions.append(sid)
+
+            for target_id in (
+                "ev_nauseas_intensas",
+                "ev_vomitos_repetidos",
+                "ev_inicio_subito_postprandial",
+                "ev_colico_abdominal",
+                "ev_diarrea_acuosa",
+                "ev_deshidratacion_alarma",
+            ):
+                act_resp = client.post(
+                    f"/sessions/{sid}/actions",
+                    json={"action_type": "revelar_evidencia", "target_id": target_id},
+                )
+                assert act_resp.status_code == 200, act_resp.text
+
+            finish_resp = client.post(
+                f"/sessions/{sid}/finish",
+                json={
+                    "user_diagnosis": "intoxicacion_alimentaria",
+                    "clinical_notes": "Prueba de alarma clínica e integridad tras desactivar medicamento.",
+                },
+            )
+            assert finish_resp.status_code == 200, finish_resp.text
+
+            graph_resp = client.get(f"/sessions/{sid}/graph")
+            assert graph_resp.status_code == 200, graph_resp.text
+            payload = graph_resp.json()
+            nodes = payload["nodes"]
+            edges = payload["edges"]
+            node_ids = {n["id"] for n in nodes}
+
+            alarm_nodes = [
+                n for n in nodes
+                if n["type"] == "sintoma"
+                and n["raw_id"] == "ev_deshidratacion_alarma"
+                and n["subtype"] == "alarma"
+            ]
+            assert alarm_nodes, f"Se esperaba nodo alarma para ev_deshidratacion_alarma: {nodes}"
+            assert any(e["relation_type"] == "alarma_clinica" for e in edges)
+            assert any(e["relation_type"] == "tratamiento_descartado" for e in edges)
+            for edge in edges:
+                assert edge["source"] in node_ids
+                assert edge["target"] in node_ids
+
+            med_raw_ids = [n["raw_id"] for n in nodes if n["type"] == "medicamento"]
+            assert med_raw_ids
+
+            with SessionLocal() as db:
+                med_row = db.get(Medication, med_raw_ids[0])
+                assert med_row is not None
+                med_row.activo = False
+                db.commit()
+                modified_med_catalog = True
+                prolog_engine.sync_facts_from_db(db)
+
+            after_disable = client.get(f"/sessions/{sid}/graph")
+            assert after_disable.status_code == 200, after_disable.text
+            after_payload = after_disable.json()
+            after_ids = {n["id"] for n in after_payload["nodes"]}
+            assert f"medicamento:{med_raw_ids[0]}" not in after_ids
+            for edge in after_payload["edges"]:
+                assert edge["source"] in after_ids
+                assert edge["target"] in after_ids
+    finally:
+        if modified_med_catalog:
+            with SessionLocal() as db:
+                load_medications_file(db, MED_CATALOG_PATH, overwrite_existing=True)
+                prolog_engine.sync_facts_from_db(db)
+        _cleanup_sessions(created_sessions)
