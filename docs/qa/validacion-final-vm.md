@@ -6,7 +6,7 @@ Evidencia de los 11 extras y del flujo completo en la VM de GCP: importación, c
 |---|---|
 | URL | https://logic-detective.34-132-73-175.sslip.io |
 | VM | `logic-detective-vm`, proyecto `logic-detective-grupo1`, zona `us-central1-a` |
-| Versión probada en la VM | [`f177100`](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/commit/f177100) (`main` con el grafo del PR #102 y el despliegue automático del PR #103) |
+| Versiones probadas en la VM | [`6dd207b`](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/commit/6dd207b) (con la pantalla multicaso) y [`f177100`](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/commit/f177100) (`main` con el grafo del PR #102 y el despliegue automático del PR #103) |
 | CI de `main` sobre ese SHA | [Ejecución 48935358033](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/actions/runs/48935358033), en `success` |
 | Despliegue | [Ejecución 48935623389](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/actions/runs/48935623389), el primero automático; detalle en [operacion-vm.md](../deploy/operacion-vm.md#registro-de-despliegues) |
 | Fecha | 2026-12-12, 00:27–00:29 (hora de Guatemala) |
@@ -16,12 +16,13 @@ Evidencia de los 11 extras y del flujo completo en la VM de GCP: importación, c
 | Entorno | Qué se corrió | Resultado |
 |---|---|---|
 | **VM** (`f177100`) | Playwright con `E2E_BASE_URL` de la VM: `humo`, `caso-fiebre`, `random-case`, `difficulty`, `progressive-hints`, `timer`, `clinical-graph`, `report-pdf`, `history` y el recorrido de importación de [b35-validacion-final.spec.ts](../../frontend/e2e/b35-validacion-final.spec.ts) | **28 de 28** en 2,1 min |
+| **VM** ([`6dd207b`](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/commit/6dd207b), con la pantalla multicaso del PR #104; [despliegue 48946422611](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/actions/runs/48946422611)) | `b35-validacion-final.spec.ts` completo: importación y ronda multicaso con informe, PDF, historial y estadísticas | **2 de 2** en 14,6 s, a las 01:23. Después, 0 sesiones abiertas y ningún caso `caso_b35_*` activo |
 | Local, stack de Compose con datos de prueba (`main` + PR #104) | `multicaso`, `b35-validacion-final` (los dos recorridos), `b33-m3-validation` y `admin-knowledge-base` | **10 de 10** |
 | CI de cada PR | Suite completa de Playwright, pytest y plunit | En verde en los PR de cada extra (columna PR) |
 
 Contra la VM no se corrieron `b33-m3-validation`, `admin-knowledge-base` ni `multicaso`: crean casos y medicamentos o cierran rondas abiertas, y eso alteraría datos reales. El spec del B35 sí se puede correr en la VM, porque limpia lo que crea aunque falle: cierra sus sesiones, cierra su ronda y desactiva el caso importado.
 
-**Pendiente del PR #104:** el recorrido de la ronda multicaso (informe, PDF, historial y estadísticas) se corre en la VM cuando el PR #104 se integre y se despliegue solo. Su resultado se agrega a la tabla de arriba.
+El recorrido de la ronda multicaso se corrió en la VM cuando el PR #104 se integró y se desplegó solo (fila `6dd207b` de arriba).
 
 ## 2. Evidencia por extra
 
@@ -37,7 +38,7 @@ Contra la VM no se corrieron `b33-m3-validation`, `admin-knowledge-base` ni `mul
 | O08 · Exportación a PDF | [#46](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/46) · PR #89 | `e2e/report-pdf.spec.ts`, `tests/test_report_pdf_api.py` | Descarga del PDF del informe (`%PDF-`) y 404 para una sesión inexistente | pasa |
 | O09 · Historial | [#47](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/47) · PR #92 | `e2e/history.spec.ts` | El primer recorrido comprueba la API real (filtra las cerradas, lee el informe guardado y lo reabre), aunque la tabla de la pantalla usa respuestas simuladas. Los demás simulan estados de la API (vacío, carga, error y reintento). `GET /api/sessions?status=closed` devuelve 16 sesiones cerradas | pasa |
 | O10 · Importación JSON y CSV | [#48](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/48) · PR #95, pantalla en PR #98 | `e2e/b35-validacion-final.spec.ts`, `tests/unit/test_importacion.py`, `tests/integration/test_importacion_api.py` | Importar un JSON desde Administración, editar el título, reconsultar (la sesión usa el título editado y Prolog evalúa las candidatas importadas) y desactivar el caso | pasa |
-| O11 · Multicaso con estadísticas | [#49](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/49) · PR #96, pantalla en PR #104 | `e2e/multicaso.spec.ts`, `e2e/b35-validacion-final.spec.ts`, `tests/unit/test_multicaso.py`, `tests/integration/test_multicaso_api.py` | Ronda con un caso cerrado desde la consulta, estadísticas en pantalla, informe con grafo, PDF, historial y cierre de la ronda | pasa en local; en la VM al desplegar el PR #104 |
+| O11 · Multicaso con estadísticas | [#49](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/49) · PR #96, pantalla en PR #104 | `e2e/multicaso.spec.ts`, `e2e/b35-validacion-final.spec.ts`, `tests/unit/test_multicaso.py`, `tests/integration/test_multicaso_api.py` | Ronda con un caso cerrado desde la consulta, estadísticas en pantalla, informe con grafo, PDF, historial y cierre de la ronda | pasa en local y en la VM (`6dd207b`) |
 
 ## 3. Hallazgos
 
@@ -81,7 +82,7 @@ La corrida dejó **7 sesiones abiertas**, iniciadas entre las 00:27 y las 00:28 
 ```bash
 cd frontend
 E2E_BASE_URL=https://logic-detective.34-132-73-175.sslip.io E2E_ADMIN_TOKEN=<credencial> \
-  npx playwright test e2e/b35-validacion-final.spec.ts -g "importar"   # sin -g cuando el PR #104 esté desplegado
+  npx playwright test e2e/b35-validacion-final.spec.ts
 ```
 
 **A mano**, siguiendo los mismos pasos de la sección 4 desde la URL. Para revisar el estado de la VM, ver [Verificar a mano](../deploy/operacion-vm.md#verificar-a-mano).
