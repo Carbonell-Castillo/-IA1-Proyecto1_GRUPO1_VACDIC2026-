@@ -20,6 +20,7 @@ import {
   Loader2,
   Lock,
   MessageSquareQuote,
+  Network,
   RefreshCw,
   ShieldAlert,
   Stethoscope,
@@ -40,6 +41,7 @@ import {
   type SessionHintResponse,
   type StatementCatalogItem,
 } from "@/lib/backend";
+import { ClinicalGraphPanel } from "@/components/ClinicalGraphPanel";
 import { formatDurationMMSS, formatTimeOnlyGT } from "@/lib/formatters";
 
 interface ConsultationWorkspaceProps {
@@ -64,7 +66,7 @@ const DIFFICULTY_LABELS: Record<string, string> = {
   dificil: "Difícil",
 };
 
-type WorkspaceTab = ActionCategory | "linea_temporal";
+type WorkspaceTab = ActionCategory | "linea_temporal" | "grafo_clinico";
 
 function findActionLocationInSession(
   sessionData: SessionDetailResponse,
@@ -758,7 +760,10 @@ export function ConsultationWorkspace({
   const timelineEvents = session.linea_temporal ?? [];
   const contradictions = session.contradicciones ?? [];
   const diagnosticoProlog = session.diagnostico_prolog ?? null;
-  const activeItems = activeTab === "linea_temporal" ? [] : allGroups[activeTab];
+  const activeItems =
+    activeTab === "linea_temporal" || activeTab === "grafo_clinico"
+      ? []
+      : allGroups[activeTab];
 
   return (
     <div className="space-y-6">
@@ -1212,10 +1217,31 @@ export function ConsultationWorkspace({
                   {timelineEvents.length}
                 </span>
               </button>
+              <button
+                type="button"
+                role="tab"
+                data-testid="open-clinical-graph"
+                aria-selected={activeTab === "grafo_clinico"}
+                onClick={() => setActiveTab("grafo_clinico")}
+                className={`inline-flex shrink-0 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition-colors sm:grow-0 ${
+                  activeTab === "grafo_clinico"
+                    ? "bg-[#0E2630] text-white"
+                    : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
+                }`}
+              >
+                <Network className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                <span>Grafo clínico</span>
+              </button>
             </div>
 
             <div className="mt-4 space-y-3">
-              {activeTab === "linea_temporal" ? (
+              {activeTab === "grafo_clinico" ? (
+                <ClinicalGraphPanel
+                  sessionId={session.id}
+                  mode="workspace"
+                  refreshToken={`${session.status}-${timelineEvents.length}`}
+                />
+              ) : activeTab === "linea_temporal" ? (
                 timelineEvents.length === 0 ? (
                   <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-6 text-center text-xs text-[#556C77]">
                     La línea temporal se construye automáticamente conforme revelas síntomas, signos, pruebas y declaraciones.

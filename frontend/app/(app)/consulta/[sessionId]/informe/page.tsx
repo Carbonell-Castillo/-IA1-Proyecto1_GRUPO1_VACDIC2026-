@@ -19,6 +19,7 @@ import {
   Stethoscope,
   XCircle,
 } from "lucide-react";
+import { ClinicalGraphPanel } from "@/components/ClinicalGraphPanel";
 import { DownloadReportPdfButton } from "@/components/DownloadReportPdfButton";
 import { RetryPageButton } from "@/components/RetryPageButton";
 import { fetchSessionReport } from "@/lib/backend";
@@ -795,6 +796,14 @@ export default async function SessionReportPage({
             </ol>
           )}
         </section>
+      </div>
+
+      <div id="grafo-clinico">
+        <ClinicalGraphPanel
+          sessionId={report.session_id}
+          mode="report"
+          title="Grafo clínico de la resolución (Enfermedad · Síntoma · Medicamento)"
+        />
       </div>
 
       <p className="rounded-xl border border-[#DCE5E9] bg-white px-4 py-3 text-center text-[11px] text-[#556C77]">
