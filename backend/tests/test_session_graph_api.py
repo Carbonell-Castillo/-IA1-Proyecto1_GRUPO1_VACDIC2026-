@@ -4,11 +4,12 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app import main
 from app.config import settings
 from app.db import SessionLocal
-from app.models import Case, Medication, Session
+from app.models import Case, Medication, Session, SessionReport
 from app.routers.sessions import _extract_positive_patient_atoms, _extract_revealed_context
 from app.services.medication_loader import load_medications_file
 from app.services.prolog_engine import ALLOWED_PREGNANCY_STATES, prolog_engine
@@ -258,8 +259,136 @@ def test_graph_errors_for_missing_or_invalid_session() -> None:
         assert invalid_resp.status_code == 422
 
 
-def test_graph_handles_alarm_discarded_medications_and_disabled_catalog_gracefully() -> None:
-    """Con alarma clínica y medicamentos descartados/desactivados mantiene integridad referencial sin 500."""
+def test_closed_report_graph_stays_immutable_when_medication_is_edited_or_disabled(
+    monkeypatch,
+) -> None:
+    """Al editar o desactivar un medicamento tras cerrar, el grafo histórico y el informe quedan intactos."""
+    created_sessions: list[str] = []
+    modified_med_catalog = False
+    try:
+        with TestClient(main.app) as client:
+            create_resp = client.post(
+                "/sessions",
+                json={"case_id": "caso_digestivo_01", "difficulty": "normal"},
+            )
+            assert create_resp.status_code == 201, create_resp.text
+            sid = create_resp.json()["id"]
+            created_sessions.append(sid)
+
+            evidences = (
+                "ev_nauseas_intensas",
+                "ev_vomitos_repetidos",
+                "ev_inicio_subito_postprandial",
+                "ev_colico_abdominal",
+                "ev_diarrea_acuosa",
+                "ev_deshidratacion_alarma",
+            )
+            for target_id in evidences:
+                act_resp = client.post(
+                    f"/sessions/{sid}/actions",
+                    json={"action_type": "revelar_evidencia", "target_id": target_id},
+                )
+                assert act_resp.status_code == 200, act_resp.text
+
+            finish_resp = client.post(
+                f"/sessions/{sid}/finish",
+                json={
+                    "user_diagnosis": "intoxicacion_alimentaria",
+                    "clinical_notes": "Prueba de inmutabilidad histórica tras editar/desactivar medicamento.",
+                },
+            )
+            assert finish_resp.status_code == 200, finish_resp.text
+
+            before_resp = client.get(f"/sessions/{sid}/graph")
+            assert before_resp.status_code == 200, before_resp.text
+            graph_before = before_resp.json()
+            nodes_before = graph_before["nodes"]
+            edges_before = graph_before["edges"]
+            node_ids_before = {n["id"] for n in nodes_before}
+
+            alarm_nodes = [
+                n for n in nodes_before
+                if n["type"] == "sintoma"
+                and n["raw_id"] == "ev_deshidratacion_alarma"
+                and n["subtype"] == "alarma"
+            ]
+            assert alarm_nodes, f"Se esperaba nodo alarma para ev_deshidratacion_alarma: {nodes_before}"
+            assert any(e["relation_type"] == "alarma_clinica" for e in edges_before)
+            assert any(e["relation_type"] == "tratamiento_descartado" for e in edges_before)
+            for edge in edges_before:
+                assert edge["source"] in node_ids_before
+                assert edge["target"] in node_ids_before
+
+            med_raw_ids = [n["raw_id"] for n in nodes_before if n["type"] == "medicamento"]
+            assert med_raw_ids
+            target_med_id = med_raw_ids[0]
+
+            with SessionLocal() as db:
+                med_row = db.get(Medication, target_med_id)
+                assert med_row is not None
+                med_row.nombre = "Medicamento modificado post-cierre"
+                med_row.activo = False
+                db.commit()
+                modified_med_catalog = True
+                prolog_engine.sync_facts_from_db(db)
+
+            def _fail_if_called(*_args, **_kwargs):
+                raise AssertionError(
+                    "El grafo de una sesión cerrada no debe recalcularse en Prolog."
+                )
+
+            with monkeypatch.context() as m:
+                m.setattr(prolog_engine, "obtener_grafo_sesion", _fail_if_called)
+                m.setattr(prolog_engine, "evaluar_alarmas", _fail_if_called)
+                m.setattr(prolog_engine, "evaluar_diagnostico", _fail_if_called)
+
+                after_resp = client.get(f"/sessions/{sid}/graph")
+                assert after_resp.status_code == 200, after_resp.text
+                graph_after = after_resp.json()
+
+            assert graph_after == graph_before
+            assert f"medicamento:{target_med_id}" in {
+                n["id"] for n in graph_after["nodes"]
+            }
+
+            # Una sesión nueva sí debe reflejar el catálogo vigente actualizado.
+            new_resp = client.post(
+                "/sessions",
+                json={"case_id": "caso_digestivo_01", "difficulty": "normal"},
+            )
+            assert new_resp.status_code == 201, new_resp.text
+            sid_new = new_resp.json()["id"]
+            created_sessions.append(sid_new)
+
+            for target_id in evidences:
+                act_new = client.post(
+                    f"/sessions/{sid_new}/actions",
+                    json={"action_type": "revelar_evidencia", "target_id": target_id},
+                )
+                assert act_new.status_code == 200, act_new.text
+
+            finish_new = client.post(
+                f"/sessions/{sid_new}/finish",
+                json={"user_diagnosis": "intoxicacion_alimentaria", "clinical_notes": "Nueva sesión."},
+            )
+            assert finish_new.status_code == 200, finish_new.text
+
+            new_graph = client.get(f"/sessions/{sid_new}/graph").json()
+            assert f"medicamento:{target_med_id}" not in {
+                n["id"] for n in new_graph["nodes"]
+            }
+    finally:
+        if modified_med_catalog:
+            with SessionLocal() as db:
+                load_medications_file(db, MED_CATALOG_PATH, overwrite_existing=True)
+                prolog_engine.sync_facts_from_db(db)
+        _cleanup_sessions(created_sessions)
+
+
+def test_legacy_closed_report_without_graph_snapshot_uses_saved_closure_only(
+    monkeypatch,
+) -> None:
+    """Informes cerrados legados sin grafo_clinico se reconstruyen solo desde el snapshot guardado."""
     created_sessions: list[str] = []
     modified_med_catalog = False
     try:
@@ -290,50 +419,53 @@ def test_graph_handles_alarm_discarded_medications_and_disabled_catalog_graceful
                 f"/sessions/{sid}/finish",
                 json={
                     "user_diagnosis": "intoxicacion_alimentaria",
-                    "clinical_notes": "Prueba de alarma clínica e integridad tras desactivar medicamento.",
+                    "clinical_notes": "Simulación de informe legado.",
                 },
             )
             assert finish_resp.status_code == 200, finish_resp.text
 
-            graph_resp = client.get(f"/sessions/{sid}/graph")
-            assert graph_resp.status_code == 200, graph_resp.text
-            payload = graph_resp.json()
-            nodes = payload["nodes"]
-            edges = payload["edges"]
-            node_ids = {n["id"] for n in nodes}
-
-            alarm_nodes = [
-                n for n in nodes
-                if n["type"] == "sintoma"
-                and n["raw_id"] == "ev_deshidratacion_alarma"
-                and n["subtype"] == "alarma"
-            ]
-            assert alarm_nodes, f"Se esperaba nodo alarma para ev_deshidratacion_alarma: {nodes}"
-            assert any(e["relation_type"] == "alarma_clinica" for e in edges)
-            assert any(e["relation_type"] == "tratamiento_descartado" for e in edges)
-            for edge in edges:
-                assert edge["source"] in node_ids
-                assert edge["target"] in node_ids
-
-            med_raw_ids = [n["raw_id"] for n in nodes if n["type"] == "medicamento"]
-            assert med_raw_ids
-
             with SessionLocal() as db:
-                med_row = db.get(Medication, med_raw_ids[0])
+                report_row = db.scalar(
+                    select(SessionReport).where(SessionReport.session_id == UUID(sid))
+                )
+                assert report_row is not None
+                legacy_snapshot = dict(report_row.closure_snapshot or {})
+                legacy_snapshot.pop("grafo_clinico", None)
+                report_row.closure_snapshot = legacy_snapshot
+
+                med_row = db.get(Medication, "med_ondansetron_4_tab")
                 assert med_row is not None
+                med_row.nombre = "Ondansetron Editado Legado"
                 med_row.activo = False
                 db.commit()
                 modified_med_catalog = True
                 prolog_engine.sync_facts_from_db(db)
 
-            after_disable = client.get(f"/sessions/{sid}/graph")
-            assert after_disable.status_code == 200, after_disable.text
-            after_payload = after_disable.json()
-            after_ids = {n["id"] for n in after_payload["nodes"]}
-            assert f"medicamento:{med_raw_ids[0]}" not in after_ids
-            for edge in after_payload["edges"]:
-                assert edge["source"] in after_ids
-                assert edge["target"] in after_ids
+            def _fail_if_called(*_args, **_kwargs):
+                raise AssertionError(
+                    "Un informe cerrado legado no debe consultar Prolog ni el catálogo actual."
+                )
+
+            with monkeypatch.context() as m:
+                m.setattr(prolog_engine, "obtener_grafo_sesion", _fail_if_called)
+                m.setattr(prolog_engine, "evaluar_alarmas", _fail_if_called)
+                m.setattr(prolog_engine, "evaluar_diagnostico", _fail_if_called)
+
+                resp = client.get(f"/sessions/{sid}/graph")
+                assert resp.status_code == 200, resp.text
+                payload = resp.json()
+
+            nodes = payload["nodes"]
+            edges = payload["edges"]
+            node_ids = {n["id"] for n in nodes}
+            assert "medicamento:med_ondansetron_4_tab" in node_ids
+            med_node = next(
+                n for n in nodes if n["id"] == "medicamento:med_ondansetron_4_tab"
+            )
+            assert med_node["label"] != "Ondansetron Editado Legado"
+            for edge in edges:
+                assert edge["source"] in node_ids
+                assert edge["target"] in node_ids
     finally:
         if modified_med_catalog:
             with SessionLocal() as db:
