@@ -185,6 +185,21 @@ Para que FastAPI, el caso respiratorio (`#16`–`#18`), el caso digestivo (`#23`
 | `recomendar_tratamiento/9` | `#22` | `recomendar_tratamiento(+CasoId, +SesionId, +DiagnosticoId, +PacienteCtx, +AlarmasActivas, -EstadoFarmacia, -Recomendados, -Descartados, -Alternativas)`<br>`EstadoFarmacia ∈ {recomendado, alternativa_recomendada, referencia_prioritaria, sin_opcion_segura, datos_insuficientes}`. Cada elemento en `Descartados` indica medicamento, categoría (`alergia`, `contraindicacion`, `edad`, `embarazo`, `interaccion`, `alarma`), dato del paciente que lo activó y `ReglaId`; cada alternativa usa otro `principio_activo` validado por los mismos filtros. |
 | `calcular_dosis/8` | `#45` | `calcular_dosis(+MedicamentoId, +PacienteCtx, -EstadoDosis, -DosisValor, -Unidad, -FrecuenciaHoras, -ReglaId, -Motivo)`<br>`EstadoDosis ∈ {calculada, dato_faltante, fuera_de_alcance, contraindicado}` contrastado contra la ficha documentada del medicamento. |
 
+#### Dosis por peso y edad en el informe (#45)
+
+`PrologEngine.calcular_dosis` carga `dosis.pl` y consulta `calcular_dosis_detalle/11` una vez por medicamento recomendado o alternativo, con el mismo `PacienteCtx` que `recomendar_tratamiento/9`. Al cerrar la sesión, cada medicamento del informe guarda `dosis_calculada` con estos campos:
+
+```json
+{"estado": "calculada", "valor": 1000, "unidad": "mg", "frecuencia_horas": 6,
+ "poblacion": "adultos_y_adolescentes_12_mas", "max_diario": "3000 mg",
+ "regla_id": "r_dosis_estandar_adulto", "motivo": "dosis_estandar_verificada_dailymed",
+ "fuente_url": "https://dailymed.nlm.nih.gov/..."}
+```
+
+- **Cuando no se calcula:** si `estado` es distinto de `calculada`, `valor`, `unidad` y `frecuencia_horas` quedan en `null`. La pantalla y el PDF muestran "No calculada" con el motivo y la regla.
+- **Si falla el cálculo:** el informe se emite igual, solo con `dosis_referencia`.
+- **Informes anteriores:** los cerrados antes de esta integración no traen `dosis_calculada`.
+
 #### API de pistas progresivas para consulta (#18, #42, #43)
 
 `POST /sessions/{session_id}/hint` toma el bloqueo de la fila `sessions`.

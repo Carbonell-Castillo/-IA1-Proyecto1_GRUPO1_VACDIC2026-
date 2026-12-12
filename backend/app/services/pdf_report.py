@@ -164,6 +164,34 @@ def _format_duration(seconds: int | None) -> str:
     return f"{mins:02d}:{secs:02d}"
 
 
+DOSE_STATUS_LABELS = {
+    "dato_faltante": "falta un dato del paciente",
+    "fuera_de_alcance": "fuera del rango documentado",
+    "contraindicado": "contraindicado para este paciente",
+}
+
+
+def _format_number(value: Any) -> str:
+    if isinstance(value, float) and value.is_integer():
+        return str(int(value))
+    return str(value)
+
+
+def _format_calculated_dose(dosis: Any) -> str | None:
+    """Texto de la dosis por peso y edad de dosis.pl (O07); None si no se calculó."""
+    if dosis is None:
+        return None
+    if dosis.estado == "calculada" and dosis.valor is not None:
+        text = f"{_format_number(dosis.valor)} {dosis.unidad or ''}".strip()
+        if dosis.frecuencia_horas is not None:
+            text += f" cada {_format_number(dosis.frecuencia_horas)} h"
+        if dosis.max_diario:
+            text += f" (máx. {dosis.max_diario} en 24 h)"
+        return f"{text} · regla {dosis.regla_id}"
+    label = DOSE_STATUS_LABELS.get(dosis.estado, dosis.estado)
+    return f"No calculada: {label} ({dosis.motivo.replace('_', ' ')}) · regla {dosis.regla_id}"
+
+
 def _format_dose_summary(dosis: dict[str, Any] | None) -> str:
     if not dosis:
         return "Consultar referencia posológica estándar."
@@ -575,8 +603,13 @@ def build_session_report_pdf(report: SessionReportResponse) -> bytes:
                     f"Principio activo: {med.principio_activo} · Vía: {med.via}"
                     + (f" · {med.presentacion}" if med.presentacion else ""),
                     f"Posología de referencia: {_format_dose_summary(med.dosis_referencia)}",
-                    f"Regla aplicada: {med.regla_id}" + (f" · {fuente_txt}" if fuente_txt else ""),
                 ]
+                calculada = _format_calculated_dose(med.dosis_calculada)
+                if calculada:
+                    lines.append(f"Dosis por peso y edad: {calculada}")
+                lines.append(
+                    f"Regla aplicada: {med.regla_id}" + (f" · {fuente_txt}" if fuente_txt else "")
+                )
                 story.append(
                     _callout_box(
                         f"{med.nombre} ({med.medicamento_id})",
@@ -606,6 +639,11 @@ def build_session_report_pdf(report: SessionReportResponse) -> bytes:
                         [
                             f"Principio activo alternativo: {alt.principio_activo} · Reemplaza a: {alt.reemplaza_a_nombre} ({alt.reemplaza_a_medicamento_id})",
                             f"Posología de referencia: {_format_dose_summary(alt.dosis_referencia)}",
+                            *(
+                                [f"Dosis por peso y edad: {_format_calculated_dose(alt.dosis_calculada)}"]
+                                if alt.dosis_calculada
+                                else []
+                            ),
                             f"Regla aplicada: {alt.regla_id}",
                         ],
                         styles,

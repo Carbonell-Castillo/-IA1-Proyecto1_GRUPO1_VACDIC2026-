@@ -1,5 +1,6 @@
 """Router de sesiones clínicas, investigación progresiva, bitácora y cierre."""
 
+import logging
 from typing import Any, Literal
 from uuid import UUID
 
@@ -27,6 +28,7 @@ from app.schemas.sessions import (
     ComplicationItem,
     ContradictionItem,
     DiagnosticoPrologSummary,
+    DosisCalculada,
     FinishSessionRequest,
     FinishSessionResponse,
     GroupedActionsCatalog,
@@ -73,6 +75,7 @@ from app.services.prolog_engine import (
 from app.services.scoring import Puntuacion, calcular_puntuacion
 from app.services.session_graph import build_prolog_session_graph
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
 DIFFICULTY_HINTS_LIMIT: dict[SessionDifficulty, int] = {
@@ -569,6 +572,40 @@ def _evaluate_pharmacy_recommendation(
 
     med_meta = load_medication_metadata_map(db)
 
+    # O07: dosis por peso y edad con dosis.pl; si falla, el informe sigue con la de referencia.
+    dose_ids = [
+        entry["medicamento_id"]
+        for entry in pharmacy_raw["recomendados"] + pharmacy_raw["alternativas"]
+        if entry["medicamento_id"] != "referencia_medica"
+    ]
+    try:
+        dosis_map = (
+            prolog_engine.calcular_dosis(
+                medicamento_ids=dose_ids,
+                edad_anios=edad_anios,
+                peso_kg=peso_kg,
+                embarazo=embarazo_val,
+                alergias_positivas=alergias_pos,
+                cronicas_positivas=cronicas_pos,
+                medicamentos_actuales=meds_pos,
+            )
+            if dose_ids
+            else {}
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception("No se pudo calcular la dosis con dosis.pl")
+        dosis_map = {}
+
+    def _dosis(med_id: str) -> DosisCalculada | None:
+        data = dosis_map.get(med_id)
+        if not data:
+            return None
+        try:
+            return DosisCalculada(**data)
+        except ValueError:
+            logger.exception("Dosis con formato inesperado para %s", med_id)
+            return None
+
     def _med_name(med_id: str) -> str:
         if med_id == "referencia_medica":
             return "Referencia clínica prioritaria"
@@ -600,6 +637,7 @@ def _evaluate_pharmacy_recommendation(
                 if entry["medicamento_id"] in med_meta
                 else None
             ),
+            dosis_calculada=_dosis(entry["medicamento_id"]),
             fuente_dailymed=(
                 med_meta[entry["medicamento_id"]].get("fuente_dailymed")
                 if entry["medicamento_id"] in med_meta
@@ -655,6 +693,7 @@ def _evaluate_pharmacy_recommendation(
                 if entry["medicamento_id"] in med_meta
                 else None
             ),
+            dosis_calculada=_dosis(entry["medicamento_id"]),
             reemplaza_a_medicamento_id=entry["reemplaza_a_medicamento_id"],
             reemplaza_a_nombre=_med_name(entry["reemplaza_a_medicamento_id"]),
             regla_id=entry["regla_id"],
