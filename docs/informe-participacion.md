@@ -4,9 +4,11 @@
 - **Rama de este informe:** `docs/36-evidencias-informe-participacion`
 - **Base local revisada:** `origin/main` en `54a8690440ce24e309288a895940301a12fac6f7`.
 
+**Actualización B38 (12 de diciembre de 2026):** se agregó la captura final del tablero M4 sin reemplazar las siete imágenes originales. El [registro cronológico](evidencias/kanban/evolucion-milestones.md) reúne esas siete capturas del ZIP, la captura final M4, una captura de tablero M1 adicional y una vista de la página Milestones; distingue la imagen final del Kanban de la vista de configuración de hitos. La revisión B38 usa como base `origin/main` `b33639e786642c3a637f508e1f0fe22f0bf267a4`, registrado en [la validación B38](qa/validacion-paquete-entrega.md). Los porcentajes continúan como propuesta, sin acuerdo documentado del equipo.
+
 ## Fuentes y criterio de atribución
 
-Contrasté el historial de Git disponible en `origin/main`, las cuatro bitácoras del repositorio, [la planificación y rotación de revisiones](planificacion.md), y la API pública de GitHub para issues y pull requests. La issue [#36](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/36) sigue abierta al corte y está asignada a David. La consulta de issues #1–#49 muestra a David Velásquez (`@DavidVelasquez77`) como autor de apertura de esas issues; eso no se toma como evidencia de implementación.
+Contrasté el historial de Git disponible en `origin/main`, las cuatro bitácoras del repositorio, [la planificación y rotación de revisiones](planificacion.md), y la API pública de GitHub para issues y pull requests. Al corte histórico de este informe, la issue [#36](https://github.com/Carbonell-Castillo/-IA1-Proyecto1_GRUPO1_VACDIC2026-/issues/36) figuraba abierta y asignada a David; la consulta B38 del 12 de diciembre la encontró cerrada por PR #99, aunque su checklist remoto de aceptación seguía sin marcar. La consulta de issues #1–#49 muestra a David Velásquez (`@DavidVelasquez77`) como autor de apertura; eso no se toma como evidencia de implementación.
 
 Para atribuir trabajo funcional uso los commits que aparecen en las bitácoras y en el historial de Git, además de la autoría del PR. Los responsables asignados, autores de PR, revisores y autores de commits de merge se reportan por separado. Un commit de merge integra una rama y no acredita por sí solo quién implementó sus cambios. Los enlaces a revisiones abren la revisión cuando el repositorio guardó un ancla directa; en los demás casos abren el PR cuya aprobación también está registrada en la bitácora enlazada.
 
@@ -14,16 +16,42 @@ Las funciones se describen según la tabla de equipo en [docs/planificacion.md](
 
 ## Capturas del tablero Kanban
 
-Las siete imágenes se copiaron del archivo `MIlestones.zip` a [docs/evidencias/kanban/](evidencias/kanban/), sin alterar su formato JPEG. El ZIP original permanece en su ubicación de entrega. Los nombres originales y el estado visible de las columnas permiten distinguir los cortes. M3 al cierre y M4 al inicio muestran ambos 42 tarjetas en **Hecho** y 7 en **Por hacer**, coherente con el relevo entre milestones.
+Las siete imágenes originales se copiaron del archivo `MIlestones.zip` a [docs/evidencias/kanban/](evidencias/kanban/), sin alterar su formato JPEG; el ZIP original permanece en su ubicación de entrega. La octava imagen es la captura PNG de cierre M4 recibida para B38. El repositorio también conserva una captura de tablero M1 de procedencia previa, con distribución distinta entre Por hacer y En progreso; se incluye como evidencia adicional sin asignarle orden temporal exacto. Los nombres originales y el estado visible de las columnas permiten distinguir los cortes. M3 al cierre y M4 al inicio muestran ambos 42 tarjetas en **Hecho** y 7 en **Por hacer**, coherente con el relevo entre milestones. La descripción completa, incluidas las fechas que no aparecen en las imágenes, está en el [registro visual cronológico](evidencias/kanban/evolucion-milestones.md).
 
 | Milestone | Inicio | Cierre |
 |---|---|---|
 | **M1 · Diseño e integración inicial** | [m1-inicio.jpeg](evidencias/kanban/m1-inicio.jpeg) — tablero con 41 en Backlog, 8 en Por hacer y 0 en Hecho. | [m1-cierre.jpeg](evidencias/kanban/m1-cierre.jpeg) — 8 en Hecho y 0 en Por hacer, cierre de los entregables iniciales. |
 | **M2 · Primer caso de principio a fin** | [m2-inicio.jpeg](evidencias/kanban/m2-inicio.jpeg) — 8 en Hecho y 7 en Por hacer para el ciclo del primer caso. | [m2-cierre.jpeg](evidencias/kanban/m2-cierre.jpeg) — 15 en Hecho y 0 en Por hacer; se completan las 7 tarjetas de M2. |
 | **M3 · Alcance obligatorio y primeros extras** | [m3-inicio.jpeg](evidencias/kanban/m3-inicio.jpeg) — 15 en Hecho y 18 en Por hacer al abrir el trabajo de M3. | [m3-cierre.jpeg](evidencias/kanban/m3-cierre.jpeg) — 42 en Hecho y 7 en Por hacer, con los pendientes de M4 visibles. |
-| **M4 · Extras restantes y defensa** | [m4-inicio.jpeg](evidencias/kanban/m4-inicio.jpeg) — 42 en Hecho y 7 tarjetas de M4 en Por hacer. | **Pendiente de incorporar en B38 (#38)**. |
+| **M4 · Extras restantes y defensa** | [m4-inicio.jpeg](evidencias/kanban/m4-inicio.jpeg) — 42 en Hecho y 7 tarjetas de M4 en Por hacer. | [m4-final.png](evidencias/kanban/m4-final.png) — 63 en Hecho; Backlog, Por hacer, En progreso y En revisión están en 0. |
 
-La captura de cierre de M4 se incorporará cuando se cierre el hito mediante B38 (#38).
+**Captura adicional de M1, sin orden cronológico verificable:** [tablero](evidencias/kanban_m1_inicio.png) — 41 en Backlog, 1 en Por hacer, 7 en En progreso, 0 en En revisión y 0 en Hecho.
+
+![Tablero Kanban al cierre de M4: 63 tarjetas en Hecho y las otras cuatro columnas vacías](evidencias/kanban/m4-final.png)
+
+La captura respalda el cierre global del tablero: muestra las cinco columnas, 63 tarjetas en **Hecho** y ninguna en las otras cuatro. Las tarjetas visibles al inicio de la lista son de M1; la imagen no filtra ni identifica por sí sola las tarjetas M4 individualmente.
+
+### Capturas de inicio y cierre
+
+![Inicio M1: 41 en Backlog y 8 en Por hacer](evidencias/kanban/m1-inicio.jpeg)
+
+![Cierre M1: 8 en Hecho](evidencias/kanban/m1-cierre.jpeg)
+
+![Inicio M2: 8 en Hecho y 7 en Por hacer](evidencias/kanban/m2-inicio.jpeg)
+
+![Cierre M2: 15 en Hecho y 0 en Por hacer](evidencias/kanban/m2-cierre.jpeg)
+
+![Inicio M3: 15 en Hecho y 18 en Por hacer](evidencias/kanban/m3-inicio.jpeg)
+
+![Cierre M3: 42 en Hecho y 7 tareas M4 en Backlog](evidencias/kanban/m3-cierre.jpeg)
+
+![Inicio M4: 42 en Hecho y 7 en Por hacer](evidencias/kanban/m4-inicio.jpeg)
+
+![Captura adicional de tablero M1: 41 en Backlog, 1 en Por hacer y 7 en En progreso](evidencias/kanban_m1_inicio.png)
+
+![Vista de Milestones al inicio de M1: cuatro hitos abiertos con objetivos, fechas y conteos](evidencias/milestones_m1_inicio.png)
+
+La imagen anterior registra la página Milestones, no las columnas del tablero. Se incluye como contexto de la planificación y no se usa para probar el estado de Kanban.
 
 ## Aportes por integrante
 
@@ -88,6 +116,7 @@ La asignación reconoce el trabajo transversal de David en planificación, la vi
 
 ## Evidencia pendiente
 
-- Falta la captura de cierre de M4; se incorporará en **B38 (#38)**, como indica la fila del tablero.
+- Faltan los comprobantes individuales de envío a UEDI para David, Diego, Gahel y Bruce; no se consultaron cuentas privadas ni se infirió la entrega.
 - Las asignaciones de porcentajes no están acordadas en una fuente del equipo al corte; los cuatro porcentajes anteriores se mantienen como propuesta.
 - La identificación de autores y estados fue corroborada en Git local y API pública de GitHub. Las revisiones sin permalink individual se enlazan al PR y a la bitácora que registra quién aprobó; los ejemplos con permalink directo están enlazados a la revisión específica.
+- La exposición del Product Owner de máximo cinco minutos durante la calificación no se registra como realizada; la evidencia se agregará después de que ocurra. El ensayo grupal no es un requisito del enunciado.

@@ -1,20 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { signInAsAdmin } from "./helpers/admin-session";
 
 const CONTROL_ACCESO = "token_compartido";
 const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:3000";
-const ADMIN_CREDENTIAL = process.env.E2E_ADMIN_TOKEN ?? "";
-
-async function signIn(page: import("@playwright/test").Page) {
-  expect(ADMIN_CREDENTIAL.length).toBeGreaterThanOrEqual(32);
-  await page.getByLabel("Credencial administrativa").fill(ADMIN_CREDENTIAL);
-  const sessionResponse = page.waitForResponse(
-    (response) =>
-      response.url().includes("/api/admin/session") &&
-      response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "Ingresar" }).click();
-  expect((await sessionResponse).status()).toBe(200);
-}
 
 test("Administración consulta los hechos activos agrupados por caso", async ({
   page,
@@ -25,18 +13,17 @@ test("Administración consulta los hechos activos agrupados por caso", async ({
   expect(unauthorized.status()).toBe(401);
 
   await page.goto("/admin");
-  await page.getByRole("link", { name: /Base de conocimiento/ }).click();
   await expect(
     page.getByRole("heading", { name: "Acceso administrativo" }),
   ).toBeVisible();
   await expect(page.getByText("ev_fiebre_alta", { exact: true })).toHaveCount(0);
+  await signInAsAdmin(page);
   const authorizedResponsePromise = page.waitForResponse(
     (response) =>
       response.url().includes("/api/admin/knowledge-base") &&
       response.request().method() === "GET",
   );
-  await signIn(page);
-
+  await page.getByRole("link", { name: /Base de conocimiento/ }).click();
   const response = await authorizedResponsePromise;
   expect(response.ok()).toBeTruthy();
   expect((await authorizedResponsePromise).status()).toBe(200);
@@ -60,7 +47,11 @@ test("Administración consulta los hechos activos agrupados por caso", async ({
   await expect(
     page.getByText("Integrada", { exact: true }).first(),
   ).toBeVisible();
-  await expect(page.getByText("Medicamentos (21)", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(`Medicamentos (${payload.catalogo_farmacia.hechos.length})`, {
+      exact: true,
+    }),
+  ).toBeVisible();
 
   const serialized = JSON.stringify(payload).toLowerCase();
   for (const omitted of [
@@ -80,6 +71,8 @@ test("Administración consulta los hechos activos agrupados por caso", async ({
 });
 
 test("la vista informa cuando Prolog no tiene hechos activos", async ({ page }) => {
+  await page.goto("/admin");
+  await signInAsAdmin(page);
   await page.route("**/api/admin/knowledge-base", (route) =>
     route.fulfill({
       status: 200,
@@ -101,6 +94,8 @@ test("la vista informa cuando Prolog no tiene hechos activos", async ({ page }) 
 });
 
 test("la vista muestra error y permite reintentar", async ({ page }) => {
+  await page.goto("/admin");
+  await signInAsAdmin(page);
   await page.route("**/api/admin/knowledge-base", (route) =>
     route.fulfill({
       status: 503,

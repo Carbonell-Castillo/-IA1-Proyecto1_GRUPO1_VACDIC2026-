@@ -340,7 +340,9 @@ class PharmacyReportData(BaseModel):
     resumen_codigo: str
     diagnostico_evaluado: str
     diagnostico_evaluado_nombre: str
-    origen_diagnostico: Literal["motor_prolog", "propuesta_usuario"]
+    origen_diagnostico: Literal[
+        "motor_prolog", "propuesta_usuario", "evidencia_insuficiente"
+    ]
     recomendados: list[PharmacyRecommendedItem] = Field(default_factory=list)
     descartados: list[PharmacyDiscardedItem] = Field(default_factory=list)
     alternativas: list[PharmacyAlternativeItem] = Field(default_factory=list)

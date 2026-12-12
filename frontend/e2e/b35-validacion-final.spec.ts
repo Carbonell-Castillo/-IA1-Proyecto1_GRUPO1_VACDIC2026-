@@ -2,10 +2,10 @@ import fs from "node:fs";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
+import { signInAsAdmin as loginAdmin } from "./helpers/admin-session";
 
 // Recorridos de la validación final (B35). Corren igual contra el stack local y contra la VM
 // (E2E_BASE_URL); al terminar no dejan sesiones abiertas ni casos importados activos.
-const ADMIN_TOKEN = process.env.E2E_ADMIN_TOKEN ?? "";
 const RUN_ID = Date.now().toString(36);
 const openSessions: string[] = [];
 // Limpieza garantizada aunque la prueba falle a mitad de camino.
@@ -13,16 +13,8 @@ let importedCaseId: string | null = null;
 let ownRoundId: string | null = null;
 
 async function signInAsAdmin(page: Page) {
-  expect(ADMIN_TOKEN.length).toBeGreaterThanOrEqual(32);
   await page.goto("/admin/casos");
-  await page.getByLabel("Credencial administrativa").fill(ADMIN_TOKEN);
-  const login = page.waitForResponse(
-    (response) =>
-      response.url().includes("/api/admin/session") &&
-      response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "Ingresar" }).click();
-  expect((await login).status()).toBe(200);
+  await loginAdmin(page);
 }
 
 async function closeSession(request: APIRequestContext, sessionId: string) {
@@ -39,7 +31,7 @@ async function closeSession(request: APIRequestContext, sessionId: string) {
 
 async function deactivateCase(page: Page, caseId: string) {
   await page.goto(`/admin/casos/${caseId}/editar`);
-  if (await page.getByLabel("Credencial administrativa").isVisible()) {
+  if (await page.getByLabel("Usuario").isVisible()) {
     await signInAsAdmin(page);
     await page.goto(`/admin/casos/${caseId}/editar`);
   }

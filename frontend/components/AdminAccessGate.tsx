@@ -1,15 +1,18 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
 import { ShieldAlert } from "lucide-react";
 import { createAdminSessionFromClient } from "@/lib/backend";
 
 interface AdminAccessGateProps {
-  onAuthenticated: () => void | Promise<void>;
+  onAuthenticated?: () => void | Promise<void>;
 }
 
 export function AdminAccessGate({ onAuthenticated }: AdminAccessGateProps) {
-  const [credential, setCredential] = useState("");
+  const router = useRouter();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [authenticating, setAuthenticating] = useState(false);
 
@@ -17,7 +20,7 @@ export function AdminAccessGate({ onAuthenticated }: AdminAccessGateProps) {
     event.preventDefault();
     setAuthenticating(true);
     setAuthError(null);
-    const result = await createAdminSessionFromClient(credential);
+    const result = await createAdminSessionFromClient(username, password);
     setAuthenticating(false);
     if (!result.ok) {
       setAuthError(
@@ -25,8 +28,12 @@ export function AdminAccessGate({ onAuthenticated }: AdminAccessGateProps) {
       );
       return;
     }
-    setCredential("");
-    await onAuthenticated();
+    setPassword("");
+    if (onAuthenticated) {
+      await onAuthenticated();
+    } else {
+      router.refresh();
+    }
   }
 
   return (
@@ -36,23 +43,38 @@ export function AdminAccessGate({ onAuthenticated }: AdminAccessGateProps) {
         <h2 className="text-sm font-semibold">Acceso administrativo</h2>
       </div>
       <p className="mt-2 text-xs leading-relaxed text-[#647985]">
-        Ingresa la credencial compartida del equipo. Se valida en el servidor y
-        no se guarda en el navegador.
+        Ingresa la cuenta administrativa de demostración. La sesión se valida
+        en el servidor; la contraseña no se almacena en el navegador.
       </p>
       <form className="mt-5 space-y-3" onSubmit={handleSignIn}>
         <label
           className="block text-xs font-medium text-[#29434F]"
-          htmlFor="admin-credential"
+          htmlFor="admin-username"
         >
-          Credencial administrativa
+          Usuario
         </label>
         <input
-          id="admin-credential"
+          id="admin-username"
+          type="email"
+          autoComplete="username"
+          required
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          className="w-full rounded-lg border border-[#C8D7DD] px-3 py-2.5 text-sm outline-none focus:border-[#398397] focus:ring-2 focus:ring-[#D7EEF2]"
+        />
+        <label
+          className="block text-xs font-medium text-[#29434F]"
+          htmlFor="admin-password"
+        >
+          Contraseña
+        </label>
+        <input
+          id="admin-password"
           type="password"
           autoComplete="current-password"
           required
-          value={credential}
-          onChange={(event) => setCredential(event.target.value)}
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
           className="w-full rounded-lg border border-[#C8D7DD] px-3 py-2.5 text-sm outline-none focus:border-[#398397] focus:ring-2 focus:ring-[#D7EEF2]"
         />
         {authError && (

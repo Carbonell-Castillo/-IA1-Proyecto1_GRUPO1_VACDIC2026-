@@ -5,7 +5,7 @@ import {
   adminSessionCookieIsSecure,
   configuredAdminApiToken,
   createAdminSessionValue,
-  matchesAdminApiToken,
+  matchesDemoAdminCredentials,
 } from "@/lib/adminAuth";
 
 export const dynamic = "force-dynamic";
@@ -18,16 +18,19 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  let credential: unknown;
+  let username: unknown;
+  let password: unknown;
   try {
-    credential = (await request.json())?.credential;
+    const body = await request.json();
+    username = body?.username;
+    password = body?.password;
   } catch {
     return NextResponse.json({ detail: "Solicitud no válida." }, { status: 400 });
   }
 
-  if (!matchesAdminApiToken(credential)) {
+  if (!matchesDemoAdminCredentials(username, password)) {
     return NextResponse.json(
-      { detail: "La credencial administrativa no es válida." },
+      { detail: "El usuario o la contraseña no son válidos." },
       { status: 401 },
     );
   }
@@ -45,7 +48,7 @@ export async function POST(request: NextRequest) {
     httpOnly: true,
     secure: adminSessionCookieIsSecure(),
     sameSite: "strict",
-    path: "/api/admin",
+    path: "/",
     maxAge: ADMIN_SESSION_MAX_AGE_SECONDS,
   });
   return response;
@@ -57,8 +60,14 @@ export async function DELETE() {
     httpOnly: true,
     secure: adminSessionCookieIsSecure(),
     sameSite: "strict",
-    path: "/api/admin",
+    path: "/",
     maxAge: 0,
   });
+  // NextResponse agrupa cookies por nombre; agrega explícitamente la segunda
+  // expiración para limpiar también el alcance `/api/admin` emitido por B19.
+  response.headers.append(
+    "Set-Cookie",
+    `${ADMIN_SESSION_COOKIE}=; Path=/api/admin; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Strict${adminSessionCookieIsSecure() ? "; Secure" : ""}`,
+  );
   return response;
 }

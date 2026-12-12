@@ -117,6 +117,41 @@ def test_pdf_export_matches_web_report_and_does_not_call_prolog(monkeypatch) -> 
         _cleanup(created_sessions)
 
 
+def test_pdf_preserves_insufficient_evidence_without_safe_medication_claim() -> None:
+    created_sessions: list[str] = []
+    try:
+        with TestClient(main.app) as client:
+            created = client.post(
+                "/sessions",
+                json={"case_id": "caso_respiratorio_01", "difficulty": "normal"},
+            )
+            assert created.status_code == 201
+            session_id = created.json()["id"]
+            created_sessions.append(session_id)
+
+            finish = client.post(
+                f"/sessions/{session_id}/finish",
+                json={"user_diagnosis": "sinusitis"},
+            )
+            assert finish.status_code == 200
+            report = finish.json()["report"]
+            assert report["diagnostico_prolog"]["estado_diagnostico"] != "confirmado_probable"
+            assert report["farmacia"]["estado_farmacia"] == "evidencia_insuficiente"
+            assert report["farmacia"]["recomendados"] == []
+
+            pdf = client.get(f"/sessions/{session_id}/report/pdf")
+            assert pdf.status_code == 200
+            text = " ".join(_extract_pdf_text(pdf.content).split())
+            assert "Evidencia clínica insuficiente" in text
+            assert "Sin diagnóstico sustentado por la sesión" in text
+            assert "no sustenta un diagnóstico para seleccionar tratamiento" in text
+            assert "No se emitieron recomendaciones: los hallazgos revelados" in text
+            assert "azitromicina" not in text.lower()
+            assert "doxiciclina" not in text.lower()
+    finally:
+        _cleanup(created_sessions)
+
+
 def test_pdf_handles_long_texts_spanish_accents_and_multiple_pages() -> None:
     """Textos largos, acentos españoles y bitácora numerosa generan PDF multipágina sin cortes."""
     created_sessions: list[str] = []

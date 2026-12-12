@@ -5,6 +5,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export const ADMIN_SESSION_COOKIE = "logic_detective_admin";
 export const ADMIN_SESSION_MAX_AGE_SECONDS = 8 * 60 * 60;
 
+// Credenciales exclusivas de la demo académica. Este módulo es server-only;
+// nunca importar estos valores desde componentes cliente.
+const DEMO_ADMIN_USERNAME = "jds.vela77@gmail.com";
+const DEMO_ADMIN_PASSWORD = "Admin123!";
+
 export function adminSessionCookieIsSecure(): boolean {
   const configured = process.env.ADMIN_COOKIE_SECURE?.toLowerCase();
   if (configured === "true") return true;
@@ -17,16 +22,23 @@ export function configuredAdminApiToken(): string | null {
   return token && Buffer.byteLength(token, "utf8") >= 32 ? token : null;
 }
 
-export function matchesAdminApiToken(candidate: unknown): boolean {
-  const expected = configuredAdminApiToken();
-  if (!expected || typeof candidate !== "string") return false;
-
+function matchesSecret(candidate: unknown, expected: string): boolean {
+  if (typeof candidate !== "string") return false;
   const expectedBytes = Buffer.from(expected, "utf8");
   const candidateBytes = Buffer.from(candidate, "utf8");
   return (
     expectedBytes.length === candidateBytes.length &&
     timingSafeEqual(expectedBytes, candidateBytes)
   );
+}
+
+export function matchesDemoAdminCredentials(
+  username: unknown,
+  password: unknown,
+): boolean {
+  const usernameMatches = matchesSecret(username, DEMO_ADMIN_USERNAME);
+  const passwordMatches = matchesSecret(password, DEMO_ADMIN_PASSWORD);
+  return usernameMatches && passwordMatches;
 }
 
 export function createAdminSessionValue(now = Date.now()): string | null {
