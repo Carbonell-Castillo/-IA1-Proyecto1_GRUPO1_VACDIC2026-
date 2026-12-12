@@ -106,6 +106,12 @@ export function AdminCaseListClient() {
                 <Plus className="h-3.5 w-3.5" strokeWidth={2} />
                 <span>Nuevo caso</span>
               </Link>
+              <Link
+                href="/admin/casos/importar"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#C8D7DD] bg-white px-4 py-2.5 text-xs font-semibold text-[#104B5A] transition-colors hover:bg-[#F3F8F9]"
+              >
+                <span>Importar JSON o CSV</span>
+              </Link>
               <button
                 type="button"
                 onClick={() => void handleSignOut()}
