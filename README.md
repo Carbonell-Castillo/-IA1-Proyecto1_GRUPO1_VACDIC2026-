@@ -180,7 +180,7 @@ frontend/
 
 ![Diagrama de despliegue en GCP](docs/diagramas/05-despliegue-gcp.png)
 
-En la VM no se construye: el workflow **Deploy** (`workflow_dispatch`) publica en GHCR las imágenes del SHA aprobado de `main` y la VM las descarga con Compose:
+En la VM no se construye: cada commit de `main` con el CI en verde dispara el workflow **Deploy**, que publica en GHCR las imágenes de ese SHA, respalda la base si hay migraciones nuevas y la VM las descarga con Compose:
 
 ```bash
 IMAGE_REGISTRY=ghcr.io/carbonell-castillo/logic-detective

@@ -22,7 +22,7 @@ En la VM, el `.env` define `COMPOSE_FILE=docker-compose.yml:docker-compose.vm.ym
 
 ## Secretos
 
-El workflow usa el entorno `production` de GitHub, que solo despliega desde ramas protegidas y exige la aprobación de Bruce (`@Carbonell-Castillo`) antes del job `deploy`:
+El workflow usa el entorno `production` de GitHub, que solo despliega desde ramas protegidas (`main`). No requiere aprobación manual: el control es que el commit esté en `main`, que haya pasado la revisión del PR y que el CI termine en verde.
 
 | Nombre | Tipo | Uso |
 |---|---|---|
@@ -37,15 +37,23 @@ El sitio se sirve solo por HTTPS, así que `ADMIN_COOKIE_SECURE=true`: la cookie
 
 ## Desplegar
 
-1. Integrar el cambio en `main` con el check `verify` en verde. Si se integran dos PR seguidos, el CI del primer SHA puede quedar `cancelled` y Deploy lo rechaza: despliega el SHA más reciente.
-2. En GitHub: **Actions → Deploy → Run workflow**. Dejar `sha` vacío para el último commit de `main`, o escribir un SHA de `main`.
-3. El workflow hace lo siguiente:
+El despliegue es **automático**: cada vez que se integra un PR en `main`, el workflow **CI** corre sobre ese commit y, si termina en verde, **Deploy** se ejecuta solo (`workflow_run`). No hay que aprobar ni iniciar nada a mano.
+
+- Si se integran dos PR seguidos, el CI del primero puede quedar `cancelled` y ese commit no se despliega; el siguiente sí, porque incluye ambos cambios.
+- Nunca corren dos despliegues a la vez (`concurrency: deploy-production`). Si llegan varios mientras uno corre, GitHub conserva solo el último pendiente y cancela los anteriores, así que se despliega el más reciente.
+- Volver a correr un CI viejo de `main` no despliega: Deploy solo continúa si el SHA sigue siendo el último de `main`.
+- **Actions → Deploy → Run workflow** sigue disponible para volver a desplegar un SHA de `main` (por ejemplo, uno anterior); dejar `sha` vacío usa el último commit de `main`. Volver a un SHA anterior así es temporal: el siguiente merge a `main` despliega `main` otra vez (ver [Volver a una versión anterior](#volver-a-una-versión-anterior)).
+
+El workflow hace lo siguiente:
    1. **Verifica** que el SHA está en `main` y que su check `verify` terminó en `success`.
    2. **Publica** el backend (etapa `runtime`) y el frontend en GHCR, con el SHA como tag.
-   3. **Despliega:** copia `docker-compose.yml`, `docker-compose.vm.yml` y el `.env` a la VM y ejecuta `docker compose pull` y `docker compose up -d --wait --no-build`. El servicio `migrate` aplica `alembic upgrade head` antes de levantar el backend. Al final escribe el SHA en `DEPLOYED_SHA`.
-   4. **Comprueba:** consulta `GET /health` en la VM (PostgreSQL, revisión de Alembic y ping a Prolog), la portada pública por HTTPS y una consulta a Prolog por `POST /api/demo-prolog` (`caso_demo` con `ev_prueba_descarte = negativo` → `descartada`).
-4. Aprobar el despliegue cuando GitHub lo pida (entorno `production`).
-5. El resumen de la ejecución registra el SHA, las imágenes, la salud y la consulta.
+   3. **Respalda:** si entre el SHA desplegado (`DEPLOYED_SHA`) y el nuevo hay migraciones nuevas en `backend/alembic/versions`, guarda un `pg_dump` en `/opt/logic-detective/backups/backup_<fecha>_<sha>.dump` antes de tocar nada.
+   4. **Despliega:** copia `docker-compose.yml`, `docker-compose.vm.yml` y el `.env` a la VM y ejecuta `docker compose pull` y `docker compose up -d --wait --no-build`. El servicio `migrate` aplica `alembic upgrade head` antes de levantar el backend. Al final escribe el SHA en `DEPLOYED_SHA`.
+   5. **Comprueba:** consulta `GET /health` en la VM (PostgreSQL, revisión de Alembic y ping a Prolog), la portada pública por HTTPS y una consulta a Prolog por `POST /api/demo-prolog` (`caso_demo` con `ev_prueba_descarte = negativo` → `descartada`).
+Si algún paso falla, la ejecución queda en rojo en **Actions**; el resumen de cada ejecución registra el SHA, las imágenes, la salud y la consulta. Qué queda en la VM depende del paso:
+- **Antes de copiar archivos** (verificar, publicar, respaldar): la VM sigue igual.
+- **Después de copiar** el Compose y el `.env`: esos archivos ya son los nuevos, aunque los contenedores sigan siendo los anteriores hasta el siguiente `up`.
+- **Después de `migrate`:** el esquema ya es el nuevo y algunos servicios pueden haber quedado a medio actualizar. Revisa `docker compose ps` y los logs, y si hace falta usa el respaldo de `backups/` y la sección [Volver a una versión anterior](#volver-a-una-versión-anterior).
 
 ## Verificar a mano
 
@@ -65,6 +73,8 @@ docker compose logs --tail=50 backend
 
 ## Volver a una versión anterior
 
+Como cada merge a `main` se despliega solo, ejecutar **Deploy** con un SHA anterior dura hasta el siguiente merge. Si el cambio debe quedar revertido, haz `git revert` en una rama, abre el PR e intégralo: ese merge despliega la versión corregida.
+
 1. Busca el SHA anterior en el historial de ejecuciones de **Deploy** o en la tabla de despliegues de abajo.
 2. **Antes de revertir, revisa la compatibilidad del esquema:** `git diff <sha_anterior> <sha_actual> -- backend/alembic/versions`.
    - `docker-compose.vm.yml` (proxy HTTPS) se toma siempre de la versión del workflow, así que volver a un SHA anterior no quita HTTPS.
@@ -79,7 +89,7 @@ docker compose logs --tail=50 backend
 
 ## Respaldo antes de cambios de esquema
 
-Antes de desplegar un SHA con migraciones nuevas sobre datos persistidos:
+El workflow ya hace este respaldo solo cuando hay migraciones nuevas y lo guarda en `/opt/logic-detective/backups/`. Para hacerlo a mano:
 
 ```bash
 cd /opt/logic-detective
@@ -93,6 +103,13 @@ Para restaurar, con el backend y el frontend detenidos:
 docker compose stop backend frontend
 docker compose exec -T db pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists < backup_<fecha>.dump
 docker compose up -d --wait --no-build
+```
+
+Los respaldos no se borran solos. Para conservar solo los 10 más recientes:
+
+```bash
+cd /opt/logic-detective/backups
+ls -1t backup_*.dump | tail -n +11 | xargs -r rm --
 ```
 
 ## Costos
