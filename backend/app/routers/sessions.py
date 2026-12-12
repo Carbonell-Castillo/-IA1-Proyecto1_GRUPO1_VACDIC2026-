@@ -71,6 +71,7 @@ from app.services.prolog_engine import (
     prolog_engine,
 )
 from app.services.scoring import Puntuacion, calcular_puntuacion
+from app.services.session_graph import build_prolog_session_graph
 
 router = APIRouter(prefix="/sessions", tags=["sessions"])
 
@@ -1721,7 +1722,7 @@ def finish_session(
     )
 
     (
-        _revealed_ev_ids,
+        revealed_ev_ids,
         _revealed_ant_ids,
         _revealed_dec_ids,
         revealed_for_prolog_evs,
@@ -1854,6 +1855,44 @@ def finish_session(
     referral_required = alarmas_eval["requiere_referencia"]
     puntuacion = _session_score(ordered_actions, case_obj, outcome)
 
+    patient = case_obj.patient
+    alergias_pos = _extract_positive_patient_atoms(patient.alergias) if patient else []
+    cronicas_pos = (
+        _extract_positive_patient_atoms(patient.enfermedades_cronicas)
+        if patient
+        else []
+    )
+    meds_pos = (
+        _extract_positive_patient_atoms(patient.medicamentos_actuales)
+        if patient
+        else []
+    )
+    discard_info_by_med = {
+        item.medicamento_id: {
+            "categoria": item.categoria,
+            "dato_paciente": item.dato_paciente,
+        }
+        for item in farmacia_report.descartados
+    }
+    closed_graph = build_prolog_session_graph(
+        db=db,
+        session_obj=locked_session,
+        case_obj=case_obj,
+        revealed_ev_ids=revealed_ev_ids,
+        revealed_for_prolog_evs=revealed_for_prolog_evs,
+        revealed_for_prolog_ants=revealed_for_prolog_ants,
+        alergias_pos=alergias_pos,
+        cronicas_pos=cronicas_pos,
+        meds_pos=meds_pos,
+        status_override="closed",
+        alarmas_override=alarmas_eval["alarmas"],
+        diagnostico_objetivo_override=(
+            farmacia_report.diagnostico_evaluado or engine_diagnosis
+        ),
+        incluir_farmacia_override=True,
+        discard_info_override=discard_info_by_med,
+    )
+
     closure_snapshot: dict[str, Any] = {
         "case_title": case_obj.titulo,
         "motivo_consulta": case_obj.motivo_consulta,
@@ -1872,6 +1911,7 @@ def finish_session(
         "complicaciones": alarmas_eval["complicaciones"],
         "farmacia": farmacia_report.model_dump(mode="json"),
         "puntuacion": puntuacion.as_dict(),
+        "grafo_clinico": closed_graph.model_dump(mode="json"),
     }
 
     locked_session.status = "closed"
