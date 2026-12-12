@@ -118,6 +118,38 @@ export const PHARMACY_DISCARD_CATEGORY_LABELS: Record<string, string> = {
   alarma: "Signo de alarma",
 };
 
+const DOSE_STATUS_LABELS: Record<string, string> = {
+  dato_faltante: "falta un dato del paciente",
+  fuera_de_alcance: "fuera del rango documentado",
+  contraindicado: "contraindicado para este paciente",
+};
+
+// Dosis por peso y edad calculada por dosis.pl (O07); null si no hay cálculo.
+export function formatCalculatedDose(
+  dosis:
+    | {
+        estado: string;
+        valor: number | null;
+        unidad: string | null;
+        frecuencia_horas: number | null;
+        max_diario: string | null;
+        regla_id: string;
+        motivo: string;
+      }
+    | null
+    | undefined
+): string | null {
+  if (!dosis) return null;
+  if (dosis.estado === "calculada" && dosis.valor !== null) {
+    let text = `${dosis.valor} ${dosis.unidad ?? ""}`.trim();
+    if (dosis.frecuencia_horas !== null) text += ` cada ${dosis.frecuencia_horas} h`;
+    if (dosis.max_diario) text += ` (máx. ${dosis.max_diario} en 24 h)`;
+    return text;
+  }
+  const label = DOSE_STATUS_LABELS[dosis.estado] ?? dosis.estado;
+  return `No calculada: ${label} (${dosis.motivo.replace(/_/g, " ")})`;
+}
+
 export function formatDoseSummary(
   dosis: Record<string, unknown> | null | undefined
 ): string {

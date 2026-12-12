@@ -243,6 +243,7 @@ export interface PharmacyRecommendedItem {
   presentacion?: string | null;
   via: string;
   dosis_referencia?: Record<string, unknown> | null;
+  dosis_calculada?: DosisCalculada | null;
   fuente_dailymed?: Record<string, unknown> | null;
   regla_id: string;
 }
@@ -264,6 +265,7 @@ export interface PharmacyAlternativeItem {
   presentacion?: string | null;
   via?: string | null;
   dosis_referencia?: Record<string, unknown> | null;
+  dosis_calculada?: DosisCalculada | null;
   reemplaza_a_medicamento_id: string;
   reemplaza_a_nombre: string;
   regla_id: string;
@@ -302,6 +304,18 @@ export interface SessionClosureSummary {
   clinical_notes: string | null;
   referral_required: boolean;
   report_created_at: string;
+}
+
+export interface DosisCalculada {
+  estado: "calculada" | "dato_faltante" | "fuera_de_alcance" | "contraindicado" | string;
+  valor: number | null;
+  unidad: string | null;
+  frecuencia_horas: number | null;
+  poblacion: string | null;
+  max_diario: string | null;
+  regla_id: string;
+  motivo: string;
+  fuente_url: string | null;
 }
 
 export interface SessionDetailResponse {

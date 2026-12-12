@@ -277,6 +277,20 @@ class ComplicationItem(BaseModel):
     regla_id: str
 
 
+class DosisCalculada(BaseModel):
+    """Dosis académica por peso y edad del paciente, calculada por dosis.pl (O07, #45)."""
+
+    estado: str
+    valor: float | None = None
+    unidad: str | None = None
+    frecuencia_horas: float | None = None
+    poblacion: str | None = None
+    max_diario: str | None = None
+    regla_id: str
+    motivo: str
+    fuente_url: str | None = None
+
+
 class PharmacyRecommendedItem(BaseModel):
     """Medicamento seguro recomendado por SWI-Prolog y enriquecido desde catálogo."""
 
@@ -287,6 +301,7 @@ class PharmacyRecommendedItem(BaseModel):
     presentacion: str | None = None
     via: str
     dosis_referencia: dict[str, Any] | None = None
+    dosis_calculada: DosisCalculada | None = None
     fuente_dailymed: dict[str, Any] | None = None
     regla_id: str
 
@@ -312,6 +327,7 @@ class PharmacyAlternativeItem(BaseModel):
     presentacion: str | None = None
     via: str | None = None
     dosis_referencia: dict[str, Any] | None = None
+    dosis_calculada: DosisCalculada | None = None
     reemplaza_a_medicamento_id: str
     reemplaza_a_nombre: str
     regla_id: str

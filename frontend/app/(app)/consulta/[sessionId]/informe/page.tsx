@@ -28,6 +28,7 @@ import {
   PHARMACY_RESUMEN_LABELS,
   PHARMACY_STATUS_META,
   formatDateTimeWithSecondsGT,
+  formatCalculatedDose,
   formatDoseSummary,
   formatDurationMMSS,
   formatTimeOnlyGT,
@@ -510,6 +511,18 @@ export default async function SessionReportPage({
                         <p className="mt-2 text-xs leading-relaxed text-[#3B525E]">
                           {formatDoseSummary(med.dosis_referencia)}
                         </p>
+                        {med.dosis_calculada ? (
+                          <p
+                            data-testid={`dosis-calculada-${med.medicamento_id}`}
+                            className="mt-1.5 text-xs leading-relaxed text-[#0E2630]"
+                          >
+                            <strong>Dosis por peso y edad:</strong>{" "}
+                            {formatCalculatedDose(med.dosis_calculada)}{" "}
+                            <span className="font-mono text-[10px] text-[#556C77]">
+                              {med.dosis_calculada.regla_id}
+                            </span>
+                          </p>
+                        ) : null}
                         {sourceUrl && (
                           <a
                             href={sourceUrl}
@@ -555,6 +568,12 @@ export default async function SessionReportPage({
                           Principio activo alternativo: <strong>{alt.principio_activo}</strong> · Reemplaza a{" "}
                           <strong>{alt.reemplaza_a_nombre}</strong>
                         </p>
+                        {alt.dosis_calculada ? (
+                          <p className="mt-1 text-[#0E2630]">
+                            <strong>Dosis por peso y edad:</strong>{" "}
+                            {formatCalculatedDose(alt.dosis_calculada)}
+                          </p>
+                        ) : null}
                       </div>
                     ))}
                   </div>

@@ -61,6 +61,9 @@ DEFAULT_DIAGNOSIS_PATH = (
 DEFAULT_GRAPH_PATH = (
     Path(__file__).resolve().parents[2] / "prolog" / "grafo.pl"
 )
+DEFAULT_DOSE_PATH = (
+    Path(__file__).resolve().parents[2] / "prolog" / "dosis.pl"
+)
 
 
 def validate_safe_atom(value: str, field_name: str) -> str:
@@ -255,6 +258,7 @@ class PrologEngine:
         alarms_path: Path | None = None,
         diagnosis_path: Path | None = None,
         graph_path: Path | None = None,
+        dose_path: Path | None = None,
     ) -> None:
         self._lock = threading.Lock()
         self._sync_lock = threading.RLock()
@@ -275,6 +279,7 @@ class PrologEngine:
         self._alarms_path = (alarms_path or DEFAULT_ALARMS_PATH).resolve()
         self._diagnosis_path = (diagnosis_path or DEFAULT_DIAGNOSIS_PATH).resolve()
         self._graph_path = (graph_path or DEFAULT_GRAPH_PATH).resolve()
+        self._dose_path = (dose_path or DEFAULT_DOSE_PATH).resolve()
         self._prolog = Prolog()
         self._loaded = False
         self._dynamic_declared = False
@@ -320,6 +325,10 @@ class PrologEngine:
             raise FileNotFoundError(
                 f"No se encontró el archivo Prolog: {self._graph_path}"
             )
+        if not self._dose_path.is_file():
+            raise FileNotFoundError(
+                f"No se encontró el archivo Prolog: {self._dose_path}"
+            )
         self._prolog.consult(self._contract_path.as_posix())
         self._prolog.consult(self._compatibility_path.as_posix())
         self._prolog.consult(self._contradictions_path.as_posix())
@@ -329,6 +338,7 @@ class PrologEngine:
         self._prolog.consult(self._alarms_path.as_posix())
         self._prolog.consult(self._diagnosis_path.as_posix())
         self._prolog.consult(self._graph_path.as_posix())
+        self._prolog.consult(self._dose_path.as_posix())
         self._loaded = True
 
     def _ensure_dynamic_declared_locked(self) -> None:
@@ -1413,6 +1423,62 @@ class PrologEngine:
             "alternativas": alternativas,
             "reglas_activadas": reglas_activadas,
         }
+
+    def calcular_dosis(
+        self,
+        medicamento_ids: Sequence[str],
+        edad_anios: Decimal | float | int | None,
+        peso_kg: Decimal | float | int | None,
+        embarazo: str,
+        alergias_positivas: Sequence[str],
+        cronicas_positivas: Sequence[str],
+        medicamentos_actuales: Sequence[str],
+    ) -> dict[str, dict[str, Any]]:
+        """Dosis académica por peso y edad (O07, #45) de cada medicamento con calcular_dosis_detalle/11."""
+        paciente_term, _ = self._build_paciente_and_alarm_terms(
+            edad_anios=edad_anios,
+            peso_kg=peso_kg,
+            embarazo=embarazo,
+            alergias_positivas=alergias_positivas,
+            cronicas_positivas=cronicas_positivas,
+            medicamentos_actuales=medicamentos_actuales,
+            alarmas_activas=[],
+        )
+
+        def _plain(value: Any) -> Any:
+            if isinstance(value, bytes):
+                value = value.decode("utf-8", "replace")
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return value
+            text = str(value)
+            return None if text == "no_aplica" else text
+
+        resultado: dict[str, dict[str, Any]] = {}
+        with self._lock:
+            self._ensure_loaded_locked()
+            for med_id in dict.fromkeys(medicamento_ids):
+                safe_med = validate_safe_atom(med_id, "medicamento_id")
+                query = (
+                    f"dosis:calcular_dosis_detalle({safe_med}, {paciente_term}, "
+                    "Estado, Valor, Unidad, Frecuencia, ReglaId, Motivo, "
+                    "Poblacion, MaxDiario, FuenteUrl)"
+                )
+                rows = list(self._prolog.query(query))
+                if not rows:
+                    continue
+                row = rows[0]
+                resultado[safe_med] = {
+                    "estado": str(row["Estado"]),
+                    "valor": _plain(row["Valor"]),
+                    "unidad": _plain(row["Unidad"]),
+                    "frecuencia_horas": _plain(row["Frecuencia"]),
+                    "poblacion": _plain(row["Poblacion"]),
+                    "max_diario": _plain(row["MaxDiario"]),
+                    "regla_id": str(row["ReglaId"]),
+                    "motivo": str(row["Motivo"]),
+                    "fuente_url": _plain(row["FuenteUrl"]),
+                }
+        return resultado
 
     def obtener_grafo_sesion(
         self,
