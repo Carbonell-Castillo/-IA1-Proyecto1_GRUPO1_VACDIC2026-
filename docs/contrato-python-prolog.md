@@ -184,6 +184,18 @@ Para que FastAPI, el caso respiratorio (`#16`–`#18`), el caso digestivo (`#23`
 | `sugerir_pista/10` | `#18` | Mantiene la firma B18 y delega en `/11` como una solicitud de etapa 2 para conservar a los consumidores existentes que esperan una acción sugerida. |
 | `recomendar_tratamiento/9` | `#22` | `recomendar_tratamiento(+CasoId, +SesionId, +DiagnosticoId, +PacienteCtx, +AlarmasActivas, -EstadoFarmacia, -Recomendados, -Descartados, -Alternativas)`<br>`EstadoFarmacia ∈ {recomendado, alternativa_recomendada, referencia_prioritaria, sin_opcion_segura, datos_insuficientes}`. Cada elemento en `Descartados` indica medicamento, categoría (`alergia`, `contraindicacion`, `edad`, `embarazo`, `interaccion`, `alarma`), dato del paciente que lo activó y `ReglaId`; cada alternativa usa otro `principio_activo` validado por los mismos filtros. |
 | `calcular_dosis/8` | `#45` | `calcular_dosis(+MedicamentoId, +PacienteCtx, -EstadoDosis, -DosisValor, -Unidad, -FrecuenciaHoras, -ReglaId, -Motivo)`<br>`EstadoDosis ∈ {calculada, dato_faltante, fuera_de_alcance, contraindicado}` contrastado contra la ficha documentada del medicamento. |
+| `calcular_dosis_detalle/11` | `#45` | `calcular_dosis_detalle(+MedicamentoId, +PacienteCtx, -EstadoDosis, -DosisValor, -Unidad, -FrecuenciaHoras, -ReglaId, -Motivo, -Poblacion, -MaxDiarioTexto, -FuenteUrl)`<br>Extiende `calcular_dosis/8` exponiendo `Poblacion`, el tope diario legible (`MaxDiarioTexto`, o `no_aplica`) y la URL oficial de DailyMed (`FuenteUrl`). |
+| `info_fuente_dosis/6` | `#45` | `info_fuente_dosis(+MedicamentoId, -Poblacion, -MaxDiario, -MaxDiarioUnidad, -Presentacion, -FuenteUrl)`<br>Expone metadatos poblacionales, tope diario y referencia SPL para evitar consultas extra desde FastAPI/PySwip. |
+| `construir_grafo_sesion/8` | `#44` | `construir_grafo_sesion(+CasoId, +EvidenciasReveladas, +Candidatas, +PacienteCtx, +AlarmasActivas, +IncluirFarmacia, -Nodos, -Enlaces)`<br>Delega en `construir_grafo_sesion_completo/10` sin antecedentes ni diagnóstico objetivo explícito, devolviendo `nodo(Id, Tipo, Subtipo)` y `enlace(OrigenId, DestinoId, TipoRelacion, ReglaId)`. |
+| `construir_grafo_sesion_completo/10` | `#44` | `construir_grafo_sesion_completo(+CasoId, +EvidenciasReveladas, +AntecedentesRevelados, +Candidatas, +PacienteCtx, +AlarmasActivas, +DiagObjetivo, +IncluirFarmacia, -Nodos, -Enlaces)`<br>Construye deterministamente el grafo enfermedad–síntoma–medicamento usando exclusivamente hallazgos revelados (y capa farmacéutica solo cuando `IncluirFarmacia == true`). |
+
+#### Extensibilidad `multifile` y puente dinámico PostgreSQL (`db_*`)
+
+Para reutilizar el mismo motor entre los 3 casos base, cambios administrativos y casos importados (`#48`) sin duplicar reglas:
+
+- **`compatibilidad.pl` (`:- multifile`):** `candidata_registrada/2`, `evidencia_cronologia_registrada/3`, `regla_compatibilidad_registrada/6` y `regla_exclusion_registrada/6` (puente hacia `caso_fiebre`, `caso_respiratorio`, `caso_digestivo`, `caso_demo` y hechos importados `user:db_caso/4`, `db_candidata/3`, `db_evidencia/9`, `db_regla_compatibilidad/6`, `db_regla_exclusion/6`).
+- **`alarmas.pl` (`:- multifile`):** `regla_alarma_registrada/5` y `evidencia_alarma_registrada/2` (incluye respaldo genérico con `user:db_evidencia/9` cuando `es_alarma = true`).
+- **`catalogo_farmacia.pl` (`#28`):** cuando está activo `user:db_catalogo_farmacia_activo/0` sincronizado por `PrologEngine.sync_facts_from_db`, lee `user:db_medicamento/7`, `db_medicamento_indicacion/2`, `db_medicamento_contraindicacion/2`, `db_medicamento_interaccion/2`, `db_medicamento_limites/4`, `db_medicamento_alergia_cruzada/2`, `db_medicamento_dosis/8`, `db_medicamento_dosis_peso/8` y `db_medicamento_fuente/5`; de lo contrario usa los hechos estáticos `static_medicamento_*`.
 
 #### Dosis por peso y edad en el informe (#45)
 
@@ -359,7 +371,7 @@ Prolog) y las reglas de alarma se agregan a `activated_rules`.
 | `r_alarm_*` | Síntomas de alarma y referencia prioritaria | `r_alarm_hemorragia_dengue`, `r_alarm_ref_prioritaria` |
 | `r_pista_*` | Generación y cupo de pistas progresivas | `r_pista_orientacion`, `r_pista_accion_pendiente`, `r_pista_sin_disponible`, `r_pista_cupo_agotado` |
 | `r_farm_*` | Indicación, descarte y alternativa farmacéutica | `r_farm_desc_alergia`, `r_farm_desc_aine_dengue`, `r_farm_alt_acetaminofen` |
-| `r_dosis_*` | Cálculo académico de dosis y límites | `r_dosis_peso_pediatrica`, `r_dosis_dato_faltante` |
+| `r_dosis_*` | Cálculo académico de dosis y límites | `r_dosis_banda_peso_pediatrica`, `r_dosis_peso_mg_kg`, `r_dosis_estandar_adulto`, `r_dosis_dato_faltante_peso`, `r_dosis_dato_faltante_edad`, `r_dosis_fuera_alcance_edad_peso`, `r_dosis_ficha_parcial_pendiente`, `r_dosis_contraindicado_perfil`, `r_dosis_medicamento_no_registrado` |
 
 ---
 
