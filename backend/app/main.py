@@ -13,6 +13,7 @@ from app.config import settings
 from app.db import SessionLocal, get_db
 from app.routers.admin import router as admin_router
 from app.routers.cases import router as cases_router
+from app.routers.graph import router as graph_router
 from app.routers.sessions import router as sessions_router
 from app.routers.prolog import router as prolog_router
 from app.routers.reports_pdf import router as reports_pdf_router
@@ -56,6 +57,7 @@ app.add_middleware(
 )
 
 app.include_router(cases_router)
+app.include_router(graph_router)
 app.include_router(sessions_router)
 app.include_router(prolog_router)
 app.include_router(reports_pdf_router)

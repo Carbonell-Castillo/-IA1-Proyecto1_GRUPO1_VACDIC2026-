@@ -58,6 +58,9 @@ DEFAULT_ALARMS_PATH = (
 DEFAULT_DIAGNOSIS_PATH = (
     Path(__file__).resolve().parents[2] / "prolog" / "diagnostico.pl"
 )
+DEFAULT_GRAPH_PATH = (
+    Path(__file__).resolve().parents[2] / "prolog" / "grafo.pl"
+)
 
 
 def validate_safe_atom(value: str, field_name: str) -> str:
@@ -251,6 +254,7 @@ class PrologEngine:
         pharmacy_path: Path | None = None,
         alarms_path: Path | None = None,
         diagnosis_path: Path | None = None,
+        graph_path: Path | None = None,
     ) -> None:
         self._lock = threading.Lock()
         self._sync_lock = threading.RLock()
@@ -270,6 +274,7 @@ class PrologEngine:
         self._pharmacy_path = (pharmacy_path or DEFAULT_PHARMACY_PATH).resolve()
         self._alarms_path = (alarms_path or DEFAULT_ALARMS_PATH).resolve()
         self._diagnosis_path = (diagnosis_path or DEFAULT_DIAGNOSIS_PATH).resolve()
+        self._graph_path = (graph_path or DEFAULT_GRAPH_PATH).resolve()
         self._prolog = Prolog()
         self._loaded = False
         self._dynamic_declared = False
@@ -311,6 +316,10 @@ class PrologEngine:
             raise FileNotFoundError(
                 f"No se encontró el archivo Prolog: {self._diagnosis_path}"
             )
+        if not self._graph_path.is_file():
+            raise FileNotFoundError(
+                f"No se encontró el archivo Prolog: {self._graph_path}"
+            )
         self._prolog.consult(self._contract_path.as_posix())
         self._prolog.consult(self._compatibility_path.as_posix())
         self._prolog.consult(self._contradictions_path.as_posix())
@@ -319,6 +328,7 @@ class PrologEngine:
         self._prolog.consult(self._pharmacy_path.as_posix())
         self._prolog.consult(self._alarms_path.as_posix())
         self._prolog.consult(self._diagnosis_path.as_posix())
+        self._prolog.consult(self._graph_path.as_posix())
         self._loaded = True
 
     def _ensure_dynamic_declared_locked(self) -> None:
@@ -1232,11 +1242,9 @@ class PrologEngine:
             "ranking_candidatas": ranking,
         }
 
-    def recomendar_tratamiento(
-        self,
-        case_id: str,
-        session_id: str,
-        diagnostico_id: str,
+    @staticmethod
+    def _build_paciente_and_alarm_terms(
+        *,
         edad_anios: Decimal | float | int | None,
         peso_kg: Decimal | float | int | None,
         embarazo: str,
@@ -1244,16 +1252,10 @@ class PrologEngine:
         cronicas_positivas: Sequence[str],
         medicamentos_actuales: Sequence[str],
         alarmas_activas: Sequence[dict[str, str] | tuple[str, str]],
-    ) -> dict[str, Any]:
-        """Evalúa recomendaciones seguras, descartes y alternativas en SWI-Prolog."""
-        safe_caso = validate_safe_atom(case_id, "case_id")
-        safe_sesion = normalize_session_atom(session_id)
-        safe_diag = validate_safe_atom(diagnostico_id, "diagnostico_id")
-
+    ) -> tuple[str, str]:
+        """Serializa el contexto del paciente y alarmas activas a términos Prolog seguros."""
         if embarazo not in ALLOWED_PREGNANCY_STATES:
-            raise ValueError(
-                f"Valor inválido en 'embarazo': {embarazo!r}"
-            )
+            raise ValueError(f"Valor inválido en 'embarazo': {embarazo!r}")
 
         def _format_num(
             raw: Decimal | float | int | None,
@@ -1311,6 +1313,34 @@ class PrologEngine:
         paciente_term = (
             f"paciente({edad_term}, {peso_term}, {embarazo}, "
             f"{alergias_list}, {cronicas_list}, {meds_list})"
+        )
+        return paciente_term, alarmas_list
+
+    def recomendar_tratamiento(
+        self,
+        case_id: str,
+        session_id: str,
+        diagnostico_id: str,
+        edad_anios: Decimal | float | int | None,
+        peso_kg: Decimal | float | int | None,
+        embarazo: str,
+        alergias_positivas: Sequence[str],
+        cronicas_positivas: Sequence[str],
+        medicamentos_actuales: Sequence[str],
+        alarmas_activas: Sequence[dict[str, str] | tuple[str, str]],
+    ) -> dict[str, Any]:
+        """Evalúa recomendaciones seguras, descartes y alternativas en SWI-Prolog."""
+        safe_caso = validate_safe_atom(case_id, "case_id")
+        safe_sesion = normalize_session_atom(session_id)
+        safe_diag = validate_safe_atom(diagnostico_id, "diagnostico_id")
+        paciente_term, alarmas_list = self._build_paciente_and_alarm_terms(
+            edad_anios=edad_anios,
+            peso_kg=peso_kg,
+            embarazo=embarazo,
+            alergias_positivas=alergias_positivas,
+            cronicas_positivas=cronicas_positivas,
+            medicamentos_actuales=medicamentos_actuales,
+            alarmas_activas=alarmas_activas,
         )
         query = (
             f"farmacia:recomendar_tratamiento({safe_caso}, {safe_sesion}, {safe_diag}, "
@@ -1383,6 +1413,89 @@ class PrologEngine:
             "alternativas": alternativas,
             "reglas_activadas": reglas_activadas,
         }
+
+    def obtener_grafo_sesion(
+        self,
+        *,
+        case_id: str,
+        evidencias_reveladas: Sequence[RevealedEvidence],
+        antecedentes_revelados: Sequence[RevealedAntecedent] = (),
+        candidatas: Sequence[str] = (),
+        edad_anios: Decimal | float | int | None = None,
+        peso_kg: Decimal | float | int | None = None,
+        embarazo: str = "desconocido",
+        alergias_positivas: Sequence[str] = (),
+        cronicas_positivas: Sequence[str] = (),
+        medicamentos_actuales: Sequence[str] = (),
+        alarmas_activas: Sequence[dict[str, str] | tuple[str, str]] = (),
+        diagnostico_objetivo: str | None = None,
+        incluir_farmacia: bool = False,
+    ) -> dict[str, list[dict[str, str]]]:
+        """Consulta el grafo enfermedad-sintoma-medicamento en SWI-Prolog bajo lock."""
+        safe_caso = validate_safe_atom(case_id, "case_id")
+        ev_terms, ant_terms, _ = _build_ev2_and_ant2_terms(
+            evidencias_reveladas, antecedentes_revelados
+        )
+        safe_cands: list[str] = []
+        seen_cands: set[str] = set()
+        for raw_cand in candidatas:
+            cand_atom = validate_safe_atom(raw_cand, "candidatas")
+            if cand_atom not in seen_cands:
+                seen_cands.add(cand_atom)
+                safe_cands.append(cand_atom)
+
+        paciente_term, alarmas_list = self._build_paciente_and_alarm_terms(
+            edad_anios=edad_anios,
+            peso_kg=peso_kg,
+            embarazo=embarazo,
+            alergias_positivas=alergias_positivas,
+            cronicas_positivas=cronicas_positivas,
+            medicamentos_actuales=medicamentos_actuales,
+            alarmas_activas=alarmas_activas,
+        )
+        diag_obj_atom = (
+            validate_safe_atom(diagnostico_objetivo, "diagnostico_objetivo")
+            if diagnostico_objetivo
+            else "ninguno"
+        )
+        incluir_atom = "true" if incluir_farmacia else "false"
+        evs_list = f"[{', '.join(ev_terms)}]"
+        ants_list = f"[{', '.join(ant_terms)}]"
+        cands_list = f"[{', '.join(safe_cands)}]"
+
+        query = (
+            f"grafo:construir_grafo_sesion_completo({safe_caso}, {evs_list}, {ants_list}, "
+            f"{cands_list}, {paciente_term}, {alarmas_list}, {diag_obj_atom}, {incluir_atom}, Nodos, Enlaces), "
+            "findall([Id, Tipo, Subtipo], member(nodo(Id, Tipo, Subtipo), Nodos), FilasNodos), "
+            "findall([Origen, Destino, Rel, Regla], member(enlace(Origen, Destino, Rel, Regla), Enlaces), FilasEnlaces)"
+        )
+
+        with self._lock:
+            self._ensure_loaded_locked()
+            results = list(self._prolog.query(query))
+
+        if not results:
+            raise RuntimeError("grafo:construir_grafo_sesion_completo/10 no devolvió resultados")
+
+        row = results[0]
+        nodes = [
+            {
+                "raw_id": str(raw_id),
+                "type": str(node_type),
+                "subtype": str(subtype),
+            }
+            for raw_id, node_type, subtype in (row["FilasNodos"] or [])
+        ]
+        edges = [
+            {
+                "source_raw_id": str(src),
+                "target_raw_id": str(dst),
+                "relation_type": str(rel_type),
+                "rule_id": str(rule_id),
+            }
+            for src, dst, rel_type, rule_id in (row["FilasEnlaces"] or [])
+        ]
+        return {"nodes": nodes, "edges": edges}
 
 
 prolog_engine = PrologEngine()
