@@ -13,7 +13,7 @@ export function AdminLogoutButton() {
     setError(null);
     try {
       await endAdminSessionFromClient();
-      window.location.assign("/admin");
+      window.location.assign("/");
     } catch {
       setError("No se pudo cerrar la sesión. Intenta nuevamente.");
     } finally {
@@ -28,10 +28,10 @@ export function AdminLogoutButton() {
         type="button"
         onClick={() => void signOut()}
         disabled={busy}
-        className="inline-flex items-center gap-2 rounded-lg border border-[#DCE5E9] bg-white px-3 py-2 text-xs font-semibold text-[#29434F] hover:bg-[#F3F6F7] disabled:opacity-60"
+        className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE8EB] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#071A21] transition-colors hover:border-[#BE123C]/40 hover:bg-[#FFF1F2] hover:text-[#BE123C] disabled:opacity-60"
       >
-        <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-        {busy ? "Cerrando…" : "Cerrar sesión"}
+        <LogOut className="h-3.5 w-3.5" aria-hidden="true" strokeWidth={1.85} />
+        <span>{busy ? "Cerrando…" : "Cerrar sesión"}</span>
       </button>
     </div>
   );

@@ -10,11 +10,13 @@ import {
 } from "react";
 import {
   Activity,
+  ArrowUpRight,
   Database,
   Lock,
   RefreshCw,
   X,
 } from "lucide-react";
+import { AdminLogoutButton } from "@/components/AdminLogoutButton";
 import {
   type BackendResult,
   type HealthResponse,
@@ -63,6 +65,39 @@ export function AppShell({
       href: "/multicaso",
       matchPrefix: "/multicaso",
       label: "Multicaso",
+    },
+  ] as const;
+
+  const adminNavItems = [
+    {
+      href: "/admin",
+      label: "Panel",
+      isActive: pathname === "/admin",
+    },
+    {
+      href: "/admin/casos",
+      label: "Casos",
+      isActive:
+        pathname === "/admin/casos" ||
+        (pathname.startsWith("/admin/casos/") &&
+          !pathname.startsWith("/admin/casos/importar")),
+    },
+    {
+      href: "/admin/casos/importar",
+      label: "Importar",
+      isActive: pathname.startsWith("/admin/casos/importar"),
+    },
+    {
+      href: "/admin/medicamentos",
+      label: "Medicamentos",
+      isActive:
+        pathname === "/admin/medicamentos" ||
+        pathname.startsWith("/admin/medicamentos/"),
+    },
+    {
+      href: "/admin/knowledge-base",
+      label: "Base de conocimiento",
+      isActive: pathname.startsWith("/admin/knowledge-base"),
     },
   ] as const;
 
@@ -137,53 +172,80 @@ export function AppShell({
     <div className="flex min-h-screen flex-col bg-[#F4F8F9] text-[#071A21]">
       <header className="sticky top-0 z-40 border-b border-[#E6EEF0] bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-10">
-          <Link href="/" className="flex items-center gap-2.5">
+          <Link
+            href={isAdminRoute ? "/admin" : "/"}
+            className="flex items-center gap-3 shrink-0"
+          >
             <img
               src="/images/logo.png"
               alt="Logic Detective"
-              className="h-8 w-8 shrink-0 object-contain"
+              className="h-10 w-10 shrink-0 object-contain sm:h-11 sm:w-11"
             />
-            <span className="font-display text-lg font-bold tracking-[-0.02em] text-[#071A21]">
+            <span className="font-display text-lg font-bold tracking-[-0.02em] text-[#071A21] sm:text-xl">
               Logic Detective
             </span>
+            {isAdminRoute && (
+              <span className="rounded-full bg-[#E8FAF7] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B6B5F]">
+                Admin
+              </span>
+            )}
           </Link>
 
           <nav
-            aria-label="Navegación principal"
+            aria-label={
+              isAdminRoute ? "Navegación administrativa" : "Navegación principal"
+            }
             className="order-3 flex w-full flex-wrap items-center gap-6 border-t border-[#EDF3F5] pt-2.5 lg:order-2 lg:w-auto lg:gap-8 lg:border-t-0 lg:pt-0"
           >
-            {navItems.map((item) => {
-              const isActive =
-                item.matchPrefix === "/"
-                  ? pathname === "/"
-                  : pathname === item.matchPrefix ||
-                    pathname.startsWith(`${item.matchPrefix}/`);
+            {isAdminRoute
+              ? adminNavItems.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`relative py-1 text-sm transition-colors ${
+                      item.isActive
+                        ? "font-semibold text-[#0BB59B] after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:rounded-full after:bg-[#0BB59B]"
+                        : "font-medium text-[#071A21] hover:text-[#0BB59B]"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                ))
+              : navItems.map((item) => {
+                  const isActive =
+                    item.matchPrefix === "/"
+                      ? pathname === "/"
+                      : pathname === item.matchPrefix ||
+                        pathname.startsWith(`${item.matchPrefix}/`);
 
-              return (
-                <Link
-                  key={item.matchPrefix}
-                  href={item.href}
-                  className={`relative py-1 text-sm transition-colors ${
-                    isActive
-                      ? "font-semibold text-[#0BB59B] after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:rounded-full after:bg-[#0BB59B]"
-                      : "font-medium text-[#071A21] hover:text-[#0BB59B]"
-                  }`}
-                >
-                  {item.label}
-                </Link>
-              );
-            })}
+                  return (
+                    <Link
+                      key={item.matchPrefix}
+                      href={item.href}
+                      className={`relative py-1 text-sm transition-colors ${
+                        isActive
+                          ? "font-semibold text-[#0BB59B] after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:rounded-full after:bg-[#0BB59B]"
+                          : "font-medium text-[#071A21] hover:text-[#0BB59B]"
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
           </nav>
 
-          <div className="order-2 flex items-center gap-3 lg:order-3">
+          <div className="order-2 flex items-center gap-2.5 lg:order-3">
             {isAdminRoute ? (
-              <Link
-                href="/admin"
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#0BB59B]/10 px-3.5 py-1.5 text-xs font-semibold text-[#0B6B5F] transition-colors hover:bg-[#0BB59B]/20"
-              >
-                <Lock className="h-3.5 w-3.5" strokeWidth={1.85} />
-                <span>Panel admin</span>
-              </Link>
+              <>
+                <Link
+                  href="/casos"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#F1F7F8] px-3.5 py-1.5 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#E4F4F1] hover:text-[#0B6B5F]"
+                >
+                  <span>Vista médica</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[#0BB59B]" strokeWidth={2} />
+                </Link>
+                <AdminLogoutButton />
+              </>
             ) : (
               <Link
                 href="/admin"
@@ -317,13 +379,7 @@ export function AppShell({
         </div>
       </header>
 
-      <main
-        className={
-          fullWidthMain || !isAdminRoute
-            ? "w-full flex-1"
-            : "mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8"
-        }
-      >
+      <main className={fullWidthMain ? "w-full flex-1" : "w-full flex-1"}>
         {children}
       </main>
 
