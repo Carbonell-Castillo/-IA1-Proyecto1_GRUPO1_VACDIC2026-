@@ -41,7 +41,7 @@ export default async function LandingPage() {
           className="pointer-events-none absolute inset-x-0 bottom-0 h-56 bg-[radial-gradient(ellipse_at_bottom,rgba(88,214,224,0.45)_0%,rgba(191,240,249,0.28)_48%,transparent_80%)]"
         />
 
-        <div className="relative mx-auto w-full max-w-[1520px] px-4 pt-7 sm:px-8 sm:pt-9 lg:px-12 xl:px-16">
+        <div className="relative mx-auto w-full max-w-[1560px] px-4 pt-5 sm:px-8 sm:pt-6 lg:px-10 xl:px-12">
           <div className="flex justify-center">
             <span className="inline-flex items-center gap-2 rounded-full bg-[#E8FAF7] px-4 py-1.5 text-xs font-semibold text-[#0B6B5F]">
               <Microscope
@@ -52,26 +52,26 @@ export default async function LandingPage() {
             </span>
           </div>
 
-          <h1 className="animate-fade-up relative z-0 mx-auto mt-4 max-w-6xl text-center text-3xl font-bold leading-[1.03] tracking-[-0.025em] text-[#071A21] sm:text-5xl lg:text-[60px] xl:text-[68px]">
+          <h1 className="animate-fade-up relative z-0 mx-auto mt-3.5 max-w-6xl text-center text-3xl font-bold leading-[1.03] tracking-[-0.025em] text-[#071A21] sm:text-5xl lg:text-[62px] xl:text-[70px]">
             <span className="block">Razonamiento clínico</span>
-            <span className="mb-6 mt-1 block text-[#0BB59B]">
+            <span className="mb-3 mt-1 block text-[#0BB59B]">
               verificable, paso a paso
             </span>
           </h1>
 
-          {/* Escenario editorial amplio: PNG transparente al centro-frente sobre el borde inferior del título, texto lateral y tarjetas superpuestas */}
-          <div className="relative mt-4 flex flex-col items-center lg:mt-0 lg:block lg:min-h-[440px] xl:min-h-[510px] 2xl:min-h-[560px]">
+          {/* Escenario editorial amplio: PNG transparente con presencia dominante en ancho y alto */}
+          <div className="relative mt-2 flex flex-col items-center lg:mt-0 lg:block lg:min-h-[540px] xl:min-h-[630px] 2xl:min-h-[690px]">
             {/* Imagen PNG transparente centrada (z-10) */}
-            <div className="relative z-10 flex w-full justify-center pointer-events-none select-none lg:-mt-12 xl:-mt-16 2xl:-mt-20">
+            <div className="relative z-10 flex w-full justify-center pointer-events-none select-none lg:-mt-14 xl:-mt-20 2xl:-mt-24">
               <img
                 src="/images/fondo_medicos_landing.png"
                 alt="Equipo médico clínico representando la investigación diagnóstica asistida por SWI-Prolog"
-                className="h-auto w-full max-w-[540px] object-contain object-bottom drop-shadow-[0_14px_28px_rgba(7,26,33,0.08)] sm:max-w-[640px] lg:max-w-[660px] xl:max-w-[840px] 2xl:max-w-[940px]"
+                className="h-auto w-full max-w-[640px] object-contain object-bottom drop-shadow-[0_14px_28px_rgba(7,26,33,0.08)] sm:max-w-[780px] lg:max-w-[940px] xl:max-w-[1140px] 2xl:max-w-[1260px]"
               />
             </div>
 
             {/* Bloque superior izquierdo: descripción clínica + aviso académico */}
-            <div className="z-20 mt-4 w-full max-w-md space-y-3 text-center lg:absolute lg:left-0 lg:top-14 lg:mt-0 lg:max-w-[215px] lg:text-left xl:left-2 xl:top-20 xl:max-w-[265px]">
+            <div className="z-20 mt-4 w-full max-w-md space-y-3 text-center lg:absolute lg:left-0 lg:top-12 lg:mt-0 lg:max-w-[210px] lg:text-left xl:left-2 xl:top-16 xl:max-w-[245px]">
               <p className="text-sm leading-relaxed text-[#38535E]">
                 Investiga expedientes clínicos ficticios solicitando síntomas,
                 signos, pruebas y declaraciones bajo demanda, con inferencia
@@ -124,7 +124,7 @@ export default async function LandingPage() {
             {/* Tarjetas flotantes inferior izquierda + inferior derecha */}
             <div className="z-20 mt-6 grid w-full max-w-2xl gap-4 sm:grid-cols-2 lg:contents">
               {/* Tarjeta flotante izquierda: Expedientes activos */}
-              <div className="rounded-[18px] bg-white/95 px-5 py-3.5 shadow-[0_14px_34px_-12px_rgba(7,26,33,0.14)] backdrop-blur-md lg:absolute lg:bottom-[104px] lg:left-2 lg:z-20 xl:bottom-[116px] xl:left-10">
+              <div className="rounded-[18px] bg-white/95 px-5 py-3.5 shadow-[0_14px_34px_-12px_rgba(7,26,33,0.14)] backdrop-blur-md lg:absolute lg:bottom-[92px] lg:left-2 lg:z-20 xl:bottom-[104px] xl:left-6">
                 <div className="flex items-center gap-3.5">
                   <Stethoscope
                     className="h-7 w-7 shrink-0 text-[#0BB59B]"
@@ -145,7 +145,7 @@ export default async function LandingPage() {
               </div>
 
               {/* Tarjeta flotante derecha: Portal Administrativo */}
-              <div className="rounded-[18px] bg-white/95 px-4 py-3 shadow-[0_14px_34px_-12px_rgba(7,26,33,0.14)] backdrop-blur-md lg:absolute lg:bottom-[104px] lg:right-2 lg:z-20 xl:bottom-[116px] xl:right-10">
+              <div className="rounded-[18px] bg-white/95 px-4 py-3 shadow-[0_14px_34px_-12px_rgba(7,26,33,0.14)] backdrop-blur-md lg:absolute lg:bottom-[92px] lg:right-2 lg:z-20 xl:bottom-[104px] xl:right-6">
                 <div className="flex items-center justify-between gap-4">
                   <div className="flex items-center gap-3">
                     <Shield

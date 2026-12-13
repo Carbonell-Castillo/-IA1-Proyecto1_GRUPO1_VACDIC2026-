@@ -1,25 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import {
   useEffect,
   useRef,
   useState,
-  type FormEvent,
   type ReactNode,
 } from "react";
 import {
   Activity,
-  ArrowRight,
   Database,
-  Loader2,
   Lock,
   RefreshCw,
   X,
 } from "lucide-react";
 import {
-  createAdminSessionFromClient,
   type BackendResult,
   type HealthResponse,
 } from "@/lib/backend";
@@ -38,7 +34,6 @@ export function AppShell({
   fullWidthMain = false,
 }: AppShellProps) {
   const pathname = usePathname();
-  const router = useRouter();
   const isAdminRoute = pathname.startsWith("/admin");
 
   const navItems = [
@@ -78,15 +73,8 @@ export function AppShell({
   const [popoverOpen, setPopoverOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
-  const [adminOpen, setAdminOpen] = useState(false);
-  const [adminUser, setAdminUser] = useState("");
-  const [adminPassword, setAdminPassword] = useState("");
-  const [adminError, setAdminError] = useState<string | null>(null);
-  const [adminLoading, setAdminLoading] = useState(false);
-  const adminPopoverRef = useRef<HTMLDivElement | null>(null);
-
   useEffect(() => {
-    if (!popoverOpen && !adminOpen) return;
+    if (!popoverOpen) return;
     function handleOutsideClick(event: MouseEvent) {
       const target = event.target as Node;
       if (
@@ -96,35 +84,10 @@ export function AppShell({
       ) {
         setPopoverOpen(false);
       }
-      if (
-        adminOpen &&
-        adminPopoverRef.current &&
-        !adminPopoverRef.current.contains(target)
-      ) {
-        setAdminOpen(false);
-      }
     }
     document.addEventListener("mousedown", handleOutsideClick);
     return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, [popoverOpen, adminOpen]);
-
-  async function handleAdminSignIn(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setAdminLoading(true);
-    setAdminError(null);
-    const result = await createAdminSessionFromClient(adminUser, adminPassword);
-    setAdminLoading(false);
-    if (!result.ok) {
-      setAdminError(
-        result.error ?? "No se pudo validar el acceso administrativo."
-      );
-      return;
-    }
-    setAdminPassword("");
-    setAdminOpen(false);
-    router.push("/admin");
-    router.refresh();
-  }
+  }, [popoverOpen]);
 
   async function refreshHealth() {
     setLoadingHealth(true);
@@ -222,115 +185,13 @@ export function AppShell({
                 <span>Panel admin</span>
               </Link>
             ) : (
-              <div className="relative" ref={adminPopoverRef}>
-                <button
-                  type="button"
-                  aria-expanded={adminOpen}
-                  aria-haspopup="dialog"
-                  onClick={() => {
-                    setPopoverOpen(false);
-                    setAdminOpen((prev) => !prev);
-                  }}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-[#F1F7F8] px-3.5 py-1.5 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#E4F4F1] hover:text-[#0B6B5F]"
-                >
-                  <Lock className="h-3.5 w-3.5 text-[#0BB59B]" strokeWidth={1.85} />
-                  <span>Acceso admin</span>
-                </button>
-
-                {adminOpen && (
-                  <div
-                    role="dialog"
-                    aria-label="Iniciar sesión como administrador"
-                    className="absolute right-0 z-50 mt-2.5 w-80 rounded-3xl bg-white p-6 shadow-[0_24px_60px_-14px_rgba(7,26,33,0.22)] ring-1 ring-[#DCE8EB]"
-                  >
-                    <div className="flex items-start justify-between gap-2 pb-4">
-                      <div className="flex items-center gap-2.5">
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E8FAF7] text-[#0BB59B]">
-                          <Lock className="h-4 w-4" strokeWidth={1.85} />
-                        </span>
-                        <span className="font-display text-sm font-bold text-[#071A21]">
-                          Acceso administrativo
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setAdminOpen(false)}
-                        aria-label="Cerrar acceso administrativo"
-                        className="rounded-full p-1.5 text-[#556C77] transition-colors hover:bg-[#F3F8F9] hover:text-[#071A21]"
-                      >
-                        <X className="h-4 w-4" strokeWidth={1.75} />
-                      </button>
-                    </div>
-
-                    <form className="space-y-3.5" onSubmit={handleAdminSignIn}>
-                      <div>
-                        <label
-                          htmlFor="nav-admin-email"
-                          className="block text-xs font-semibold text-[#071A21]"
-                        >
-                          Correo
-                        </label>
-                        <input
-                          id="nav-admin-email"
-                          type="email"
-                          required
-                          autoComplete="username"
-                          value={adminUser}
-                          onChange={(e) => setAdminUser(e.target.value)}
-                          placeholder="admin@ejemplo.com"
-                          className="mt-1.5 w-full rounded-2xl border border-[#DCE8EB] bg-white px-3.5 py-2.5 text-xs text-[#071A21] placeholder:text-[#8CA0AA] outline-none transition-all focus:border-[#0BB59B] focus:ring-2 focus:ring-[#0BB59B]/20"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="nav-admin-password"
-                          className="block text-xs font-semibold text-[#071A21]"
-                        >
-                          Contraseña
-                        </label>
-                        <input
-                          id="nav-admin-password"
-                          type="password"
-                          required
-                          autoComplete="current-password"
-                          value={adminPassword}
-                          onChange={(e) => setAdminPassword(e.target.value)}
-                          placeholder="Ingresa tu contraseña"
-                          className="mt-1.5 w-full rounded-2xl border border-[#DCE8EB] bg-white px-3.5 py-2.5 text-xs text-[#071A21] placeholder:text-[#8CA0AA] outline-none transition-all focus:border-[#0BB59B] focus:ring-2 focus:ring-[#0BB59B]/20"
-                        />
-                      </div>
-
-                      {adminError && (
-                        <p role="alert" className="text-xs text-[#BE123C]">
-                          {adminError}
-                        </p>
-                      )}
-
-                      <div className="flex items-center justify-between gap-2 pt-2">
-                        <Link
-                          href="/admin"
-                          onClick={() => setAdminOpen(false)}
-                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#48636E] hover:text-[#0BB59B]"
-                        >
-                          <span>Ir al portal</span>
-                          <ArrowRight className="h-3 w-3" strokeWidth={2} />
-                        </Link>
-                        <button
-                          type="submit"
-                          disabled={adminLoading}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0BB59B] px-5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#099B84] disabled:opacity-60"
-                        >
-                          {adminLoading && (
-                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          )}
-                          <span>Entrar</span>
-                        </button>
-                      </div>
-                    </form>
-                  </div>
-                )}
-              </div>
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#F1F7F8] px-3.5 py-1.5 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#E4F4F1] hover:text-[#0B6B5F]"
+              >
+                <Lock className="h-3.5 w-3.5 text-[#0BB59B]" strokeWidth={1.85} />
+                <span>Iniciar sesión como admin</span>
+              </Link>
             )}
 
             <span
@@ -346,7 +207,6 @@ export function AppShell({
                 aria-expanded={popoverOpen}
                 aria-haspopup="dialog"
                 onClick={() => {
-                  setAdminOpen(false);
                   const next = !popoverOpen;
                   setPopoverOpen(next);
                   if (next && !healthState) {
