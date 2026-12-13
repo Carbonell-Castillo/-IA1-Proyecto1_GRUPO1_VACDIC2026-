@@ -307,7 +307,7 @@ export default async function LandingPage() {
         className="relative w-full scroll-mt-24 overflow-hidden bg-white py-16 sm:py-24"
       >
         <img
-          src="/images/fondo_landing.jpeg"
+          src="/images/fondo_grafos.jpeg"
           alt=""
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-85"
@@ -422,7 +422,7 @@ export default async function LandingPage() {
         </div>
       </section>
 
-      {/* SECCIÓN 4: EXPEDIENTES ACTIVOS (Captura 3 + fondo_landing.jpeg) */}
+      {/* SECCIÓN 4: EXPEDIENTES ACTIVOS (Captura 3 + fondo_grafos.jpeg) */}
       <LandingCasePreviewClient initialCases={casesResult} />
     </div>
   );

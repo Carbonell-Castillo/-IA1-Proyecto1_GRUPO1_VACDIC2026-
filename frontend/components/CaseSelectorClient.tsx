@@ -125,42 +125,32 @@ export function CaseCard({
 
   return (
     <article
-      className={`group flex flex-col justify-between rounded-3xl p-7 transition-all duration-300 ${isLanding
-        ? featured
+      className={`group flex flex-col justify-between rounded-3xl p-7 transition-all duration-300 ${
+        isLanding && featured
           ? "bg-gradient-to-b from-[#D5FAF3] via-[#F2FCFA] to-white shadow-[0_16px_40px_-14px_rgba(11,181,155,0.2)] hover:-translate-y-1"
-          : "bg-white shadow-[0_12px_32px_-16px_rgba(7,26,33,0.1)] hover:-translate-y-1"
-        : "rounded-2xl border border-[#E2E8EC] bg-white"
-        } ${singleLayout ? "lg:col-span-8" : ""}`}
+          : "bg-white/95 shadow-[0_14px_36px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm hover:-translate-y-1 hover:shadow-[0_22px_46px_-16px_rgba(11,181,155,0.18)]"
+      } ${singleLayout ? "lg:col-span-8" : ""}`}
     >
       <div>
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`rounded-lg px-2.5 py-0.5 text-xs font-medium tabular-nums text-[#3B525E] ${isLanding
-                  ? "bg-[#EFF5F6]"
-                  : "border border-[#E2E8EC] bg-[#F3F6F7] font-mono"
-                  }`}
-              >
+              <span className="rounded-lg bg-[#EFF5F6] px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-[#38535E]">
                 {caseItem.id}
               </span>
               <span
-                className={`rounded-lg px-2.5 py-0.5 text-xs font-medium ${isLanding ? diffBadge.className.replace(/border-[^\s]+/g, "") : `border ${diffBadge.className}`
-                  }`}
+                className={`rounded-lg px-2.5 py-0.5 text-xs font-medium ${diffBadge.className.replace(/border-[^\s]+/g, "")}`}
               >
                 {diffBadge.label}
               </span>
             </div>
-            <h2 className="text-lg font-bold text-[#0E2630]">
+            <h2 className="font-display text-lg font-bold text-[#071A21]">
               {caseItem.titulo}
             </h2>
           </div>
 
           <span
-            className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${isLanding
-              ? meta.badgeClass.replace(/border-[^\s]+/g, "")
-              : `border ${meta.badgeClass}`
-              }`}
+            className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${meta.badgeClass.replace(/border-[^\s]+/g, "")}`}
           >
             <span
               className={`h-2 w-2 rounded-full ${meta.dotClass}`}
@@ -170,19 +160,8 @@ export function CaseCard({
           </span>
         </div>
 
-        <div
-          className={`mt-4 rounded-2xl p-4 ${isLanding
-            ? "bg-[#F3F9F9]"
-            : "rounded-xl border border-[#E2E8EC] bg-[#F3F6F7]"
-            }`}
-        >
-          <p
-            className={
-              isLanding
-                ? "text-xs font-semibold text-[#48636E]"
-                : "text-[11px] font-semibold uppercase tracking-wider text-[#556C77]"
-            }
-          >
+        <div className="mt-4 rounded-2xl bg-[#F3F9F9] p-4">
+          <p className="text-xs font-semibold text-[#48636E]">
             Motivo de consulta inicial
           </p>
           <p className="mt-1.5 text-sm leading-relaxed text-[#071A21]">
@@ -191,14 +170,9 @@ export function CaseCard({
         </div>
       </div>
 
-      <div
-        className={`mt-5 flex flex-wrap items-center justify-between gap-3 pt-4 ${isLanding ? "" : "border-t border-[#EDF2F4]"
-          }`}
-      >
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 pt-3">
         <span className="text-xs text-[#48636E]">
-          {isLanding
-            ? "Sesión aislada con evidencias bajo demanda"
-            : "Sesión aislada · Evidencias reveladas bajo demanda"}
+          Sesión aislada con evidencias bajo demanda
         </span>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -206,10 +180,7 @@ export function CaseCard({
             <button
               type="button"
               onClick={() => onConfigureStart(caseItem)}
-              className={`inline-flex items-center gap-2.5 py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-all ${isLanding
-                ? "rounded-full bg-[#0E2630] group-hover:bg-[#0BB59B]"
-                : "rounded-xl bg-[#104B5A] hover:bg-[#0B3945]"
-                }`}
+              className="inline-flex items-center gap-2.5 rounded-full bg-[#071A21] py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-colors group-hover:bg-[#0BB59B]"
             >
               <span>Configurar e Iniciar</span>
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15">
@@ -222,10 +193,7 @@ export function CaseCard({
             <button
               type="button"
               onClick={() => onResumeSession(caseItem)}
-              className={`inline-flex items-center gap-2.5 py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-all ${isLanding
-                ? "rounded-full bg-[#0E2630] group-hover:bg-[#0BB59B]"
-                : "rounded-xl bg-[#104B5A] hover:bg-[#0B3945]"
-                }`}
+              className="inline-flex items-center gap-2.5 rounded-full bg-[#071A21] py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-colors group-hover:bg-[#0BB59B]"
             >
               <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Reanudar Sesión</span>
@@ -240,10 +208,7 @@ export function CaseCard({
               <button
                 type="button"
                 onClick={() => onViewReport(caseItem)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0E2630] transition-colors hover:bg-[#F3F6F7] ${isLanding
-                  ? "rounded-full bg-[#F3F8F8]"
-                  : "rounded-xl border border-[#E2E8EC] bg-white"
-                  }`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#EFF7F6] px-3.5 py-2 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#DFF3F0]"
               >
                 <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Ver Informe</span>
@@ -251,10 +216,7 @@ export function CaseCard({
               <button
                 type="button"
                 onClick={() => onConfigureStart(caseItem)}
-                className={`inline-flex items-center gap-2.5 py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-all ${isLanding
-                  ? "rounded-full bg-[#0E2630] group-hover:bg-[#0BB59B]"
-                  : "rounded-xl bg-[#104B5A] hover:bg-[#0B3945]"
-                  }`}
+                className="inline-flex items-center gap-2.5 rounded-full bg-[#071A21] py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-colors group-hover:bg-[#0BB59B]"
               >
                 <span>Nuevo</span>
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15">
@@ -387,386 +349,505 @@ export function CaseSelectorClient({
       }`;
 
   return (
-    <div className="space-y-6">
-      <section className="bg-clinical-grid rounded-2xl border border-[#193845] p-6 text-white sm:p-7">
-        <div className="grid gap-6 lg:grid-cols-12 lg:items-center">
-          <div className="space-y-4 lg:col-span-8">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.07] px-3 py-1 text-xs font-medium text-slate-200">
-                <Microscope
-                  className="h-3.5 w-3.5 text-teal-300"
-                  strokeWidth={1.75}
-                />
-                <span>Selector de Casos Clínicos</span>
-              </span>
+    <div className="w-full overflow-x-clip">
+      {/* SECCIÓN 1: HERO EDITORIAL CON COLLAGE MÉDICO */}
+      <section className="relative flex w-full items-center overflow-hidden bg-white py-16 sm:py-24 lg:min-h-[610px]">
+        <img
+          src="/images/fondo_burbujas.jpeg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-65"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 left-0 w-3/4 bg-gradient-to-r from-white via-white/95 to-transparent"
+        />
 
-              {headerActions && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {headerActions}
+        <div className="relative z-10 mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-10">
+          <div className="grid items-center gap-12 lg:grid-cols-12">
+            {/* Columna izquierda: copy editorial + puntos clave + acción */}
+            <div className="space-y-6 lg:col-span-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="inline-flex items-center gap-2 rounded-full bg-[#E8FAF7] px-4 py-1.5 text-xs font-semibold text-[#0B6B5F]">
+                  <Microscope
+                    className="h-4 w-4 text-[#0BB59B]"
+                    strokeWidth={1.85}
+                  />
+                  <span>Selector de Casos Clínicos</span>
+                </span>
+
+                {headerActions && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {headerActions}
+                  </div>
+                )}
+              </div>
+
+              <div className="animate-fade-up space-y-4">
+                <h1 className="font-display text-4xl font-bold leading-[1.06] tracking-[-0.025em] text-[#071A21] sm:text-5xl xl:text-[54px]">
+                  Investiga expedientes clínicos{" "}
+                  <span className="text-[#0BB59B]">paso a paso</span>
+                </h1>
+                <p className="max-w-[56ch] text-sm leading-relaxed text-[#48636E] sm:text-base">
+                  Selecciona un caso clínico simulado, descubre hallazgos de
+                  forma progresiva y valida cada hipótesis diagnóstica y
+                  terapéutica en el motor lógico SWI-Prolog.
+                </p>
+              </div>
+
+              <div className="space-y-3 text-sm font-semibold text-[#071A21]">
+                <p className="flex items-center gap-3">
+                  <span className="text-[#0BB59B]">1.</span>
+                  <span>
+                    Catálogo aislado con cero evidencias ocultas expuestas
+                  </span>
+                </p>
+                <p className="flex items-center gap-3">
+                  <span className="text-[#0BB59B]">2.</span>
+                  <span>
+                    Inferencia declarativa y cálculo de dosis en SWI-Prolog 9
+                  </span>
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <a
+                  href="#catalogo-expedientes"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#0BB59B] px-7 py-3.5 text-xs font-semibold text-white shadow-md shadow-[#0BB59B]/20 transition-colors hover:bg-[#099B84] sm:text-sm"
+                >
+                  <span>Explorar expedientes</span>
+                  <ArrowRight className="h-4 w-4" strokeWidth={2} />
+                </a>
+
+                <span className="inline-flex items-center gap-2 rounded-full bg-[#F2FAF9] px-4 py-3 text-xs font-medium text-[#0B6B5F]">
+                  <Shield
+                    className="h-3.5 w-3.5 text-[#0BB59B]"
+                    strokeWidth={1.85}
+                  />
+                  <span>
+                    {hasGlobalCatalog
+                      ? `${globalTotal} expediente(s) activo(s)`
+                      : "Sin conexión"}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            {/* Columna derecha: collage fotográfico más amplio + tarjeta grande a la derecha */}
+            <div className="relative lg:col-span-7">
+              <div className="relative mx-auto grid max-w-2xl grid-cols-12 items-center gap-5">
+                <div className="col-span-5 space-y-5">
+                  <div className="overflow-hidden rounded-3xl bg-white shadow-[0_22px_52px_-14px_rgba(7,26,33,0.18)]">
+                    <img
+                      src="/images/hero-clinical-desk.jpg"
+                      alt="Estetoscopio y expediente clínico sobre escritorio"
+                      className="h-48 w-full object-cover sm:h-56 lg:h-60"
+                    />
+                  </div>
+                  <div className="overflow-hidden rounded-3xl bg-white shadow-[0_22px_52px_-14px_rgba(7,26,33,0.18)]">
+                    <img
+                      src="/images/bento-lab-stilllife.jpg"
+                      alt="Instrumentos clínicos de laboratorio para evaluación"
+                      className="h-44 w-full object-cover sm:h-52 lg:h-56"
+                    />
+                  </div>
                 </div>
-              )}
-            </div>
 
-            <div>
-              <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[28px]">
-                Investiga expedientes clínicos paso a paso
-              </h1>
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-300">
-                Selecciona un caso clínico simulado, descubre hallazgos de forma
-                progresiva y valida cada hipótesis diagnóstica y terapéutica en
-                el motor lógico SWI-Prolog.
-              </p>
-            </div>
-
-            <div className="grid gap-3 pt-1 sm:grid-cols-3">
-              <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-teal-200">
-                  <ClipboardList className="h-4 w-4" strokeWidth={1.75} />
-                  <span className="font-mono tabular-nums">01 · Elige</span>
+                <div className="col-span-7 pt-6">
+                  <div className="overflow-hidden rounded-3xl bg-white shadow-[0_26px_60px_-14px_rgba(7,26,33,0.22)]">
+                    <img
+                      src="/images/hero-editorial-clinical.jpg"
+                      alt="Instrumental médico y expediente en consulta clínica"
+                      className="h-80 w-full object-cover sm:h-[430px] lg:h-[470px]"
+                    />
+                  </div>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-                  Elige un expediente revisando solo el motivo inicial.
-                </p>
-              </div>
 
-              <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-teal-200">
-                  <Microscope className="h-4 w-4" strokeWidth={1.75} />
-                  <span className="font-mono tabular-nums">02 · Revela</span>
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-                  Descubre síntomas, signos, pruebas y declaraciones a demanda.
-                </p>
-              </div>
-
-              <div className="rounded-xl border border-white/10 bg-white/[0.05] p-3.5">
-                <div className="flex items-center gap-2 text-xs font-semibold text-teal-200">
-                  <Cpu className="h-4 w-4" strokeWidth={1.75} />
-                  <span className="font-mono tabular-nums">03 · Evalúa</span>
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
-                  Contrasta compatibilidad, descartes y reglas en SWI-Prolog.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <aside className="rounded-2xl border border-white/15 bg-white/[0.06] p-5 lg:col-span-4">
-            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-3">
-              <p className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-                Resumen del catálogo
-              </p>
-              <span className="font-mono text-xs tabular-nums text-teal-300">
-                {hasGlobalCatalog ? `${globalTotal} activo(s)` : "Sin conexión"}
-              </span>
-            </div>
-
-            <div className="mt-4 grid grid-cols-3 gap-2.5 text-center">
-              <div className="rounded-xl border border-white/10 bg-white/[0.04] px-2 py-3">
-                <p className="font-mono text-xl font-semibold tabular-nums text-white">
-                  {hasGlobalCatalog ? sinIniciarCount : "-"}
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-300">
-                  Sin iniciar
-                </p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/[0.04] px-2 py-3">
-                <p className="font-mono text-xl font-semibold tabular-nums text-white">
-                  {hasGlobalCatalog ? enProgresoCount : "-"}
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-300">
-                  En progreso
-                </p>
-              </div>
-              <div className="rounded-xl border border-white/10 bg-white/[0.04] px-2 py-3">
-                <p className="font-mono text-xl font-semibold tabular-nums text-white">
-                  {hasGlobalCatalog ? resueltosCount : "-"}
-                </p>
-                <p className="mt-0.5 text-[11px] text-slate-300">Resueltos</p>
+                {/* Tarjeta flotante grande alineada a la derecha */}
+                <aside className="z-20 col-span-12 rounded-3xl bg-white/95 p-5 shadow-[0_24px_56px_-14px_rgba(7,26,33,0.2)] backdrop-blur-md sm:absolute sm:bottom-4 sm:right-4 sm:min-w-[340px]">
+                  <div className="flex items-center justify-between gap-3">
+                    <p className="text-sm font-bold text-[#071A21]">
+                      Resumen del catálogo
+                    </p>
+                    <span className="rounded-full bg-[#E8FAF7] px-3 py-0.5 text-xs font-semibold tabular-nums text-[#0B6B5F]">
+                      {hasGlobalCatalog ? `${globalTotal} activos` : "Offline"}
+                    </span>
+                  </div>
+                  <div className="mt-3.5 grid grid-cols-3 gap-3 text-center">
+                    <div className="rounded-2xl bg-[#F3FAF9] px-3 py-3">
+                      <p className="font-display text-2xl font-bold tabular-nums text-[#071A21]">
+                        {hasGlobalCatalog ? sinIniciarCount : "-"}
+                      </p>
+                      <p className="mt-0.5 text-xs font-medium text-[#48636E]">
+                        Sin iniciar
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-[#E8FAF7] px-3 py-3">
+                      <p className="font-display text-2xl font-bold tabular-nums text-[#0BB59B]">
+                        {hasGlobalCatalog ? enProgresoCount : "-"}
+                      </p>
+                      <p className="mt-0.5 text-xs font-medium text-[#0B6B5F]">
+                        En curso
+                      </p>
+                    </div>
+                    <div className="rounded-2xl bg-[#F3FAF9] px-3 py-3">
+                      <p className="font-display text-2xl font-bold tabular-nums text-[#071A21]">
+                        {hasGlobalCatalog ? resueltosCount : "-"}
+                      </p>
+                      <p className="mt-0.5 text-xs font-medium text-[#48636E]">
+                        Resueltos
+                      </p>
+                    </div>
+                  </div>
+                </aside>
               </div>
             </div>
-
-            <div className="mt-4 flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-xs text-slate-300">
-              <Shield
-                className="h-4 w-4 shrink-0 text-teal-300"
-                strokeWidth={1.75}
-              />
-              <span>Catálogo aislado: cero evidencias ocultas expuestas.</span>
-            </div>
-          </aside>
-        </div>
-      </section>
-
-      <section
-        aria-label="Filtros de expedientes"
-        className="rounded-2xl border border-[#E2E8EC] bg-white p-4 shadow-sm sm:p-5"
-      >
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-5">
-            <div className="space-y-1.5">
-              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#556C77]">
-                <SlidersHorizontal
-                  className="h-3.5 w-3.5"
-                  strokeWidth={1.75}
-                />
-                <span>Dificultad</span>
-              </p>
-              <div
-                role="group"
-                aria-label="Filtrar por dificultad"
-                className="flex flex-wrap gap-1.5"
-              >
-                {DIFFICULTY_FILTERS.map((opt) => {
-                  const active = dificultad === opt.value;
-                  return (
-                    <button
-                      key={opt.value || "all-diff"}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => {
-                        setDificultad(opt.value);
-                        void fetchFilteredCases(opt.value, estado);
-                      }}
-                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${active
-                        ? "border-[#0E2630] bg-[#0E2630] text-white"
-                        : "border-[#E2E8EC] bg-[#F3F6F7] text-[#3B525E] hover:bg-[#E7EEF1] hover:text-[#0E2630]"
-                        }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="hidden h-10 w-px bg-[#E2E8EC] md:block" />
-
-            <div className="space-y-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#556C77]">
-                Estado de sesión
-              </p>
-              <div
-                role="group"
-                aria-label="Filtrar por estado"
-                className="flex flex-wrap gap-1.5"
-              >
-                {STATUS_FILTERS.map((opt) => {
-                  const active = estado === opt.value;
-                  return (
-                    <button
-                      key={opt.value || "all-status"}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => {
-                        setEstado(opt.value);
-                        void fetchFilteredCases(dificultad, opt.value);
-                      }}
-                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${active
-                        ? "border-[#0E2630] bg-[#0E2630] text-white"
-                        : "border-[#E2E8EC] bg-[#F3F6F7] text-[#3B525E] hover:bg-[#E7EEF1] hover:text-[#0E2630]"
-                        }`}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-
-          <div
-            className="flex flex-wrap items-center gap-3 text-xs text-[#556C77]"
-            data-slot="quick-actions"
-          >
-            <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-              {loadingCases && (
-                <Loader2
-                  className="h-3.5 w-3.5 animate-spin text-[#104B5A]"
-                  strokeWidth={2}
-                />
-              )}
-              <span>{counterText}</span>
-            </span>
-
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={handleClearFilters}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-3 py-1.5 text-xs font-medium text-[#0E2630] hover:bg-[#F3F6F7] disabled:cursor-wait disabled:opacity-60"
-              >
-                <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>Limpiar filtros</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              data-testid="random-case-button"
-              onClick={handleRandomCase}
-              disabled={
-                loadingCases || !casesState.ok || items.length === 0
-              }
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#104B5A] px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945] disabled:cursor-wait disabled:opacity-60"
-            >
-              {loadingCases ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
-              ) : (
-                <Shuffle className="h-3.5 w-3.5" strokeWidth={1.75} />
-              )}
-              <span>Caso al azar</span>
-            </button>
-
-            {filterBarActions}
           </div>
         </div>
       </section>
 
-      {loadingCases ? (
-        <section aria-live="polite" aria-busy="true" className="space-y-4">
-          <div className="flex items-center gap-2 rounded-xl border border-[#E2E8EC] bg-white px-4 py-3 text-xs font-medium text-[#104B5A]">
-            <Loader2 className="h-4 w-4 animate-spin" strokeWidth={2} />
-            <span>Consultando expedientes disponibles en FastAPI...</span>
-          </div>
-          <div className="grid gap-5 md:grid-cols-2">
-            {[0, 1].map((slot) => (
-              <div
-                key={slot}
-                className="animate-pulse rounded-2xl border border-[#E2E8EC] bg-white p-6"
-              >
-                <div className="flex items-center justify-between gap-3">
-                  <div className="h-5 w-32 rounded-lg bg-[#E7EEF1]" />
-                  <div className="h-6 w-24 rounded-full bg-[#E7EEF1]" />
-                </div>
-                <div className="mt-4 h-6 w-3/4 rounded-lg bg-[#E7EEF1]" />
-                <div className="mt-4 h-20 rounded-xl bg-[#F3F6F7]" />
-                <div className="mt-5 flex justify-end">
-                  <div className="h-9 w-40 rounded-xl bg-[#E7EEF1]" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : !casesState.ok ? (
-        <section className="rounded-2xl border border-[#BE123C]/30 bg-white p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#FFF1F2] text-[#BE123C]">
-                <AlertCircle className="h-5 w-5" strokeWidth={1.75} />
-              </span>
-              <div>
-                <h2 className="text-base font-semibold text-[#0E2630]">
-                  No se pudo cargar el catálogo de expedientes
-                </h2>
-                <p className="mt-1 text-sm text-[#556C77]">
-                  {casesState.error ??
-                    "Error de comunicación con la API FastAPI."}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void fetchFilteredCases(dificultad, estado)}
-              disabled={loadingCases}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#BE123C] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#9F1239] disabled:opacity-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Reintentar</span>
-            </button>
-          </div>
-        </section>
-      ) : items.length === 0 ? (
-        <section className="rounded-2xl border border-[#E2E8EC] bg-white p-10 text-center">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F3F6F7] text-[#556C77]">
-            <Inbox className="h-6 w-6" strokeWidth={1.75} />
-          </span>
-          <h2 className="mt-4 text-base font-semibold text-[#0E2630]">
-            No hay casos disponibles para esos filtros
-          </h2>
-          <p className="mx-auto mt-1 max-w-md text-sm text-[#556C77]">
-            Cambia o limpia los filtros para ver otros casos clínicos.
-          </p>
-          {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={handleClearFilters}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] px-4 py-2 text-xs font-semibold text-[#0E2630] hover:bg-[#E7EEF1]"
-            >
-              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Limpiar filtros</span>
-            </button>
-          )}
-        </section>
-      ) : (
-        <section
-          aria-label="Listado de casos disponibles"
-          className={
-            items.length === 1
-              ? "grid gap-5 lg:grid-cols-12"
-              : "grid gap-5 md:grid-cols-2"
-          }
-        >
-          {items.map((caseItem) => (
-            <CaseCard
-              key={caseItem.id}
-              caseItem={caseItem}
-              singleLayout={items.length === 1}
-              onConfigureStart={setModalCase}
-              onResumeSession={handleResumeSession}
-              onViewReport={handleViewReport}
+      {/* SECCIÓN 2: BANDA OSCURA — FLUJO DE INVESTIGACIÓN */}
+      <section className="w-full bg-[#06181C] py-10 text-white">
+        <div className="mx-auto grid max-w-[1440px] gap-6 px-4 sm:px-6 md:grid-cols-3 lg:px-10">
+          <div className="flex items-start gap-3.5">
+            <ClipboardList
+              className="mt-0.5 h-6 w-6 shrink-0 text-[#14D3B4]"
+              strokeWidth={1.75}
             />
-          ))}
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                1. Elige el expediente
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                Revisa únicamente el motivo inicial y ajusta el nivel de pistas
+                antes de abrir el temporizador.
+              </p>
+            </div>
+          </div>
 
-          {items.length === 1 && (
-            <aside className="flex flex-col justify-between rounded-2xl border border-[#E2E8EC] bg-white p-6 lg:col-span-4">
-              <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#556C77]">
-                  Protocolo de investigación
-                </p>
-                <h3 className="mt-1.5 text-base font-semibold text-[#0E2630]">
-                  Qué ocurre al iniciar la sesión
-                </h3>
-                <ul className="mt-4 space-y-3 text-xs leading-relaxed text-[#3B525E]">
-                  <li className="flex items-start gap-2.5">
-                    <Clock
-                      className="mt-0.5 h-4 w-4 shrink-0 text-[#104B5A]"
+          <div className="flex items-start gap-3.5">
+            <Microscope
+              className="mt-0.5 h-6 w-6 shrink-0 text-[#14D3B4]"
+              strokeWidth={1.75}
+            />
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                2. Revela hallazgos a demanda
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                Solicita síntomas, signos físicos, pruebas, antecedentes y
+                declaraciones contrastables sin adelantos.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-start gap-3.5">
+            <Cpu
+              className="mt-0.5 h-6 w-6 shrink-0 text-[#14D3B4]"
+              strokeWidth={1.75}
+            />
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                3. Evalúa en SWI-Prolog
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                Contrasta compatibilidad, descartes, signos de alarma y conducta
+                farmacológica verificable.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* SECCIÓN 3: FILTROS Y CATÁLOGO SCROLLABLE SOBRE fondo_grafos.jpeg */}
+      <section
+        id="catalogo-expedientes"
+        className="relative w-full scroll-mt-24 overflow-hidden bg-[#F5FBFA] py-12 sm:py-16"
+      >
+        <img
+          src="/images/fondo_grafos.jpeg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-65"
+        />
+
+        <div className="relative z-10 mx-auto max-w-[1440px] space-y-8 px-4 sm:px-6 lg:px-10">
+          <section
+            aria-label="Filtros de expedientes"
+            className="rounded-3xl bg-white/95 p-5 shadow-[0_14px_38px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm sm:p-6"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-6">
+                <div className="space-y-2">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-[#48636E]">
+                    <SlidersHorizontal
+                      className="h-3.5 w-3.5 text-[#0BB59B]"
                       strokeWidth={1.75}
                     />
-                    <span>
-                      El temporizador inicia al abrir el expediente y se
-                      congela al emitir el diagnóstico final.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Lock
-                      className="mt-0.5 h-4 w-4 shrink-0 text-[#104B5A]"
-                      strokeWidth={1.75}
-                    />
-                    <span>
-                      Las evidencias ocultas permanecen protegidas en el
-                      servidor hasta que solicites revelarlas.
-                    </span>
-                  </li>
-                  <li className="flex items-start gap-2.5">
-                    <Cpu
-                      className="mt-0.5 h-4 w-4 shrink-0 text-[#104B5A]"
-                      strokeWidth={1.75}
-                    />
-                    <span>
-                      Todas las hipótesis y tratamientos se evalúan de forma
-                      determinista en SWI-Prolog.
-                    </span>
-                  </li>
-                </ul>
+                    <span>Dificultad</span>
+                  </p>
+                  <div
+                    role="group"
+                    aria-label="Filtrar por dificultad"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {DIFFICULTY_FILTERS.map((opt) => {
+                      const active = dificultad === opt.value;
+                      return (
+                        <button
+                          key={opt.value || "all-diff"}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            setDificultad(opt.value);
+                            void fetchFilteredCases(opt.value, estado);
+                          }}
+                          className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${
+                            active
+                              ? "bg-[#0BB59B] text-white shadow-sm"
+                              : "bg-[#EFF7F6] text-[#38535E] hover:bg-[#DFF3F0] hover:text-[#071A21]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="hidden h-10 w-px bg-[#E3EFF0] md:block" />
+
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-[#48636E]">
+                    Estado de sesión
+                  </p>
+                  <div
+                    role="group"
+                    aria-label="Filtrar por estado"
+                    className="flex flex-wrap gap-1.5"
+                  >
+                    {STATUS_FILTERS.map((opt) => {
+                      const active = estado === opt.value;
+                      return (
+                        <button
+                          key={opt.value || "all-status"}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            setEstado(opt.value);
+                            void fetchFilteredCases(dificultad, opt.value);
+                          }}
+                          className={`rounded-full px-4 py-1.5 text-xs font-semibold transition-colors disabled:cursor-wait disabled:opacity-60 ${
+                            active
+                              ? "bg-[#0BB59B] text-white shadow-sm"
+                              : "bg-[#EFF7F6] text-[#38535E] hover:bg-[#DFF3F0] hover:text-[#071A21]"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
 
-              <div className="mt-5 rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-3.5 text-xs text-[#3B525E]">
-                Ajusta la dificultad y el límite de pistas antes de abrir la
-                sala de consulta.
+              <div
+                className="flex flex-wrap items-center gap-3 text-xs text-[#48636E]"
+                data-slot="quick-actions"
+              >
+                <span className="inline-flex items-center gap-1.5 font-semibold tabular-nums text-[#0B6B5F]">
+                  {loadingCases && (
+                    <Loader2
+                      className="h-3.5 w-3.5 animate-spin text-[#0BB59B]"
+                      strokeWidth={2}
+                    />
+                  )}
+                  <span>{counterText}</span>
+                </span>
+
+                {hasActiveFilters && (
+                  <button
+                    type="button"
+                    onClick={handleClearFilters}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-[#F1F7F8] px-3.5 py-2 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#E1EFEF] disabled:cursor-wait disabled:opacity-60"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                    <span>Limpiar filtros</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  data-testid="random-case-button"
+                  onClick={handleRandomCase}
+                  disabled={
+                    loadingCases || !casesState.ok || items.length === 0
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#071A21] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0BB59B] disabled:cursor-wait disabled:opacity-60"
+                >
+                  {loadingCases ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={2} />
+                  ) : (
+                    <Shuffle className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  )}
+                  <span>Caso al azar</span>
+                </button>
+
+                {filterBarActions}
               </div>
-            </aside>
+            </div>
+          </section>
+
+          {loadingCases ? (
+            <section aria-live="polite" aria-busy="true" className="space-y-4">
+              <div className="flex items-center gap-2 rounded-2xl bg-white/95 px-5 py-3.5 text-xs font-semibold text-[#0B6B5F] shadow-sm">
+                <Loader2 className="h-4 w-4 animate-spin text-[#0BB59B]" strokeWidth={2} />
+                <span>Consultando expedientes disponibles en FastAPI...</span>
+              </div>
+              <div className="grid gap-6 md:grid-cols-2">
+                {[0, 1].map((slot) => (
+                  <div
+                    key={slot}
+                    className="animate-pulse rounded-3xl bg-white/90 p-7 shadow-sm"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="h-5 w-32 rounded-lg bg-[#E7F2F1]" />
+                      <div className="h-6 w-24 rounded-full bg-[#E7F2F1]" />
+                    </div>
+                    <div className="mt-4 h-6 w-3/4 rounded-lg bg-[#E7F2F1]" />
+                    <div className="mt-4 h-20 rounded-2xl bg-[#F3F9F9]" />
+                    <div className="mt-5 flex justify-end">
+                      <div className="h-9 w-40 rounded-full bg-[#E7F2F1]" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : !casesState.ok ? (
+            <section className="rounded-3xl bg-white/95 p-7 shadow-[0_14px_38px_-16px_rgba(7,26,33,0.1)]">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <AlertCircle
+                    className="mt-0.5 h-6 w-6 shrink-0 text-[#BE123C]"
+                    strokeWidth={1.75}
+                  />
+                  <div>
+                    <h2 className="font-display text-base font-bold text-[#071A21]">
+                      No se pudo cargar el catálogo de expedientes
+                    </h2>
+                    <p className="mt-1 text-sm text-[#48636E]">
+                      {casesState.error ??
+                        "Error de comunicación con la API FastAPI."}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void fetchFilteredCases(dificultad, estado)}
+                  disabled={loadingCases}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#BE123C] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#9F1239] disabled:opacity-50"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Reintentar</span>
+                </button>
+              </div>
+            </section>
+          ) : items.length === 0 ? (
+            <section className="rounded-3xl bg-white/95 p-12 text-center shadow-[0_14px_38px_-16px_rgba(7,26,33,0.1)]">
+              <Inbox
+                className="mx-auto h-8 w-8 text-[#0BB59B]"
+                strokeWidth={1.6}
+              />
+              <h2 className="mt-4 font-display text-lg font-bold text-[#071A21]">
+                No hay casos disponibles para esos filtros
+              </h2>
+              <p className="mx-auto mt-1.5 max-w-md text-sm text-[#48636E]">
+                Cambia o limpia los filtros para ver otros casos clínicos.
+              </p>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleClearFilters}
+                  className="mt-5 inline-flex items-center gap-1.5 rounded-full bg-[#EFF7F6] px-5 py-2.5 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#DFF3F0]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Limpiar filtros</span>
+                </button>
+              )}
+            </section>
+          ) : (
+            <section
+              aria-label="Listado de casos disponibles"
+              className={
+                items.length === 1
+                  ? "grid gap-6 lg:grid-cols-12"
+                  : "grid gap-6 md:grid-cols-2 lg:grid-cols-3"
+              }
+            >
+              {items.map((caseItem) => (
+                <CaseCard
+                  key={caseItem.id}
+                  caseItem={caseItem}
+                  singleLayout={items.length === 1}
+                  onConfigureStart={setModalCase}
+                  onResumeSession={handleResumeSession}
+                  onViewReport={handleViewReport}
+                />
+              ))}
+
+              {items.length === 1 && (
+                <aside className="flex flex-col justify-between rounded-3xl bg-white/95 p-7 shadow-[0_14px_38px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm lg:col-span-4">
+                  <div>
+                    <p className="text-xs font-semibold text-[#0B6B5F]">
+                      Protocolo de investigación
+                    </p>
+                    <h3 className="mt-1.5 font-display text-lg font-bold text-[#071A21]">
+                      Qué ocurre al iniciar la sesión
+                    </h3>
+                    <ul className="mt-5 space-y-3.5 text-xs leading-relaxed text-[#38535E]">
+                      <li className="flex items-start gap-2.5">
+                        <Clock
+                          className="mt-0.5 h-4 w-4 shrink-0 text-[#0BB59B]"
+                          strokeWidth={1.75}
+                        />
+                        <span>
+                          El temporizador inicia al abrir el expediente y se
+                          congela al emitir el diagnóstico final.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Lock
+                          className="mt-0.5 h-4 w-4 shrink-0 text-[#0BB59B]"
+                          strokeWidth={1.75}
+                        />
+                        <span>
+                          Las evidencias ocultas permanecen protegidas en el
+                          servidor hasta que solicites revelarlas.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <Cpu
+                          className="mt-0.5 h-4 w-4 shrink-0 text-[#0BB59B]"
+                          strokeWidth={1.75}
+                        />
+                        <span>
+                          Todas las hipótesis y tratamientos se evalúan de forma
+                          determinista en SWI-Prolog.
+                        </span>
+                      </li>
+                    </ul>
+                  </div>
+
+                  <div className="mt-5 rounded-2xl bg-[#F3FAF9] p-4 text-xs text-[#38535E]">
+                    Ajusta la dificultad y el límite de pistas antes de abrir la
+                    sala de consulta.
+                  </div>
+                </aside>
+              )}
+            </section>
           )}
-        </section>
-      )}
+        </div>
+      </section>
 
       <SessionStartModal
         caseItem={modalCase}

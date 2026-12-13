@@ -101,7 +101,7 @@ export function DownloadReportPdfButton({
         data-testid="download-report-pdf-button"
         onClick={handleDownload}
         disabled={downloading}
-        className="inline-flex items-center gap-2 rounded-xl bg-[#0F766E] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0D665F] disabled:cursor-not-allowed disabled:opacity-65"
+        className="inline-flex items-center gap-2 rounded-full bg-[#0BB59B] px-5 py-2.5 text-xs font-semibold text-white shadow-md shadow-[#0BB59B]/20 transition-colors hover:bg-[#099B84] disabled:cursor-not-allowed disabled:opacity-65"
       >
         {downloading ? (
           <Loader2 className="h-3.5 w-3.5 animate-spin" strokeWidth={1.75} />

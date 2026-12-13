@@ -241,27 +241,32 @@ export function AppShell({
                   <div
                     role="dialog"
                     aria-label="Iniciar sesión como administrador"
-                    className="absolute right-0 z-50 mt-2.5 w-80 rounded-2xl bg-white p-5 shadow-[0_20px_50px_-14px_rgba(7,26,33,0.2)] ring-1 ring-[#E2ECF0]"
+                    className="absolute right-0 z-50 mt-2.5 w-80 rounded-3xl bg-white p-6 shadow-[0_24px_60px_-14px_rgba(7,26,33,0.22)] ring-1 ring-[#DCE8EB]"
                   >
-                    <div className="flex items-center justify-between gap-2 pb-3">
-                      <span className="font-display text-sm font-semibold text-[#071A21]">
-                        Acceso administrativo
-                      </span>
+                    <div className="flex items-start justify-between gap-2 pb-4">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E8FAF7] text-[#0BB59B]">
+                          <Lock className="h-4 w-4" strokeWidth={1.85} />
+                        </span>
+                        <span className="font-display text-sm font-bold text-[#071A21]">
+                          Acceso administrativo
+                        </span>
+                      </div>
                       <button
                         type="button"
                         onClick={() => setAdminOpen(false)}
                         aria-label="Cerrar acceso administrativo"
-                        className="rounded-lg p-1 text-[#556C77] hover:bg-[#F3F6F7] hover:text-[#071A21]"
+                        className="rounded-full p-1.5 text-[#556C77] transition-colors hover:bg-[#F3F8F9] hover:text-[#071A21]"
                       >
                         <X className="h-4 w-4" strokeWidth={1.75} />
                       </button>
                     </div>
 
-                    <form className="space-y-3" onSubmit={handleAdminSignIn}>
+                    <form className="space-y-3.5" onSubmit={handleAdminSignIn}>
                       <div>
                         <label
                           htmlFor="nav-admin-email"
-                          className="block text-xs font-medium text-[#38535E]"
+                          className="block text-xs font-semibold text-[#071A21]"
                         >
                           Correo
                         </label>
@@ -273,14 +278,14 @@ export function AppShell({
                           value={adminUser}
                           onChange={(e) => setAdminUser(e.target.value)}
                           placeholder="admin@ejemplo.com"
-                          className="mt-1 w-full rounded-xl border border-[#D4E2E7] bg-[#F9FCFC] px-3 py-2 text-xs text-[#071A21] outline-none focus:border-[#0BB59B] focus:bg-white"
+                          className="mt-1.5 w-full rounded-2xl border border-[#DCE8EB] bg-white px-3.5 py-2.5 text-xs text-[#071A21] placeholder:text-[#8CA0AA] outline-none transition-all focus:border-[#0BB59B] focus:ring-2 focus:ring-[#0BB59B]/20"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor="nav-admin-password"
-                          className="block text-xs font-medium text-[#38535E]"
+                          className="block text-xs font-semibold text-[#071A21]"
                         >
                           Contraseña
                         </label>
@@ -291,7 +296,8 @@ export function AppShell({
                           autoComplete="current-password"
                           value={adminPassword}
                           onChange={(e) => setAdminPassword(e.target.value)}
-                          className="mt-1 w-full rounded-xl border border-[#D4E2E7] bg-[#F9FCFC] px-3 py-2 text-xs text-[#071A21] outline-none focus:border-[#0BB59B] focus:bg-white"
+                          placeholder="Ingresa tu contraseña"
+                          className="mt-1.5 w-full rounded-2xl border border-[#DCE8EB] bg-white px-3.5 py-2.5 text-xs text-[#071A21] placeholder:text-[#8CA0AA] outline-none transition-all focus:border-[#0BB59B] focus:ring-2 focus:ring-[#0BB59B]/20"
                         />
                       </div>
 
@@ -301,11 +307,11 @@ export function AppShell({
                         </p>
                       )}
 
-                      <div className="flex items-center justify-between gap-2 pt-1">
+                      <div className="flex items-center justify-between gap-2 pt-2">
                         <Link
                           href="/admin"
                           onClick={() => setAdminOpen(false)}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#48636E] hover:text-[#0BB59B]"
+                          className="inline-flex items-center gap-1 text-xs font-semibold text-[#48636E] hover:text-[#0BB59B]"
                         >
                           <span>Ir al portal</span>
                           <ArrowRight className="h-3 w-3" strokeWidth={2} />
@@ -313,7 +319,7 @@ export function AppShell({
                         <button
                           type="submit"
                           disabled={adminLoading}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#071A21] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0BB59B] disabled:opacity-60"
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#0BB59B] px-5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#099B84] disabled:opacity-60"
                         >
                           {adminLoading && (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -359,15 +365,14 @@ export function AppShell({
                 <div
                   role="dialog"
                   aria-label="Estado técnico del motor clínico"
-                  className="absolute right-0 z-50 mt-2.5 w-80 rounded-2xl bg-white p-4 shadow-[0_20px_50px_-14px_rgba(7,26,33,0.2)] ring-1 ring-[#E2ECF0]"
+                  className="absolute right-0 z-50 mt-2.5 w-80 rounded-3xl bg-white p-5 shadow-[0_24px_60px_-14px_rgba(7,26,33,0.22)] ring-1 ring-[#DCE8EB]"
                 >
-                  <div className="flex items-center justify-between gap-2 border-b border-[#EDF2F4] pb-2.5">
-                    <div className="flex items-center gap-2">
-                      <Activity
-                        className="h-4 w-4 text-[#104B5A]"
-                        strokeWidth={1.75}
-                      />
-                      <span className="text-xs font-semibold text-[#0E2630]">
+                  <div className="flex items-center justify-between gap-2 pb-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E8FAF7] text-[#0BB59B]">
+                        <Activity className="h-4 w-4" strokeWidth={1.85} />
+                      </span>
+                      <span className="font-display text-sm font-bold text-[#071A21]">
                         Diagnóstico de servicios
                       </span>
                     </div>
@@ -375,45 +380,45 @@ export function AppShell({
                       type="button"
                       onClick={() => setPopoverOpen(false)}
                       aria-label="Cerrar panel de estado"
-                      className="rounded-lg p-1 text-[#556C77] hover:bg-[#F3F6F7] hover:text-[#0E2630]"
+                      className="rounded-full p-1.5 text-[#556C77] transition-colors hover:bg-[#F3F8F9] hover:text-[#071A21]"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
                   </div>
 
                   {healthState?.ok && healthState.data ? (
-                    <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                      <div className="rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-2.5">
+                    <dl className="mt-1 grid grid-cols-2 gap-2.5 text-xs">
+                      <div className="rounded-2xl border border-[#DCE8EB] bg-[#FAFCFC] p-3">
                         <dt className="text-[11px] text-[#556C77]">API</dt>
-                        <dd className="mt-0.5 font-mono font-semibold tabular-nums text-[#0E2630]">
+                        <dd className="mt-0.5 font-mono font-semibold tabular-nums text-[#071A21]">
                           {healthState.data.status}
                         </dd>
                       </div>
-                      <div className="rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-2.5">
+                      <div className="rounded-2xl border border-[#DCE8EB] bg-[#FAFCFC] p-3">
                         <dt className="text-[11px] text-[#556C77]">
                           PostgreSQL
                         </dt>
-                        <dd className="mt-0.5 font-mono font-semibold tabular-nums text-[#0E2630]">
+                        <dd className="mt-0.5 font-mono font-semibold tabular-nums text-[#071A21]">
                           {healthState.data.database}
                         </dd>
                       </div>
-                      <div className="rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-2.5">
+                      <div className="rounded-2xl border border-[#DCE8EB] bg-[#FAFCFC] p-3">
                         <dt className="text-[11px] text-[#556C77]">Alembic</dt>
-                        <dd className="mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums text-[#0E2630]">
+                        <dd className="mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums text-[#071A21]">
                           {healthState.data.alembic_revision ?? "sin_tabla"}
                         </dd>
                       </div>
-                      <div className="rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-2.5">
+                      <div className="rounded-2xl border border-[#DCE8EB] bg-[#FAFCFC] p-3">
                         <dt className="text-[11px] text-[#556C77]">
                           SWI-Prolog
                         </dt>
-                        <dd className="mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums text-[#0E2630]">
+                        <dd className="mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums text-[#071A21]">
                           {healthState.data.prolog}
                         </dd>
                       </div>
                     </dl>
                   ) : (
-                    <div className="mt-3 rounded-xl border border-[#BE123C]/25 bg-[#FFF1F2] p-3 text-xs text-[#9F1239]">
+                    <div className="mt-1 rounded-2xl border border-[#BE123C]/20 bg-[#FFF1F2] p-3.5 text-xs text-[#9F1239]">
                       <p className="flex items-center gap-1.5 font-semibold">
                         <Database className="h-3.5 w-3.5" strokeWidth={1.75} />
                         <span>Sin conexión completa con el backend</span>
@@ -425,7 +430,7 @@ export function AppShell({
                     </div>
                   )}
 
-                  <div className="mt-3 flex items-center justify-between gap-2 pt-1">
+                  <div className="mt-4 flex items-center justify-between gap-2 pt-1">
                     <span className="text-[11px] text-[#556C77]">
                       Verificación en vivo
                     </span>
@@ -433,7 +438,7 @@ export function AppShell({
                       type="button"
                       onClick={() => void refreshHealth()}
                       disabled={loadingHealth}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-3 py-1.5 text-xs font-medium text-[#0E2630] hover:bg-[#F3F6F7] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE8EB] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#F3F8F9] disabled:opacity-50"
                     >
                       <RefreshCw
                         className={`h-3.5 w-3.5 ${loadingHealth ? "animate-spin" : ""
@@ -454,7 +459,7 @@ export function AppShell({
 
       <main
         className={
-          fullWidthMain
+          fullWidthMain || !isAdminRoute
             ? "w-full flex-1"
             : "mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8"
         }

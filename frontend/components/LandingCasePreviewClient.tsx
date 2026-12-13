@@ -94,7 +94,7 @@ export function LandingCasePreviewClient({
       className="relative w-full scroll-mt-24 overflow-hidden bg-gradient-to-b from-[#EAFBF9] via-[#EDFDFB] to-[#F7FEFD] py-16 sm:py-24"
     >
       <img
-        src="/images/fondo_landing.jpeg"
+        src="/images/fondo_grafos.jpeg"
         alt=""
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-40 mix-blend-multiply"

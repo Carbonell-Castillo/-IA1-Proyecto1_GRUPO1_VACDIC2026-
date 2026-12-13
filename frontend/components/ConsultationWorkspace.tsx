@@ -8,6 +8,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   Clock,
   Cpu,
@@ -104,23 +105,23 @@ const GLOBAL_DIAG_META: Record<
 > = {
   confirmado_probable: {
     label: "Diagnóstico probable",
-    containerClass: "border-[#0F766E]/30 bg-[#F0FDFA]",
-    badgeClass: "border-[#0F766E]/30 bg-white text-[#0F766E]",
+    containerClass: "bg-[#ECFAF7]",
+    badgeClass: "bg-white text-[#0B6B5F]",
   },
   empate_clinico: {
     label: "Empate clínico",
-    containerClass: "border-amber-300 bg-amber-50",
-    badgeClass: "border-amber-300 bg-white text-amber-900",
+    containerClass: "bg-amber-50",
+    badgeClass: "bg-white text-amber-900",
   },
   evidencia_insuficiente: {
     label: "Evidencia insuficiente",
-    containerClass: "border-[#DCE5E9] bg-[#F7FAFB]",
-    badgeClass: "border-[#DCE5E9] bg-white text-[#3B525E]",
+    containerClass: "bg-[#F3F8F9]",
+    badgeClass: "bg-white text-[#38535E]",
   },
   todas_descartadas: {
     label: "Hipótesis descartadas",
-    containerClass: "border-[#BE123C]/30 bg-[#FFF1F2]",
-    badgeClass: "border-[#BE123C]/30 bg-white text-[#BE123C]",
+    containerClass: "bg-[#FFF1F2]",
+    badgeClass: "bg-white text-[#BE123C]",
   },
 };
 
@@ -138,23 +139,23 @@ const OUTCOME_META: Record<
 > = {
   acierto: {
     label: "Acierto",
-    badgeClass: "border-[#0F766E]/30 bg-[#F0FDFA] text-[#0F766E]",
-    borderClass: "border-[#DCE5E9] border-l-4 border-l-[#0F766E] bg-white",
+    badgeClass: "bg-[#E6F9F6] text-[#0B6B5F]",
+    borderClass: "border-l-4 border-l-[#0BB59B] bg-white/95",
   },
   parcial: {
     label: "Parcial · Evidencia incompleta",
-    badgeClass: "border-amber-300 bg-amber-50 text-amber-800",
-    borderClass: "border-[#DCE5E9] border-l-4 border-l-amber-500 bg-white",
+    badgeClass: "bg-amber-50 text-amber-800",
+    borderClass: "border-l-4 border-l-amber-500 bg-white/95",
   },
   desacierto: {
     label: "Desacierto",
-    badgeClass: "border-[#BE123C]/30 bg-[#FFF1F2] text-[#BE123C]",
-    borderClass: "border-[#DCE5E9] border-l-4 border-l-[#BE123C] bg-white",
+    badgeClass: "bg-[#FFF1F2] text-[#BE123C]",
+    borderClass: "border-l-4 border-l-[#BE123C] bg-white/95",
   },
   evidencia_insuficiente: {
     label: "Evidencia insuficiente",
-    badgeClass: "border-[#DCE5E9] bg-[#F7FAFB] text-[#3B525E]",
-    borderClass: "border-[#DCE5E9] border-l-4 border-l-slate-400 bg-white",
+    badgeClass: "bg-[#F3F8F9] text-[#38535E]",
+    borderClass: "border-l-4 border-l-slate-400 bg-white/95",
   },
 };
 
@@ -169,22 +170,20 @@ const CANDIDATE_STATUS_META: Record<
 > = {
   compatible: {
     label: "Compatible",
-    badgeClass: "border-[#0F766E]/30 bg-white text-[#0F766E]",
-    cardClass:
-      "border-[#DCE5E9] border-l-4 border-l-[#0F766E] bg-[#F2FBF9]",
+    badgeClass: "bg-white text-[#0B6B5F]",
+    cardClass: "border-l-4 border-l-[#0BB59B] bg-[#EFFBF9]",
     icon: CheckCircle2,
   },
   descartada: {
     label: "Descartada",
-    badgeClass: "border-[#BE123C]/30 bg-white text-[#BE123C]",
-    cardClass:
-      "border-[#DCE5E9] border-l-4 border-l-[#BE123C] bg-[#FFF5F6]",
+    badgeClass: "bg-white text-[#BE123C]",
+    cardClass: "border-l-4 border-l-[#BE123C] bg-[#FFF4F5]",
     icon: XCircle,
   },
   evidencia_insuficiente: {
     label: "Evidencia insuficiente",
-    badgeClass: "border-[#DCE5E9] bg-white text-[#3B525E]",
-    cardClass: "border-[#DCE5E9] border-l-4 border-l-slate-400 bg-[#F7FAFB]",
+    badgeClass: "bg-white text-[#38535E]",
+    cardClass: "border-l-4 border-l-slate-300 bg-[#F4F8F9]",
     icon: Clock,
   },
 };
@@ -202,22 +201,22 @@ function formatMetricNumber(value: number | string): string {
 
 function formatResultBadge(val: string): string {
   if (val === "positivo") {
-    return "border-[#0F766E]/30 bg-[#F0FDFA] text-[#0F766E]";
+    return "bg-[#E6F9F6] text-[#0B6B5F]";
   }
   if (val === "negativo") {
-    return "border-slate-300 bg-[#F7FAFB] text-[#3B525E]";
+    return "bg-[#EFF5F6] text-[#38535E]";
   }
-  return "border-amber-200 bg-amber-50 text-amber-800";
+  return "bg-amber-50 text-amber-800";
 }
 
 function getRevealedAccentClass(value: string, isAlarm = false): string {
   if (isAlarm) {
-    return "border-[#BE123C]/35 border-l-4 border-l-[#BE123C] bg-[#FFF1F2]";
+    return "border-l-4 border-l-[#BE123C] bg-[#FFF2F3]";
   }
   if (value === "positivo") {
-    return "border-[#DCE5E9] border-l-4 border-l-[#0F766E] bg-white";
+    return "border-l-4 border-l-[#0BB59B] bg-[#F2FBF9]";
   }
-  return "border-[#DCE5E9] border-l-4 border-l-slate-400 bg-white";
+  return "border-l-4 border-l-slate-300 bg-[#F5F9FA]";
 }
 
 export function ConsultationWorkspace({
@@ -225,6 +224,9 @@ export function ConsultationWorkspace({
 }: ConsultationWorkspaceProps) {
   const [session, setSession] = useState<SessionDetailResponse>(initialSession);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>("sintoma");
+  const [expandedHypotheses, setExpandedHypotheses] = useState<
+    Record<string, boolean>
+  >({});
   const [pendingTargetId, setPendingTargetId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [retryingSync, setRetryingSync] = useState(false);
@@ -766,23 +768,24 @@ export function ConsultationWorkspace({
       : allGroups[activeTab];
 
   return (
-    <div className="space-y-6">
-      <section className="bg-clinical-grid rounded-2xl border border-[#193845] p-6 text-white">
-        <div className="flex flex-wrap items-start justify-between gap-5">
-          <div className="space-y-2.5">
+    <div className="w-full">
+      {/* Cabecera oscura de sesión activa */}
+      <section className="w-full bg-[#06181C] py-8 text-white sm:py-10">
+        <div className="mx-auto flex max-w-[1440px] flex-col gap-6 px-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between lg:px-10">
+          <div className="min-w-0 space-y-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-lg border border-white/15 bg-white/[0.08] px-2.5 py-0.5 font-mono text-xs font-medium text-teal-200">
+              <span className="rounded-lg bg-white/10 px-2.5 py-0.5 font-mono text-xs font-medium text-[#14D3B4]">
                 {session.case_id}
               </span>
-              <span className="rounded-lg border border-white/15 bg-white/[0.08] px-2.5 py-0.5 text-xs font-medium text-slate-200">
+              <span className="rounded-lg bg-white/10 px-2.5 py-0.5 text-xs font-medium text-slate-200">
                 Dificultad:{" "}
                 {DIFFICULTY_LABELS[session.difficulty] ?? session.difficulty}
               </span>
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-0.5 text-xs font-medium ${
                   session.status === "open"
-                    ? "border-emerald-400/30 bg-emerald-400/15 text-emerald-200"
-                    : "border-white/20 bg-white/10 text-slate-200"
+                    ? "bg-emerald-400/15 text-emerald-200"
+                    : "bg-white/10 text-slate-200"
                 }`}
               >
                 <span
@@ -796,7 +799,7 @@ export function ConsultationWorkspace({
               </span>
             </div>
 
-            <h1 className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+            <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
               {session.case_title}
             </h1>
             <p className="font-mono text-[11px] tabular-nums text-slate-300">
@@ -804,91 +807,109 @@ export function ConsultationWorkspace({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="rounded-xl border border-white/15 bg-white/[0.07] px-4 py-2 text-right">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+          <div className="flex shrink-0 flex-wrap items-center justify-start gap-3 lg:justify-end">
+            <div className="min-w-[138px] rounded-2xl border border-white/10 bg-[#0B232B] px-5 py-3 text-right">
+              <p className="text-[11px] font-medium text-slate-300">
                 Tiempo de sesión
               </p>
-              <p className="mt-0.5 flex items-center justify-end gap-1.5 font-mono text-base font-semibold tabular-nums text-white">
-                <Clock className="h-4 w-4 text-teal-300" strokeWidth={1.75} />
+              <p className="mt-0.5 flex items-center justify-end gap-1.5 text-lg font-bold tabular-nums text-white sm:text-xl">
+                <Clock className="h-4 w-4 text-[#14D3B4]" strokeWidth={1.85} />
                 <span data-testid="session-timer">
                   {formatDurationMMSS(elapsedSeconds)}
                 </span>
               </p>
               <span
                 data-testid="session-timer-status"
-                className="mt-0.5 block text-[10px] font-medium text-slate-300"
+                className="mt-0.5 block text-[10px] font-medium text-[#14D3B4]/90"
               >
                 {session.status === "closed" ? "Congelado" : "Activo"}
               </span>
             </div>
 
-            <div className="rounded-xl border border-white/15 bg-white/[0.07] px-4 py-2 text-right">
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+            <div className="min-w-[138px] rounded-2xl border border-white/10 bg-[#0B232B] px-5 py-3 text-right">
+              <p className="text-[11px] font-medium text-slate-300">
                 Hallazgos revelados
               </p>
-              <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-white">
+              <p className="mt-0.5 text-lg font-bold tabular-nums text-white sm:text-xl">
                 {revealedItemsCount} / {totalItems}
               </p>
+              <span className="mt-0.5 block text-[10px] font-medium text-slate-400">
+                Expediente
+              </span>
             </div>
 
             {session.puntuacion && (
               <div
-                className="rounded-xl border border-white/15 bg-white/[0.07] px-4 py-2 text-right"
+                className="min-w-[120px] rounded-2xl border border-[#14D3B4]/25 bg-[#0B232B] px-5 py-3 text-right"
                 title={`Preguntas: ${session.puntuacion.preguntas} · Pruebas: ${session.puntuacion.pruebas} · Pistas: ${session.puntuacion.pistas}`}
               >
-                <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-300">
+                <p className="text-[11px] font-medium text-slate-300">
                   Puntaje
                 </p>
-                <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-white">
+                <p className="mt-0.5 text-lg font-bold tabular-nums text-[#14D3B4] sm:text-xl">
                   {session.puntuacion.puntaje} pts
                 </p>
+                <span className="mt-0.5 block text-[10px] font-medium text-slate-400">
+                  Desempeño
+                </span>
               </div>
             )}
 
-            <Link
-              href="/casos"
-              className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/10 px-3.5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Cambiar de caso</span>
-            </Link>
-
-            {session.status === "open" ? (
-              <button
-                type="button"
-                disabled={hasPendingAsyncAction || submittingFinish}
-                title={
-                  hasPendingAsyncAction
-                    ? "Espera a que finalice la consulta en curso"
-                    : undefined
-                }
-                onClick={handleOpenFinishModal}
-                className="inline-flex items-center gap-2 rounded-xl bg-[#0F766E] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0D9488] disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>
-                  {hasPendingAsyncAction
-                    ? "Consulta en curso..."
-                    : "Finalizar y emitir diagnóstico"}
-                </span>
-              </button>
-            ) : (
+            <div className="flex flex-wrap items-center gap-2.5 pl-1">
               <Link
-                href={`/consulta/${encodeURIComponent(session.id)}/informe`}
-                className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-semibold text-[#0E2630] transition-colors hover:bg-[#EDF5F7]"
+                href="/casos"
+                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
               >
-                <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
-                <span>Ver resolución completa</span>
+                <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+                <span>Cambiar de caso</span>
               </Link>
-            )}
+
+              {session.status === "open" ? (
+                <button
+                  type="button"
+                  disabled={hasPendingAsyncAction || submittingFinish}
+                  title={
+                    hasPendingAsyncAction
+                      ? "Espera a que finalice la consulta en curso"
+                      : undefined
+                  }
+                  onClick={handleOpenFinishModal}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#0BB59B] px-5 py-2.5 text-xs font-semibold text-white shadow-md shadow-[#0BB59B]/20 transition-colors hover:bg-[#099B84] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <ClipboardCheck className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>
+                    {hasPendingAsyncAction
+                      ? "Consulta en curso..."
+                      : "Finalizar y emitir diagnóstico"}
+                  </span>
+                </button>
+              ) : (
+                <Link
+                  href={`/consulta/${encodeURIComponent(session.id)}/informe`}
+                  className="inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#E8FAF7]"
+                >
+                  <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  <span>Ver resolución completa</span>
+                </Link>
+              )}
+            </div>
           </div>
         </div>
       </section>
 
+      {/* Área de trabajo progresiva sobre fondo_grafos.jpeg */}
+      <section className="relative w-full overflow-hidden bg-[#F5FBFA] py-8 sm:py-10">
+        <img
+          src="/images/fondo_grafos.jpeg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-50"
+        />
+
+        <div className="relative z-10 mx-auto max-w-[1440px] space-y-6 px-4 sm:px-6 lg:px-10">
       {session.status === "closed" && session.resumen_cierre && (
         <section
-          className={`rounded-2xl border p-5 ${
+          className={`rounded-3xl p-6 shadow-[0_14px_38px_-16px_rgba(7,26,33,0.1)] ${
             (OUTCOME_META[session.resumen_cierre.outcome] ?? OUTCOME_META.parcial)
               .borderClass
           }`}
@@ -896,12 +917,12 @@ export function ConsultationWorkspace({
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0E2630]">
-                  <Lock className="h-3.5 w-3.5 text-[#104B5A]" strokeWidth={1.75} />
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#071A21]">
+                  <Lock className="h-3.5 w-3.5 text-[#0BB59B]" strokeWidth={1.75} />
                   <span>Sesión cerrada y resolución guardada</span>
                 </span>
                 <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
+                  className={`rounded-full px-3 py-0.5 text-[11px] font-semibold ${
                     (
                       OUTCOME_META[session.resumen_cierre.outcome] ??
                       OUTCOME_META.parcial
@@ -916,26 +937,26 @@ export function ConsultationWorkspace({
                   }
                 </span>
               </div>
-              <p className="text-xs text-[#3B525E]">
+              <p className="text-xs text-[#38535E]">
                 Diagnóstico emitido:{" "}
-                <strong className="text-[#0E2630]">
+                <strong className="text-[#071A21]">
                   {session.resumen_cierre.user_diagnosis_name}
                 </strong>{" "}
                 · Motor SWI-Prolog:{" "}
-                <strong className="text-[#0E2630]">
+                <strong className="text-[#071A21]">
                   {session.resumen_cierre.engine_diagnosis_name}
                 </strong>{" "}
                 · Duración:{" "}
-                <span className="font-mono font-semibold tabular-nums text-[#0E2630]">
+                <span className="font-semibold tabular-nums text-[#071A21]">
                   {formatDurationMMSS(session.duration_seconds ?? elapsedSeconds)}
                 </span>{" "}
                 · Acciones:{" "}
-                <span className="font-mono font-semibold tabular-nums text-[#0E2630]">
+                <span className="font-semibold tabular-nums text-[#071A21]">
                   {session.actions_count ?? session.bitacora.length}
                 </span>
               </p>
               {session.resumen_cierre.clinical_notes && (
-                <p className="text-xs italic text-[#556C77]">
+                <p className="text-xs italic text-[#48636E]">
                   Nota clínica: &ldquo;{session.resumen_cierre.clinical_notes}&rdquo;
                 </p>
               )}
@@ -943,7 +964,7 @@ export function ConsultationWorkspace({
 
             <Link
               href={`/consulta/${encodeURIComponent(session.id)}/informe`}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945]"
+              className="inline-flex items-center gap-2 rounded-full bg-[#0BB59B] px-5 py-2.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#099B84]"
             >
               <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Ver resolución completa</span>
@@ -955,7 +976,7 @@ export function ConsultationWorkspace({
       {actionError && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#BE123C]/30 bg-[#FFF1F2] p-4 text-xs text-[#9F1239]"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#FFF1F2] p-4 text-xs text-[#9F1239] shadow-sm"
         >
           <div className="flex items-start gap-3">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
@@ -968,7 +989,7 @@ export function ConsultationWorkspace({
             type="button"
             onClick={handleRetrySync}
             disabled={hasPendingAsyncAction || submittingFinish}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#BE123C]/35 bg-white px-3 py-1.5 font-semibold text-[#9F1239] transition-colors hover:bg-[#FFF5F6] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 font-semibold text-[#9F1239] shadow-sm transition-colors hover:bg-[#FFF5F6] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {retryingSync ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -980,79 +1001,372 @@ export function ConsultationWorkspace({
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-7">
-          <section className="rounded-2xl border border-[#DCE5E9] bg-white p-6">
-            <div className="flex items-center gap-2 border-b border-[#EDF2F4] pb-3">
+      <div className="grid items-start gap-6 lg:grid-cols-12">
+        {/* Columna izquierda: Fila 1 (Ficha inicial) + Fila 2 (Hipótesis con scroll) */}
+        <div className="flex flex-col gap-6 lg:col-span-5">
+          <section className="rounded-3xl bg-white/95 p-6 shadow-[0_14px_38px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm sm:p-7">
+            <div className="flex items-center gap-2 pb-3">
               <UserRound
-                className="h-4 w-4 text-[#104B5A]"
-                strokeWidth={1.75}
+                className="h-4 w-4 text-[#0BB59B]"
+                strokeWidth={1.85}
               />
-              <h2 className="text-sm font-semibold text-[#0E2630]">
+              <h2 className="font-display text-base font-bold text-[#071A21]">
                 Ficha inicial del paciente
               </h2>
             </div>
 
-            <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-3">
-                <dt className="text-[11px] text-[#556C77]">Edad</dt>
-                <dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#0E2630]">
+            <dl className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <div className="rounded-2xl bg-[#F4FAF9] p-3.5">
+                <dt className="text-[11px] text-[#48636E]">Edad</dt>
+                <dd className="mt-0.5 text-sm font-bold tabular-nums text-[#071A21]">
                   {formatMetricNumber(session.paciente.edad_anios)} años
                 </dd>
               </div>
-              <div className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-3">
-                <dt className="text-[11px] text-[#556C77]">Peso</dt>
-                <dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#0E2630]">
+              <div className="rounded-2xl bg-[#F4FAF9] p-3.5">
+                <dt className="text-[11px] text-[#48636E]">Peso</dt>
+                <dd className="mt-0.5 text-sm font-bold tabular-nums text-[#071A21]">
                   {formatMetricNumber(session.paciente.peso_kg)} kg
                 </dd>
               </div>
-              <div className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-3">
-                <dt className="text-[11px] text-[#556C77]">Sexo</dt>
-                <dd className="mt-0.5 text-sm font-semibold capitalize text-[#0E2630]">
+              <div className="rounded-2xl bg-[#F4FAF9] p-3.5">
+                <dt className="text-[11px] text-[#48636E]">Sexo</dt>
+                <dd className="mt-0.5 text-sm font-bold capitalize text-[#071A21]">
                   {session.paciente.sexo}
                 </dd>
               </div>
-              <div className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-3">
-                <dt className="text-[11px] text-[#556C77]">Gestación</dt>
-                <dd className="mt-0.5 text-sm font-semibold text-[#0E2630]">
+              <div className="rounded-2xl bg-[#F4FAF9] p-3.5">
+                <dt className="text-[11px] text-[#48636E]">Gestación</dt>
+                <dd className="mt-0.5 text-sm font-bold text-[#071A21]">
                   {session.paciente.embarazo.replace("_", " ")}
                 </dd>
               </div>
             </dl>
 
-            <div className="mt-4 rounded-xl border border-[#DCE5E9] border-l-4 border-l-[#104B5A] bg-[#F1F6F8] p-4">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-[#104B5A]">
+            <div className="mt-4 rounded-2xl bg-[#ECFAF7] p-4">
+              <p className="text-xs font-semibold text-[#0B6B5F]">
                 Motivo de consulta
               </p>
-              <p className="mt-1.5 text-sm leading-relaxed text-[#0E2630]">
+              <p className="mt-1.5 text-sm leading-relaxed text-[#071A21]">
                 {session.paciente.motivo_consulta}
               </p>
             </div>
           </section>
 
-          <section className="rounded-2xl border border-[#DCE5E9] bg-white p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EDF2F4] pb-4">
+          <section className="rounded-3xl bg-white/95 p-6 shadow-[0_14px_38px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm">
+            <div className="flex items-center justify-between gap-2 pb-3">
+              <div className="flex items-center gap-2">
+                <Cpu className="h-4 w-4 text-[#0BB59B]" strokeWidth={1.85} />
+                <h2 className="font-display text-base font-bold text-[#071A21]">
+                  Hipótesis y Explicación (SWI-Prolog)
+                </h2>
+              </div>
+              <span
+                className={`rounded-full px-3 py-0.5 text-[11px] font-semibold ${
+                  session.status === "open"
+                    ? "bg-[#EFF7F6] text-[#0B6B5F]"
+                    : "bg-[#F3F8F9] text-[#48636E]"
+                }`}
+              >
+                {session.status === "open" ? "En vivo" : "Congelada"}
+              </span>
+            </div>
+
+            {diagnosticoProlog && (() => {
+              const diagMeta =
+                GLOBAL_DIAG_META[diagnosticoProlog.estado_diagnostico] ??
+                GLOBAL_DIAG_META.evidencia_insuficiente;
+              const probLabel =
+                PROBABILITY_LABELS[diagnosticoProlog.nivel_probabilidad] ??
+                diagnosticoProlog.nivel_probabilidad;
+
+              return (
+                <div
+                  className={`mt-1 rounded-2xl p-4 text-xs ${diagMeta.containerClass}`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span
+                      className={`rounded-full px-3 py-0.5 text-[11px] font-semibold ${diagMeta.badgeClass}`}
+                    >
+                      {diagMeta.label}
+                    </span>
+                    <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-medium text-[#38535E]">
+                      Probabilidad: {probLabel}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm font-bold text-[#071A21]">
+                    {diagnosticoProlog.diagnostico_probable !== "ninguno"
+                      ? diagnosticoProlog.diagnostico_probable_nombre ??
+                        diagnosticoProlog.diagnostico_probable
+                      : diagnosticoProlog.estado_diagnostico === "empate_clinico"
+                        ? "Más de una candidata compatible con la evidencia actual."
+                        : "Continúa revelando hallazgos para definir un diagnóstico probable."}
+                  </p>
+                  {diagnosticoProlog.reglas_activadas.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1">
+                      {diagnosticoProlog.reglas_activadas.map((rule) => (
+                        <span
+                          key={rule}
+                          className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] text-[#38535E]"
+                        >
+                          {rule}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            <div className="mt-3 max-h-[470px] space-y-2.5 overflow-y-auto pr-1">
+              {session.evaluacion_prolog.map((cand) => {
+                const statusMeta =
+                  CANDIDATE_STATUS_META[cand.estado] ??
+                  CANDIDATE_STATUS_META.evidencia_insuficiente;
+                const StatusIcon = statusMeta.icon;
+                const pct = cand.puntaje_academico ?? 0;
+                const isExpanded =
+                  expandedHypotheses[cand.id] ??
+                  cand.estado === "compatible";
+
+                return (
+                  <article
+                    key={cand.id}
+                    className={`rounded-2xl transition-all ${statusMeta.cardClass}`}
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={isExpanded}
+                      onClick={() =>
+                        setExpandedHypotheses((prev) => ({
+                          ...prev,
+                          [cand.id]: !isExpanded,
+                        }))
+                      }
+                      className="flex w-full items-center justify-between gap-2.5 p-3.5 text-left"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-sm font-bold text-[#071A21]">
+                          {cand.nombre}
+                        </h3>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-bold tabular-nums text-[#0B6B5F] shadow-sm">
+                          {pct}%
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}
+                        >
+                          <StatusIcon className="h-3 w-3" strokeWidth={2} />
+                          <span>{statusMeta.label}</span>
+                        </span>
+                        <ChevronDown
+                          className={`h-4 w-4 text-[#48636E] transition-transform duration-200 ${
+                            isExpanded ? "rotate-180" : ""
+                          }`}
+                          strokeWidth={1.85}
+                        />
+                      </div>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="border-t border-black/5 px-4 pb-4 pt-3">
+                        <p className="font-mono text-[11px] text-[#48636E]">
+                          {cand.id}
+                        </p>
+                        <p className="mt-1.5 text-xs leading-relaxed text-[#38535E]">
+                          {cand.explicacion}
+                        </p>
+
+                        {cand.motivos_descarte &&
+                          cand.motivos_descarte.length > 0 && (
+                            <div className="mt-2.5">
+                              <p className="text-[11px] font-semibold text-[#BE123C]">
+                                Motivos de descarte
+                              </p>
+                              <div className="mt-1 flex flex-wrap gap-1">
+                                {cand.motivos_descarte.map((mot) => (
+                                  <span
+                                    key={mot}
+                                    className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] text-[#BE123C]"
+                                  >
+                                    {mot}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                        {cand.criterios_cumplidos.length > 0 && (
+                          <div className="mt-2.5">
+                            <p className="text-[11px] font-semibold text-[#0B6B5F]">
+                              Criterios cumplidos
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {cand.criterios_cumplidos.map((crit) => (
+                                <span
+                                  key={crit}
+                                  className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] text-[#0B6B5F]"
+                                >
+                                  {crit}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {cand.evidencias_clave.length > 0 && (
+                          <div className="mt-2.5">
+                            <p className="text-[11px] font-semibold text-[#48636E]">
+                              Evidencias clave reveladas
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {cand.evidencias_clave.map((evidenceId) => (
+                                <span
+                                  key={evidenceId}
+                                  className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px] text-[#38535E]"
+                                >
+                                  {evidenceId}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {(cand.estado === "evidencia_insuficiente" ||
+                          cand.tiene_criterios_ocultos_pendientes) && (
+                          <p className="mt-2.5 text-[11px] font-medium text-[#48636E]">
+                            Requiere más hallazgos clínicos del expediente.
+                          </p>
+                        )}
+
+                        {cand.reglas_activadas.length > 0 && (
+                          <div className="mt-2.5 pt-1.5">
+                            <p className="text-[11px] font-semibold text-[#48636E]">
+                              Reglas activadas
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              {cand.reglas_activadas.map((rule) => (
+                                <span
+                                  key={rule}
+                                  className="rounded-md bg-[#071A21] px-2 py-0.5 font-mono text-[10px] text-white"
+                                >
+                                  {rule}
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        </div>
+
+        {/* Columna derecha: Alertas + Fila 1 (Investigación amplia vertical) + Fila 2 (Bitácora con scroll) */}
+        <div className="flex flex-col gap-6 lg:col-span-7">
+          {session.requiere_referencia && (
+            <section
+              role="status"
+              aria-label="Referencia médica prioritaria"
+              className="rounded-3xl bg-[#FFF1F2] p-5 text-xs text-[#9F1239] shadow-[0_14px_34px_-16px_rgba(190,18,60,0.2)]"
+            >
+              <p className="flex items-center gap-2 font-semibold">
+                <ShieldAlert className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+                <span>Referencia médica prioritaria</span>
+              </p>
+              <ul className="mt-2 space-y-1">
+                {(session.alarmas ?? []).map((alarma) => (
+                  <li
+                    key={`${alarma.evidencia_id}-${alarma.regla_id}`}
+                    className="font-mono text-[11px]"
+                  >
+                    {alarma.evidencia_id} → {alarma.regla_id}
+                  </li>
+                ))}
+              </ul>
+              {(session.complicaciones ?? []).length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {(session.complicaciones ?? []).map((comp) => (
+                    <span
+                      key={`${comp.regla_id}-${comp.complicacion_id}`}
+                      className="rounded-md bg-white px-2 py-0.5 font-mono text-[10px]"
+                    >
+                      {comp.complicacion_id}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {contradictions.length > 0 && (
+            <section
+              aria-label="Contradicciones clínicas"
+              className="rounded-3xl bg-amber-50 p-5 text-xs text-amber-950 shadow-[0_14px_34px_-16px_rgba(180,83,9,0.16)]"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="flex items-center gap-2 font-semibold">
+                  <AlertTriangle
+                    className="h-4 w-4 shrink-0 text-amber-700"
+                    strokeWidth={1.75}
+                  />
+                  <span>Contradicciones detectadas (SWI-Prolog)</span>
+                </p>
+                <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-amber-900">
+                  {contradictions.length}
+                </span>
+              </div>
+              <ul className="mt-2.5 space-y-2">
+                {contradictions.map((item) => (
+                  <li
+                    key={`${item.regla_id}-${item.id_1}-${item.id_2}`}
+                    className="rounded-2xl bg-white p-3 text-[11px]"
+                  >
+                    <p className="font-semibold text-amber-950">
+                      {item.tipo === "declaracion_vs_evidencia"
+                        ? "Declaración vs Evidencia"
+                        : "Declaración vs Declaración"}
+                      {" · "}
+                      <span className="font-mono">{item.id_1}</span> /{" "}
+                      <span className="font-mono">{item.id_2}</span>
+                    </p>
+                    <p className="mt-1 text-[#38535E]">
+                      Motivo: <span className="font-mono">{item.motivo}</span> ·
+                      Regla: <span className="font-mono">{item.regla_id}</span>
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <section className="flex min-h-[540px] flex-col rounded-3xl bg-white/95 p-6 shadow-[0_14px_38px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm sm:p-7">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
               <div>
-                <h2 className="text-base font-semibold text-[#0E2630]">
+                <h2 className="font-display text-lg font-bold text-[#071A21]">
                   Investigación progresiva del expediente
                 </h2>
-                <p className="mt-0.5 text-xs text-[#556C77]">
+                <p className="mt-0.5 text-xs text-[#48636E]">
                   Solicita hallazgos por categoría; solo lo revelado se envía a
                   SWI-Prolog.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {session.status === "closed" && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-2.5 py-1 text-[11px] font-medium text-[#556C77]">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F3F8F9] px-3 py-1 text-[11px] font-medium text-[#48636E]">
                     <Lock className="h-3 w-3" strokeWidth={1.75} />
                     <span>Solo lectura</span>
                   </span>
                 )}
                 <span
-                  className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-3 py-1 text-[11px] font-medium text-[#3B525E]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#F3FAF9] px-3 py-1 text-[11px] font-medium text-[#38535E]"
                   title="Consumo persistido de pistas según la dificultad seleccionada"
                 >
-                  <Lightbulb className="h-3 w-3 text-[#104B5A]" strokeWidth={1.75} />
+                  <Lightbulb className="h-3.5 w-3.5 text-[#0BB59B]" strokeWidth={1.75} />
                   <span>
                     Pistas: {session.hints_used}/{session.hints_limit} usadas ·{" "}
                     {hintsRemaining} {hintsRemainingLabel}
@@ -1068,7 +1382,7 @@ export function ConsultationWorkspace({
                       (hintsExhausted && !hasPendingHintRetry) ||
                       hint?.estado_pista === "sin_acciones_pendientes"
                     }
-                    className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-[11px] font-semibold text-amber-900 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3.5 py-1.5 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {requestingHint ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1083,7 +1397,7 @@ export function ConsultationWorkspace({
 
             {(hint || hintError || (hintsExhausted && session.status === "open")) && (
               <div
-                className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4"
+                className="mt-2 rounded-2xl bg-amber-50 p-4"
                 role="status"
                 aria-live="polite"
               >
@@ -1111,7 +1425,7 @@ export function ConsultationWorkspace({
                       const alreadyRevealed = Boolean(located?.item.revelado);
 
                       return (
-                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-3">
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2">
                           <span className="text-xs font-semibold text-amber-950">
                             {hint.accion_sugerida.etiqueta_accion}
                           </span>
@@ -1124,7 +1438,7 @@ export function ConsultationWorkspace({
                               submittingFinish ||
                               session.status !== "open"
                             }
-                            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 py-1.5 text-[11px] font-semibold text-amber-950 transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+                            className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-amber-950 shadow-sm transition-colors hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             {executingHintAction ? (
                               <>
@@ -1157,7 +1471,7 @@ export function ConsultationWorkspace({
             <div
               role="tablist"
               aria-label="Categorías clínicas"
-              className="mt-4 flex flex-wrap gap-1.5 rounded-2xl border border-[#DCE5E9] bg-[#EEF3F5] p-1.5"
+              className="mt-4 flex flex-wrap gap-1.5 rounded-2xl bg-[#ECF6F5] p-1.5"
             >
               {TABS.map((tab) => {
                 const Icon = tab.icon;
@@ -1174,10 +1488,10 @@ export function ConsultationWorkspace({
                     role="tab"
                     aria-selected={isActive}
                     onClick={() => setActiveTab(tab.key)}
-                    className={`inline-flex shrink-0 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition-colors sm:grow-0 ${
+                    className={`inline-flex shrink-0 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition-colors sm:grow-0 ${
                       isActive
-                        ? "bg-[#0E2630] text-white"
-                        : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
+                        ? "bg-[#071A21] text-white shadow-sm"
+                        : "text-[#38535E] hover:bg-white hover:text-[#071A21]"
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
@@ -1186,7 +1500,7 @@ export function ConsultationWorkspace({
                       className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
                         isActive
                           ? "bg-white/15 text-white"
-                          : "bg-white text-[#556C77]"
+                          : "bg-white text-[#48636E]"
                       }`}
                     >
                       {revealedInTab}/{groupItems.length}
@@ -1199,10 +1513,10 @@ export function ConsultationWorkspace({
                 role="tab"
                 aria-selected={activeTab === "linea_temporal"}
                 onClick={() => setActiveTab("linea_temporal")}
-                className={`inline-flex shrink-0 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition-colors sm:grow-0 ${
+                className={`inline-flex shrink-0 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition-colors sm:grow-0 ${
                   activeTab === "linea_temporal"
-                    ? "bg-[#0E2630] text-white"
-                    : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
+                    ? "bg-[#071A21] text-white shadow-sm"
+                    : "text-[#38535E] hover:bg-white hover:text-[#071A21]"
                 }`}
               >
                 <Clock className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
@@ -1211,7 +1525,7 @@ export function ConsultationWorkspace({
                   className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums ${
                     activeTab === "linea_temporal"
                       ? "bg-white/15 text-white"
-                      : "bg-white text-[#556C77]"
+                      : "bg-white text-[#48636E]"
                   }`}
                 >
                   {timelineEvents.length}
@@ -1223,10 +1537,10 @@ export function ConsultationWorkspace({
                 data-testid="open-clinical-graph"
                 aria-selected={activeTab === "grafo_clinico"}
                 onClick={() => setActiveTab("grafo_clinico")}
-                className={`inline-flex shrink-0 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition-colors sm:grow-0 ${
+                className={`inline-flex shrink-0 grow items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition-colors sm:grow-0 ${
                   activeTab === "grafo_clinico"
-                    ? "bg-[#0E2630] text-white"
-                    : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
+                    ? "bg-[#071A21] text-white shadow-sm"
+                    : "text-[#38535E] hover:bg-white hover:text-[#071A21]"
                 }`}
               >
                 <Network className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
@@ -1243,7 +1557,7 @@ export function ConsultationWorkspace({
                 />
               ) : activeTab === "linea_temporal" ? (
                 timelineEvents.length === 0 ? (
-                  <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-6 text-center text-xs text-[#556C77]">
+                  <p className="rounded-2xl bg-[#F4FAF9] p-6 text-center text-xs text-[#48636E]">
                     La línea temporal se construye automáticamente conforme revelas síntomas, signos, pruebas y declaraciones.
                   </p>
                 ) : (
@@ -1251,41 +1565,41 @@ export function ConsultationWorkspace({
                     {timelineEvents.map((ev) => (
                       <li
                         key={`${ev.categoria}-${ev.id}`}
-                        className={`rounded-xl border p-4 ${
+                        className={`rounded-2xl p-4 ${
                           ev.es_alarma
-                            ? "border-[#BE123C]/35 border-l-4 border-l-[#BE123C] bg-[#FFF1F2]"
-                            : "border-[#DCE5E9] border-l-4 border-l-[#104B5A] bg-white"
+                            ? "border-l-4 border-l-[#BE123C] bg-[#FFF2F3]"
+                            : "border-l-4 border-l-[#0BB59B] bg-[#F4FAF9]"
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-md bg-[#0E2630] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
+                            <span className="rounded-md bg-[#071A21] px-2 py-0.5 font-mono text-[11px] font-semibold text-white">
                               {ev.etiqueta_temporal}
                             </span>
-                            <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 text-[11px] font-medium capitalize text-[#3B525E]">
+                            <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium capitalize text-[#38535E]">
                               {ev.categoria === "declaracion" && ev.fuente
                                 ? `Declaración (${ev.fuente})`
                                 : ev.categoria}
                             </span>
                             {ev.es_alarma && (
-                              <span className="inline-flex items-center gap-1 rounded-full bg-[#BE123C] px-2 py-0.5 text-[10px] font-semibold text-white">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#BE123C] px-2.5 py-0.5 text-[10px] font-semibold text-white">
                                 <ShieldAlert className="h-3 w-3" strokeWidth={2} />
                                 <span>Alarma</span>
                               </span>
                             )}
                           </div>
                           <span
-                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold capitalize ${formatResultBadge(
+                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${formatResultBadge(
                               ev.resultado
                             )}`}
                           >
                             {ev.resultado}
                           </span>
                         </div>
-                        <p className="mt-2 text-xs font-semibold text-[#0E2630]">
+                        <p className="mt-2 text-xs font-semibold text-[#071A21]">
                           {ev.titulo}
                         </p>
-                        <p className="mt-1 text-xs leading-relaxed text-[#3B525E]">
+                        <p className="mt-1 text-xs leading-relaxed text-[#38535E]">
                           {ev.detalle}
                         </p>
                       </li>
@@ -1293,7 +1607,7 @@ export function ConsultationWorkspace({
                   </ol>
                 )
               ) : activeItems.length === 0 ? (
-                <p className="rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-6 text-center text-xs text-[#556C77]">
+                <p className="rounded-2xl bg-[#F4FAF9] p-6 text-center text-xs text-[#48636E]">
                   No existen elementos registrados en esta categoría.
                 </p>
               ) : (
@@ -1304,22 +1618,22 @@ export function ConsultationWorkspace({
                     return (
                       <div
                         key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E8EC] bg-[#F7FAFB] p-4"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#F4FAF9] p-4 transition-colors hover:bg-[#EAF6F4]"
                       >
                         <div className="space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                               {!("fuente" in item) && (
-                                <span className="rounded-md border border-[#DCE5E9] bg-white px-2 py-0.5 font-mono text-[11px] text-[#556C77]">
+                                <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] text-[#48636E]">
                                   {item.id}
                                 </span>
                               )}
                             {"fuente" in item && (
-                              <span className="rounded-md border border-[#DCE5E9] bg-white px-2 py-0.5 text-[11px] font-medium capitalize text-[#3B525E]">
+                              <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium capitalize text-[#38535E]">
                                 Fuente: {item.fuente}
                               </span>
                             )}
                           </div>
-                          <p className="text-sm font-medium text-[#0E2630]">
+                          <p className="text-sm font-medium text-[#071A21]">
                             {item.etiqueta_accion}
                           </p>
                         </div>
@@ -1334,7 +1648,7 @@ export function ConsultationWorkspace({
                           onClick={() =>
                             void handleReveal(item.action_type, item.id)
                           }
-                          className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-3.5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945] disabled:cursor-not-allowed disabled:opacity-60"
+                          className="inline-flex items-center gap-2 rounded-full bg-[#071A21] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0BB59B] disabled:cursor-not-allowed disabled:opacity-60"
                         >
                           {isPending ? (
                             <>
@@ -1372,7 +1686,7 @@ export function ConsultationWorkspace({
                     return (
                       <article
                         key={evItem.id}
-                        className={`rounded-xl border p-4 ${getRevealedAccentClass(
+                        className={`rounded-2xl p-4 ${getRevealedAccentClass(
                           evItem.resultado,
                           evItem.es_alarma
                         )}`}
@@ -1380,11 +1694,11 @@ export function ConsultationWorkspace({
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 font-mono text-[11px] text-[#3B525E]">
+                              <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] text-[#38535E]">
                                 {evItem.id}
                               </span>
                               {evItem.dia_inicio !== null && (
-                                <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#556C77]">
+                                <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium tabular-nums text-[#48636E]">
                                   Día {evItem.dia_inicio}
                                 </span>
                               )}
@@ -1398,14 +1712,14 @@ export function ConsultationWorkspace({
                                 </span>
                               )}
                             </div>
-                            <p className="text-sm font-medium text-[#0E2630]">
+                            <p className="text-sm font-medium text-[#071A21]">
                               {evItem.descripcion}
                             </p>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
                             {evItem.valor_medido && (
-                              <span className="rounded-lg border border-[#DCE5E9] bg-[#F7FAFB] px-2.5 py-1 font-mono text-xs font-semibold tabular-nums text-[#0E2630]">
+                              <span className="rounded-lg bg-white px-2.5 py-1 text-xs font-semibold tabular-nums text-[#071A21]">
                                 {evItem.valor_medido}
                                 {evItem.unidad && evItem.unidad !== "no_aplica"
                                   ? ` ${evItem.unidad}`
@@ -1413,7 +1727,7 @@ export function ConsultationWorkspace({
                               </span>
                             )}
                             <span
-                              className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${formatResultBadge(
+                              className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${formatResultBadge(
                                 evItem.resultado
                               )}`}
                             >
@@ -1433,26 +1747,26 @@ export function ConsultationWorkspace({
                     return (
                       <article
                         key={riskItem.id}
-                        className={`rounded-xl border p-4 ${getRevealedAccentClass(
+                        className={`rounded-2xl p-4 ${getRevealedAccentClass(
                           riskItem.valor
                         )}`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="space-y-1">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 font-mono text-[11px] text-[#3B525E]">
+                              <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] text-[#38535E]">
                                 {riskItem.id}
                               </span>
-                              <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 text-[11px] capitalize text-[#556C77]">
+                              <span className="rounded-md bg-white px-2 py-0.5 text-[11px] capitalize text-[#48636E]">
                                 {riskItem.subcategoria}
                               </span>
                             </div>
-                            <p className="text-sm font-medium text-[#0E2630]">
+                            <p className="text-sm font-medium text-[#071A21]">
                               {riskItem.descripcion}
                             </p>
                           </div>
                           <span
-                            className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${formatResultBadge(
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${formatResultBadge(
                               riskItem.valor
                             )}`}
                           >
@@ -1470,31 +1784,31 @@ export function ConsultationWorkspace({
                   return (
                     <article
                       key={stItem.id}
-                      className={`rounded-xl border p-4 ${getRevealedAccentClass(
+                      className={`rounded-2xl p-4 ${getRevealedAccentClass(
                         stItem.valor_declarado
                       )}`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 font-mono text-[11px] text-[#3B525E]">
+                            <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] text-[#38535E]">
                               {stItem.id}
                             </span>
-                            <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 text-[11px] font-medium capitalize text-[#3B525E]">
+                            <span className="rounded-md bg-white px-2 py-0.5 text-[11px] font-medium capitalize text-[#38535E]">
                               Fuente: {stItem.fuente}
                             </span>
                             {stItem.momento_temporal && (
-                              <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 font-mono text-[11px] text-[#556C77]">
+                              <span className="rounded-md bg-white px-2 py-0.5 font-mono text-[11px] text-[#48636E]">
                                 {stItem.momento_temporal}
                               </span>
                             )}
                           </div>
-                          <p className="text-sm italic leading-relaxed text-[#0E2630]">
+                          <p className="text-sm italic leading-relaxed text-[#071A21]">
                             &ldquo;{stItem.texto}&rdquo;
                           </p>
                         </div>
                         <span
-                          className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold capitalize ${formatResultBadge(
+                          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${formatResultBadge(
                             stItem.valor_declarado
                           )}`}
                         >
@@ -1507,295 +1821,27 @@ export function ConsultationWorkspace({
               )}
             </div>
           </section>
-        </div>
 
-        <aside className="space-y-6 lg:col-span-5">
-          {session.requiere_referencia && (
-            <section
-              role="status"
-              aria-label="Referencia médica prioritaria"
-              className="rounded-2xl border border-[#BE123C]/30 bg-[#FFF1F2] p-4 text-xs text-[#9F1239]"
-            >
-              <p className="flex items-center gap-2 font-semibold">
-                <ShieldAlert className="h-4 w-4 shrink-0" strokeWidth={1.75} />
-                <span>Referencia médica prioritaria</span>
-              </p>
-              <ul className="mt-2 space-y-1">
-                {(session.alarmas ?? []).map((alarma) => (
-                  <li
-                    key={`${alarma.evidencia_id}-${alarma.regla_id}`}
-                    className="font-mono text-[11px]"
-                  >
-                    {alarma.evidencia_id} → {alarma.regla_id}
-                  </li>
-                ))}
-              </ul>
-              {(session.complicaciones ?? []).length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {(session.complicaciones ?? []).map((comp) => (
-                    <span
-                      key={`${comp.regla_id}-${comp.complicacion_id}`}
-                      className="rounded-md border border-[#BE123C]/30 bg-white px-2 py-0.5 font-mono text-[10px]"
-                    >
-                      {comp.complicacion_id}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </section>
-          )}
-
-          {contradictions.length > 0 && (
-            <section
-              aria-label="Contradicciones clínicas"
-              className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <p className="flex items-center gap-2 font-semibold">
-                  <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700" strokeWidth={1.75} />
-                  <span>Contradicciones detectadas (SWI-Prolog)</span>
-                </p>
-                <span className="rounded-full border border-amber-300 bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-900">
-                  {contradictions.length}
-                </span>
-              </div>
-              <ul className="mt-2.5 space-y-2">
-                {contradictions.map((item) => (
-                  <li
-                    key={`${item.regla_id}-${item.id_1}-${item.id_2}`}
-                    className="rounded-xl border border-amber-200 bg-white p-2.5 text-[11px]"
-                  >
-                    <p className="font-semibold text-amber-950">
-                      {item.tipo === "declaracion_vs_evidencia"
-                        ? "Declaración vs Evidencia"
-                        : "Declaración vs Declaración"}
-                      {" · "}
-                      <span className="font-mono">{item.id_1}</span> /{" "}
-                      <span className="font-mono">{item.id_2}</span>
-                    </p>
-                    <p className="mt-1 text-[#3B525E]">
-                      Motivo: <span className="font-mono">{item.motivo}</span> · Regla:{" "}
-                      <span className="font-mono">{item.regla_id}</span>
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
-          <section className="rounded-2xl border border-[#DCE5E9] bg-white p-6">
-            <div className="flex items-center justify-between gap-2 border-b border-[#EDF2F4] pb-3">
-              <div className="flex items-center gap-2">
-                <Cpu className="h-4 w-4 text-[#104B5A]" strokeWidth={1.75} />
-                <h2 className="text-sm font-semibold text-[#0E2630]">
-                  Hipótesis y Explicación (SWI-Prolog)
-                </h2>
-              </div>
-              <span
-                className={`rounded-full border px-2.5 py-0.5 font-mono text-[10px] font-medium ${
-                  session.status === "open"
-                    ? "border-[#DCE5E9] bg-[#F7FAFB] text-[#556C77]"
-                    : "border-[#104B5A]/25 bg-[#EDF5F7] text-[#104B5A]"
-                }`}
-              >
-                {session.status === "open" ? "En vivo" : "Congelada"}
-              </span>
-            </div>
-
-            <div className="mt-4 space-y-3.5">
-              {diagnosticoProlog && (() => {
-                const diagMeta =
-                  GLOBAL_DIAG_META[diagnosticoProlog.estado_diagnostico] ??
-                  GLOBAL_DIAG_META.evidencia_insuficiente;
-                const probLabel =
-                  PROBABILITY_LABELS[diagnosticoProlog.nivel_probabilidad] ??
-                  diagnosticoProlog.nivel_probabilidad;
-
-                return (
-                  <div
-                    className={`rounded-xl border p-3.5 text-xs ${diagMeta.containerClass}`}
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span
-                        className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${diagMeta.badgeClass}`}
-                      >
-                        {diagMeta.label}
-                      </span>
-                      <span className="rounded-full border border-[#DCE5E9] bg-white px-2.5 py-0.5 font-mono text-[10px] font-medium text-[#3B525E]">
-                        Probabilidad: {probLabel}
-                      </span>
-                    </div>
-                    <p className="mt-2 font-semibold text-[#0E2630]">
-                      {diagnosticoProlog.diagnostico_probable !== "ninguno"
-                        ? diagnosticoProlog.diagnostico_probable_nombre ??
-                          diagnosticoProlog.diagnostico_probable
-                        : diagnosticoProlog.estado_diagnostico === "empate_clinico"
-                          ? "Más de una candidata compatible con la evidencia actual."
-                          : "Continúa revelando hallazgos para definir un diagnóstico probable."}
-                    </p>
-                    {diagnosticoProlog.reglas_activadas.length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {diagnosticoProlog.reglas_activadas.map((rule) => (
-                          <span
-                            key={rule}
-                            className="rounded-md border border-[#DCE5E9] bg-white px-1.5 py-0.5 font-mono text-[10px] text-[#3B525E]"
-                          >
-                            {rule}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-
-              {session.evaluacion_prolog.map((cand) => {
-                const statusMeta =
-                  CANDIDATE_STATUS_META[cand.estado] ??
-                  CANDIDATE_STATUS_META.evidencia_insuficiente;
-                const StatusIcon = statusMeta.icon;
-                const probCandLabel = cand.nivel_probabilidad
-                  ? PROBABILITY_LABELS[cand.nivel_probabilidad] ??
-                    cand.nivel_probabilidad
-                  : null;
-
-                return (
-                  <article
-                    key={cand.id}
-                    className={`rounded-xl border p-4 ${statusMeta.cardClass}`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div>
-                        <h3 className="text-sm font-semibold text-[#0E2630]">
-                          {cand.nombre}
-                        </h3>
-                        <p className="font-mono text-[11px] text-[#556C77]">
-                          {cand.id}
-                        </p>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {probCandLabel && cand.puntaje_academico !== undefined && cand.puntaje_academico > 0 && (
-                          <span className="rounded-full border border-[#DCE5E9] bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-[#104B5A]">
-                            {probCandLabel} · {cand.puntaje_academico}/100
-                          </span>
-                        )}
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.badgeClass}`}
-                        >
-                          <StatusIcon className="h-3 w-3" strokeWidth={2} />
-                          <span>{statusMeta.label}</span>
-                        </span>
-                      </div>
-                    </div>
-
-                    <p className="mt-2.5 text-xs leading-relaxed text-[#3B525E]">
-                      {cand.explicacion}
-                    </p>
-
-                    {cand.motivos_descarte && cand.motivos_descarte.length > 0 && (
-                      <div className="mt-2.5">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#BE123C]">
-                          Motivos de descarte
-                        </p>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {cand.motivos_descarte.map((mot) => (
-                            <span
-                              key={mot}
-                              className="rounded-md border border-[#BE123C]/25 bg-white px-2 py-0.5 font-mono text-[10px] text-[#BE123C]"
-                            >
-                              {mot}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {cand.criterios_cumplidos.length > 0 && (
-                      <div className="mt-2.5">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#0F766E]">
-                          Criterios cumplidos
-                        </p>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {cand.criterios_cumplidos.map((crit) => (
-                            <span
-                              key={crit}
-                              className="rounded-md border border-[#0F766E]/25 bg-white px-2 py-0.5 font-mono text-[10px] text-[#0F766E]"
-                            >
-                              {crit}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {cand.evidencias_clave.length > 0 && (
-                      <div className="mt-2.5">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#556C77]">
-                          Evidencias clave reveladas
-                        </p>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {cand.evidencias_clave.map((evidenceId) => (
-                            <span
-                              key={evidenceId}
-                              className="rounded-md border border-[#DCE5E9] bg-white px-2 py-0.5 font-mono text-[10px] text-[#3B525E]"
-                            >
-                              {evidenceId}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {(cand.estado === "evidencia_insuficiente" ||
-                      cand.tiene_criterios_ocultos_pendientes) && (
-                      <p className="mt-2.5 text-[11px] font-medium text-[#556C77]">
-                        Requiere más hallazgos clínicos del expediente.
-                      </p>
-                    )}
-
-                    {cand.reglas_activadas.length > 0 && (
-                      <div className="mt-2.5 border-t border-[#DCE5E9]/70 pt-2">
-                        <p className="text-[10px] font-semibold uppercase tracking-wider text-[#556C77]">
-                          Reglas activadas
-                        </p>
-                        <div className="mt-1 flex flex-wrap gap-1">
-                          {cand.reglas_activadas.map((rule) => (
-                            <span
-                              key={rule}
-                              className="rounded-md bg-[#0E2630] px-2 py-0.5 font-mono text-[10px] text-white"
-                            >
-                              {rule}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="rounded-2xl border border-[#DCE5E9] bg-white p-6">
-            <div className="flex items-center justify-between gap-2 border-b border-[#EDF2F4] pb-3">
+          <section className="rounded-3xl bg-white/95 p-6 shadow-[0_14px_38px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm">
+            <div className="flex items-center justify-between gap-2 pb-3">
               <div className="flex items-center gap-2">
                 <History
-                  className="h-4 w-4 text-[#104B5A]"
-                  strokeWidth={1.75}
+                  className="h-4 w-4 text-[#0BB59B]"
+                  strokeWidth={1.85}
                 />
-                <h2 className="text-sm font-semibold text-[#0E2630]">
+                <h2 className="font-display text-base font-bold text-[#071A21]">
                   Bitácora de hallazgos revelados
                 </h2>
               </div>
-              <span className="font-mono text-xs tabular-nums text-[#556C77]">
+              <span className="rounded-full bg-[#EFF7F6] px-3 py-0.5 text-xs font-semibold tabular-nums text-[#0B6B5F]">
                 {session.actions_count ?? session.bitacora.length} registro(s)
               </span>
             </div>
 
             {session.bitacora.length === 0 ? (
-              <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-4 text-xs text-[#556C77]">
+              <div className="mt-2 flex items-center gap-2.5 rounded-2xl bg-[#F4FAF9] p-4 text-xs text-[#48636E]">
                 <AlertTriangle
-                  className="h-4 w-4 shrink-0 text-[#556C77]"
+                  className="h-4 w-4 shrink-0 text-[#0BB59B]"
                   strokeWidth={1.75}
                 />
                 <span>
@@ -1804,26 +1850,26 @@ export function ConsultationWorkspace({
                 </span>
               </div>
             ) : (
-              <ol className="mt-4 max-h-80 space-y-2.5 overflow-y-auto pr-1">
+              <ol className="mt-2 max-h-[250px] space-y-2.5 overflow-y-auto pr-1">
                 {session.bitacora.map((entry) => (
                   <li
                     key={`${entry.sequence_order}-${entry.target_id}`}
-                    className="flex items-start justify-between gap-3 rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-3 text-xs"
+                    className="flex items-start justify-between gap-3 rounded-2xl bg-[#F4FAF9] p-3.5 text-xs"
                   >
                     <div className="flex items-start gap-2.5">
-                      <span className="rounded-md bg-[#0E2630] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-white">
+                      <span className="rounded-md bg-[#071A21] px-2 py-0.5 font-mono text-[10px] font-semibold tabular-nums text-white">
                         #{String(entry.sequence_order).padStart(2, "0")}
                       </span>
                       <div>
-                        <p className="font-medium text-[#0E2630]">
+                        <p className="font-medium text-[#071A21]">
                           {entry.resumen}
                         </p>
-                        <p className="mt-0.5 font-mono text-[10px] text-[#556C77]">
+                        <p className="mt-0.5 font-mono text-[10px] text-[#48636E]">
                           {entry.categoria} · {entry.target_id}
                         </p>
                       </div>
                     </div>
-                    <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#556C77]">
+                    <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#48636E]">
                       {formatTimeOnlyGT(entry.created_at)}
                     </span>
                   </li>
@@ -1831,62 +1877,66 @@ export function ConsultationWorkspace({
               </ol>
             )}
           </section>
-        </aside>
+        </div>
       </div>
+        </div>
+      </section>
 
       {showFinishModal && session.status === "open" && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="finish-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E2630]/60 p-4 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#071A21]/55 p-4 backdrop-blur-sm"
         >
-          <div className="w-full max-w-lg rounded-2xl border border-[#DCE5E9] bg-white p-6">
-            <div className="flex items-start justify-between gap-4 border-b border-[#EDF2F4] pb-4">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#104B5A]">
-                  Cierre de sesión clínica
-                </p>
-                <h2
-                  id="finish-modal-title"
-                  className="mt-1 text-lg font-semibold text-[#0E2630]"
-                >
-                  Finalizar y emitir diagnóstico
-                </h2>
-                <p className="mt-0.5 text-xs text-[#556C77]">
-                  Al confirmar, el reloj se detendrá, se congelará la bitácora y
-                  SWI-Prolog registrará el informe final inmutable.
-                </p>
+          <div className="w-full max-w-lg rounded-3xl bg-white p-7 shadow-[0_28px_70px_-16px_rgba(7,26,33,0.3)] sm:p-8">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E8FAF7] text-[#0BB59B]">
+                  <ClipboardCheck className="h-5 w-5" strokeWidth={1.85} />
+                </div>
+                <div>
+                  <h2
+                    id="finish-modal-title"
+                    className="font-display text-lg font-bold text-[#071A21]"
+                  >
+                    Finalizar y emitir diagnóstico
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-[#5C747E]">
+                    Al confirmar se congelarán la bitácora y el reloj, y SWI-Prolog
+                    registrará el informe final inmutable.
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 disabled={submittingFinish}
                 onClick={() => setShowFinishModal(false)}
                 aria-label="Cerrar modal"
-                className="rounded-lg border border-[#DCE5E9] p-1.5 text-[#556C77] hover:bg-[#F7FAFB] hover:text-[#0E2630] disabled:opacity-50"
+                className="rounded-full p-1.5 text-[#5C747E] transition-colors hover:bg-[#F3F8F9] hover:text-[#071A21] disabled:opacity-50"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </div>
 
-            <form onSubmit={(e) => void handleConfirmFinish(e)} className="mt-4 space-y-4">
-              <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-3.5 text-xs">
+            <form onSubmit={(e) => void handleConfirmFinish(e)} className="mt-6 space-y-5">
+              <div className="grid grid-cols-2 gap-3 rounded-2xl border border-[#E5EFF1] bg-[#FAFCFC] px-4 py-3 text-xs">
                 <div>
-                  <span className="text-[#556C77]">Acciones registradas</span>
-                  <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#0E2630]">
+                  <span className="text-[#5C747E]">Acciones registradas</span>
+                  <p className="mt-0.5 text-sm font-bold tabular-nums text-[#071A21]">
                     {session.actions_count ?? session.bitacora.length} hallazgo(s)
                   </p>
                 </div>
                 <div>
-                  <span className="text-[#556C77]">Tiempo transcurrido</span>
-                  <p className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-[#0E2630]">
+                  <span className="text-[#5C747E]">Tiempo transcurrido</span>
+                  <p className="mt-0.5 text-sm font-bold tabular-nums text-[#071A21]">
                     {formatDurationMMSS(elapsedSeconds)}
                   </p>
                 </div>
               </div>
 
               <div>
-                <p className="text-xs font-semibold text-[#0E2630]">
+                <p className="text-xs font-semibold text-[#071A21]">
                   Diagnóstico principal propuesto
                 </p>
                 <div className="mt-2 grid gap-2">
@@ -1895,10 +1945,10 @@ export function ConsultationWorkspace({
                     return (
                       <label
                         key={cand.id}
-                        className={`flex cursor-pointer items-center justify-between rounded-xl border px-3.5 py-2.5 text-xs transition-colors ${
+                        className={`flex cursor-pointer items-center justify-between rounded-2xl border px-4 py-3 text-xs transition-all ${
                           checked
-                            ? "border-[#104B5A] bg-[#EDF5F7] text-[#0E2630]"
-                            : "border-[#DCE5E9] bg-white text-[#3B525E] hover:bg-[#F7FAFB]"
+                            ? "border-[#0BB59B] bg-[#F4FCFA] text-[#071A21] ring-2 ring-[#0BB59B]/20"
+                            : "border-[#DCE8EB] bg-white text-[#38535E] hover:border-[#B6D0D6]"
                         }`}
                       >
                         <span className="flex items-center gap-2.5">
@@ -1909,13 +1959,13 @@ export function ConsultationWorkspace({
                             checked={checked}
                             disabled={submittingFinish}
                             onChange={() => setSelectedDiagnosis(cand.id)}
-                            className="h-3.5 w-3.5 accent-[#104B5A]"
+                            className="h-3.5 w-3.5 accent-[#0BB59B]"
                           />
-                          <span className="font-semibold text-[#0E2630]">
+                          <span className="font-semibold text-[#071A21]">
                             {cand.nombre}
                           </span>
                         </span>
-                        <span className="font-mono text-[11px] text-[#556C77]">
+                        <span className="font-mono text-[11px] text-[#5C747E]">
                           {cand.id}
                         </span>
                       </label>
@@ -1927,7 +1977,7 @@ export function ConsultationWorkspace({
               <div>
                 <label
                   htmlFor="clinical-notes-input"
-                  className="block text-xs font-semibold text-[#0E2630]"
+                  className="block text-xs font-semibold text-[#071A21]"
                 >
                   Nota clínica breve (opcional)
                 </label>
@@ -1939,26 +1989,26 @@ export function ConsultationWorkspace({
                   value={clinicalNotes}
                   onChange={(e) => setClinicalNotes(e.target.value)}
                   placeholder="Resume brevemente los hallazgos que respaldan tu diagnóstico..."
-                  className="mt-1.5 w-full rounded-xl border border-[#DCE5E9] bg-white px-3 py-2 text-xs text-[#0E2630] placeholder:text-[#8CA0AA] focus:border-[#104B5A] focus:outline-none"
+                  className="mt-1.5 w-full rounded-2xl border border-[#DCE8EB] bg-white px-3.5 py-2.5 text-xs text-[#071A21] placeholder:text-[#8CA0AA] outline-none transition-all focus:border-[#0BB59B] focus:ring-2 focus:ring-[#0BB59B]/20"
                 />
               </div>
 
               {finishError && (
                 <div
                   role="alert"
-                  className="flex items-start gap-2 rounded-xl border border-[#BE123C]/30 bg-[#FFF1F2] p-3 text-xs text-[#9F1239]"
+                  className="flex items-start gap-2 rounded-2xl bg-[#FFF1F2] p-3.5 text-xs text-[#9F1239]"
                 >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" strokeWidth={1.75} />
                   <span>{finishError}</span>
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[#EDF2F4] pt-4">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
                   disabled={submittingFinish}
                   onClick={() => setShowFinishModal(false)}
-                  className="rounded-xl border border-[#DCE5E9] bg-white px-4 py-2 text-xs font-semibold text-[#0E2630] hover:bg-[#F7FAFB] disabled:opacity-50"
+                  className="rounded-full border border-[#DCE8EB] bg-white px-5 py-2 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#F3F8F9] disabled:opacity-50"
                 >
                   Cancelar
                 </button>
@@ -1967,7 +2017,7 @@ export function ConsultationWorkspace({
                   disabled={
                     submittingFinish || hasPendingAsyncAction || !selectedDiagnosis
                   }
-                  className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#0BB59B] px-5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#099B84] disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {submittingFinish ? (
                     <>
