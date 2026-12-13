@@ -41,7 +41,7 @@ export function StartCaseSessionButton({
         type="button"
         disabled={loading}
         onClick={() => void handleStart()}
-        className="inline-flex items-center gap-2.5 rounded-xl bg-[#104B5A] py-2.5 pl-4 pr-3 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945] disabled:cursor-wait disabled:opacity-70"
+        className="inline-flex items-center gap-2.5 rounded-full bg-[#0BB59B] py-2.5 pl-5 pr-3 text-xs font-semibold text-white shadow-md shadow-[#0BB59B]/20 transition-colors hover:bg-[#099B84] disabled:cursor-wait disabled:opacity-70"
       >
         {loading ? (
           <>

@@ -4,8 +4,10 @@ Sistema experto académico (Laboratorio de IA 1, vacaciones de diciembre 2026) q
 
 - Alcance, EDT y arquitectura: [docs/alcance.md](docs/alcance.md)
 - Manual técnico, componentes y diagramas: [docs/arquitectura-tecnica.md](docs/arquitectura-tecnica.md)
+- Arquitectura lógica, diccionario Prolog y mapa de conceptos: [docs/arquitectura-conocimiento.md](docs/arquitectura-conocimiento.md)
 - Matriz de aceptación: [docs/matriz-aceptacion.md](docs/matriz-aceptacion.md)
 - Validación final del paquete B38: [docs/qa/validacion-paquete-entrega.md](docs/qa/validacion-paquete-entrega.md)
+- Revisión independiente y último filtro de QA B34: [docs/qa/revision-qa-final.md](docs/qa/revision-qa-final.md)
 - Informe de participación y evidencias de milestones: [docs/informe-participacion.md](docs/informe-participacion.md)
 - Evolución visual del tablero M1–M4: [capturas cronológicas](docs/evidencias/kanban/evolucion-milestones.md)
 - Grabaciones de milestones en Drive: [carpeta compartida (M0–M3)](https://drive.google.com/drive/folders/1R3SIi4wSFmDJbRJPHwljaPs-q2t90FlX). Se verificaron cuatro videos, uno por M0, M1, M2 y M3; no se encontró una grabación de M4.

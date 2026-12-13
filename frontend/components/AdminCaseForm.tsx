@@ -834,36 +834,57 @@ export function AdminCaseForm({
   ];
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl border border-[#DCE5E9] bg-white p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2">
-            <Link
-              href="/admin/casos"
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#526B77] hover:text-[#104B5A]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Volver al listado de casos</span>
-            </Link>
-            <h1 className="text-2xl font-semibold tracking-tight text-[#0E2630]">
+    <div className="w-full">
+      {/* Cabecera oscura de edición/creación */}
+      <section className="w-full bg-[#06181C] py-8 text-white sm:py-10">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-start justify-between gap-5 px-4 sm:px-6 lg:px-10">
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded-full bg-[#0BB59B]/20 px-3 py-0.5 text-xs font-semibold text-[#14D3B4]">
+                {mode === "create" ? "Alta de expediente" : "Edición de expediente"}
+              </span>
+              {form.case.id && (
+                <span className="rounded-lg bg-white/10 px-2.5 py-0.5 font-mono text-xs text-slate-200">
+                  {form.case.id}
+                </span>
+              )}
+              {mode === "edit" && sessionsCount > 0 && (
+                <span className="rounded-full bg-[#0B232B] px-3 py-0.5 font-mono text-xs font-medium text-[#14D3B4]">
+                  {sessionsCount} sesión(es) histórica(s) asociada(s)
+                </span>
+              )}
+            </div>
+            <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
               {mode === "create"
                 ? "Nuevo caso clínico y paciente"
                 : `Editar expediente · ${caseId ?? form.case.id}`}
             </h1>
-            <p className="max-w-3xl text-sm leading-relaxed text-[#556C77]">
+            <p className="max-w-3xl text-sm leading-relaxed text-slate-300">
               {mode === "create"
                 ? "Completa los datos del caso, perfil del paciente, candidatas y elementos clínicos investigables."
                 : "Actualiza los datos preservando identificadores estables del caso, del paciente y de los hallazgos persistidos."}
             </p>
           </div>
 
-          {mode === "edit" && sessionsCount > 0 && (
-            <span className="rounded-full border border-[#104B5A]/25 bg-[#EDF5F7] px-3 py-1 font-mono text-xs font-medium text-[#104B5A]">
-              {sessionsCount} sesión(es) histórica(s) asociada(s)
-            </span>
-          )}
+          <Link
+            href="/admin/casos"
+            className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-white/20"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" strokeWidth={1.75} />
+            <span>Volver al listado de casos</span>
+          </Link>
         </div>
       </section>
+
+      <section className="relative min-h-[calc(100vh-220px)] w-full overflow-hidden bg-[#F5FBFA] py-8 sm:py-10">
+        <img
+          src="/images/fondo_grafos.jpeg"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-50"
+        />
+
+        <div className="relative z-10 mx-auto max-w-[1440px] space-y-6 px-4 sm:px-6 lg:px-10">
 
       {needsAuth && (
         <div className="space-y-4">
@@ -987,7 +1008,7 @@ export function AdminCaseForm({
           <div
             role="tablist"
             aria-label="Secciones del expediente administrativo"
-            className="flex flex-wrap gap-1.5 rounded-2xl border border-[#DCE5E9] bg-[#EEF3F5] p-1.5"
+            className="flex flex-wrap items-center justify-start gap-2"
           >
             {tabs.map((tab) => {
               const Icon = tab.icon;
@@ -1001,20 +1022,23 @@ export function AdminCaseForm({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => setActiveTab(tab.key)}
-                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                  className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-xs font-semibold transition-all duration-300 ease-out ${
                     isActive
-                      ? "bg-[#0E2630] text-white"
-                      : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
+                      ? "bg-[#071A21] text-white shadow-md scale-[1.02]"
+                      : "bg-white text-[#071A21] shadow-sm hover:bg-[#EDF7F5] hover:text-[#0B6B5F]"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+                  <Icon
+                    className={`h-3.5 w-3.5 shrink-0 ${isActive ? "text-[#14D3B4]" : "text-[#0BB59B]"}`}
+                    strokeWidth={1.85}
+                  />
                   <span>{tab.label}</span>
                   {tab.count !== undefined && (
                     <span
                       className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
                         isActive
                           ? "bg-white/15 text-white"
-                          : "bg-white text-[#556C77]"
+                          : "bg-[#F3F8F9] text-[#48636E]"
                       }`}
                     >
                       {tab.count}
@@ -1030,13 +1054,15 @@ export function AdminCaseForm({
             })}
           </div>
 
-          <section className="rounded-2xl border border-[#DCE5E9] bg-white p-6">
+          <section className="rounded-3xl bg-white/95 p-6 shadow-[0_16px_42px_-16px_rgba(7,26,33,0.12)] backdrop-blur-sm sm:p-8">
             {activeTab === "general" && (
               <div className="space-y-8">
                 <div className="space-y-4">
-                  <h2 className="border-b border-[#EDF2F4] pb-2 text-base font-semibold text-[#0E2630]">
-                    Datos del caso clínico
-                  </h2>
+                  <div className="rounded-2xl bg-[#071A21] px-5 py-3 text-white">
+                    <h2 className="font-display text-sm font-bold tracking-wide">
+                      Datos del caso clínico
+                    </h2>
+                  </div>
 
                   <div className="grid gap-4 md:grid-cols-3">
                     <div>
@@ -1190,9 +1216,11 @@ export function AdminCaseForm({
                 </div>
 
                 <div className="space-y-4">
-                  <h2 className="border-b border-[#EDF2F4] pb-2 text-base font-semibold text-[#0E2630]">
-                    Perfil del paciente ficticio
-                  </h2>
+                  <div className="rounded-2xl bg-[#071A21] px-5 py-3 text-white">
+                    <h2 className="font-display text-sm font-bold tracking-wide">
+                      Perfil del paciente ficticio
+                    </h2>
+                  </div>
 
                   <div className="grid gap-4 md:grid-cols-5">
                     <div className="md:col-span-2">
@@ -2330,10 +2358,10 @@ export function AdminCaseForm({
             )}
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#DCE5E9] bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl bg-[#06181C] p-5 text-white shadow-[0_14px_34px_-14px_rgba(7,26,33,0.35)]">
             <Link
               href="/admin/casos"
-              className="rounded-xl border border-[#DCE5E9] bg-white px-4 py-2.5 text-xs font-semibold text-[#0E2630] hover:bg-[#F7FAFB]"
+              className="rounded-full bg-white/10 px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-white/20"
             >
               Cancelar
             </Link>
@@ -2341,7 +2369,7 @@ export function AdminCaseForm({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-5 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945] disabled:cursor-wait disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-full bg-[#0BB59B] px-6 py-2.5 text-xs font-semibold text-white shadow-md shadow-[#0BB59B]/20 transition-colors hover:bg-[#099B84] disabled:cursor-wait disabled:opacity-60"
             >
               {saving ? (
                 <>
@@ -2362,6 +2390,8 @@ export function AdminCaseForm({
           </div>
         </form>
       )}
+        </div>
+      </section>
     </div>
   );
 }

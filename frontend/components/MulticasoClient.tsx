@@ -203,29 +203,30 @@ export default function MulticasoClient({
   const isOpen = selected?.status === "open";
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {error ? (
         <div
           role="alert"
-          className="rounded-xl border border-[#BE123C]/30 bg-[#FFF1F2] px-4 py-3 text-sm text-[#9F1239]"
+          className="rounded-2xl bg-[#FFF1F2] px-5 py-4 text-sm text-[#9F1239] shadow-sm"
         >
           {error}
         </div>
       ) : null}
 
       {loading ? (
-        <section className="rounded-2xl border border-[#E2E8EC] bg-white p-10 text-center text-sm text-[#556C77]">
+        <section className="rounded-3xl bg-white/95 p-10 text-center text-sm text-[#48636E] shadow-[0_14px_38px_-16px_rgba(7,26,33,0.1)]">
           Cargando rondas multicaso…
         </section>
       ) : !selected ? (
-        <section className="rounded-2xl border border-[#E2E8EC] bg-white p-10 text-center">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EDF5F7] text-[#104B5A]">
-            <Layers className="h-6 w-6" strokeWidth={1.75} />
-          </span>
-          <h2 className="mt-4 text-base font-semibold text-[#0E2630]">
+        <section className="rounded-3xl bg-white/95 p-12 text-center shadow-[0_16px_42px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm">
+          <Layers
+            className="mx-auto h-10 w-10 text-[#0BB59B]"
+            strokeWidth={1.65}
+          />
+          <h2 className="mt-4 font-display text-xl font-bold text-[#071A21]">
             No hay una ronda multicaso abierta
           </h2>
-          <p className="mx-auto mt-1.5 max-w-lg text-sm leading-relaxed text-[#556C77]">
+          <p className="mx-auto mt-2 max-w-lg text-sm leading-relaxed text-[#48636E]">
             Una ronda agrupa varios casos clínicos, cada uno en su propia sesión,
             y resume aciertos, tiempo y puntaje de los casos que cierres.
           </p>
@@ -233,7 +234,7 @@ export default function MulticasoClient({
             type="button"
             onClick={handleCreateRound}
             disabled={busy !== null}
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#0B3945] disabled:opacity-60"
+            className="mt-7 inline-flex items-center gap-2 rounded-full bg-[#0BB59B] px-6 py-3 text-xs font-semibold text-white shadow-md shadow-[#0BB59B]/20 transition-colors hover:bg-[#099B84] disabled:opacity-60"
           >
             <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>{busy === "crear" ? "Abriendo ronda…" : "Iniciar ronda"}</span>
@@ -242,38 +243,38 @@ export default function MulticasoClient({
       ) : (
         <>
           <section
-            className="rounded-2xl border border-[#E2E8EC] bg-white p-6"
+            className="rounded-3xl bg-white/95 p-7 shadow-[0_16px_42px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm sm:p-8"
             data-testid="multicaso-ronda"
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wider text-[#104B5A]">
+                <p className="text-xs font-semibold text-[#0B6B5F]">
                   Ronda {shortId(selected.id)}
                 </p>
-                <h2 className="mt-1 flex items-center gap-2 text-lg font-semibold text-[#0E2630]">
+                <h2 className="mt-1 flex items-center gap-2.5 font-display text-xl font-bold text-[#071A21]">
                   <span>Estadísticas de la ronda</span>
                   <span
                     data-testid="multicaso-estado"
-                    className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                    className={`rounded-full px-3 py-0.5 text-xs font-semibold ${
                       isOpen
-                        ? "border-[#0F766E]/30 bg-[#F0FDFA] text-[#0F766E]"
-                        : "border-[#DCE5E9] bg-[#F7FAFB] text-[#3B525E]"
+                        ? "bg-[#E6F9F6] text-[#0B6B5F]"
+                        : "bg-[#EFF5F6] text-[#38535E]"
                     }`}
                   >
                     {isOpen ? "Abierta" : "Cerrada"}
                   </span>
                 </h2>
-                <p className="mt-1 text-xs text-[#556C77]">
+                <p className="mt-1 text-xs text-[#48636E]">
                   Creada {formatDateTimeGT(selected.created_at)}. Solo cuentan los
                   casos cerrados.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2.5">
                 <button
                   type="button"
                   onClick={() => void load(selected.id)}
                   disabled={busy !== null}
-                  className="inline-flex items-center gap-2 rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] px-4 py-2 text-xs font-semibold text-[#0E2630] hover:bg-[#E7EEF1] disabled:opacity-60"
+                  className="inline-flex items-center gap-2 rounded-full bg-[#EFF7F6] px-4 py-2 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#DFF3F0] disabled:opacity-60"
                 >
                   <RefreshCw className="h-3.5 w-3.5" strokeWidth={1.75} />
                   <span>Actualizar</span>
@@ -283,7 +284,7 @@ export default function MulticasoClient({
                     type="button"
                     onClick={handleFinishRound}
                     disabled={busy !== null}
-                    className="inline-flex items-center gap-2 rounded-xl border border-[#BE123C]/30 bg-[#FFF1F2] px-4 py-2 text-xs font-semibold text-[#BE123C] hover:bg-[#FFE4E6] disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#FFF1F2] px-4 py-2 text-xs font-semibold text-[#BE123C] transition-colors hover:bg-[#FFE4E6] disabled:opacity-60"
                   >
                     <Lock className="h-3.5 w-3.5" strokeWidth={1.75} />
                     <span>{busy === "cerrar" ? "Cerrando…" : "Cerrar ronda"}</span>
@@ -293,7 +294,7 @@ export default function MulticasoClient({
                     type="button"
                     onClick={handleCreateRound}
                     disabled={busy !== null}
-                    className="inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B3945] disabled:opacity-60"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#0BB59B] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#099B84] disabled:opacity-60"
                   >
                     <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
                     <span>Iniciar nueva ronda</span>
@@ -303,7 +304,7 @@ export default function MulticasoClient({
             </div>
 
             {stats ? (
-              <dl className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <dl className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {[
                   {
                     id: "resueltos",
@@ -332,15 +333,15 @@ export default function MulticasoClient({
                 ].map((card) => (
                   <div
                     key={card.id}
-                    className="rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-4"
+                    className="rounded-2xl bg-[#F2FAF9] p-5"
                   >
-                    <dt className="flex items-center gap-2 text-xs font-semibold text-[#556C77]">
-                      <card.icon className="h-4 w-4 text-[#104B5A]" strokeWidth={1.75} />
+                    <dt className="flex items-center gap-2 text-xs font-semibold text-[#48636E]">
+                      <card.icon className="h-4 w-4 text-[#0BB59B]" strokeWidth={1.85} />
                       <span>{card.label}</span>
                     </dt>
                     <dd
                       data-testid={`multicaso-stat-${card.id}`}
-                      className="mt-1 text-xl font-semibold text-[#0E2630]"
+                      className="mt-1.5 font-display text-2xl font-bold tabular-nums text-[#071A21]"
                     >
                       {card.value}
                     </dd>
@@ -352,7 +353,7 @@ export default function MulticasoClient({
             {stats ? (
               <p
                 data-testid="multicaso-desglose"
-                className="mt-3 text-xs text-[#556C77]"
+                className="mt-4 text-xs text-[#48636E]"
               >
                 Aciertos {stats.aciertos} · Parciales {stats.parciales} · Desaciertos{" "}
                 {stats.desaciertos} · Evidencia insuficiente {stats.evidencia_insuficiente} ·
@@ -362,25 +363,25 @@ export default function MulticasoClient({
               </p>
             ) : null}
 
-            <div className="mt-5 overflow-x-auto">
+            <div className="mt-6 overflow-x-auto">
               {selected.sesiones.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-[#DCE5E9] p-4 text-center text-sm text-[#556C77]">
+                <p className="rounded-2xl bg-[#F4FAF9] p-5 text-center text-sm text-[#48636E]">
                   Esta ronda todavía no tiene casos.
                   {isOpen ? " Inicia uno desde la lista de abajo." : ""}
                 </p>
               ) : (
                 <table className="w-full text-left text-sm">
-                  <thead className="text-xs uppercase tracking-wider text-[#556C77]">
+                  <thead className="text-xs font-semibold text-[#48636E]">
                     <tr>
-                      <th className="py-2 pr-3">Caso</th>
-                      <th className="py-2 pr-3">Nivel</th>
-                      <th className="py-2 pr-3">Resultado</th>
-                      <th className="py-2 pr-3">Tiempo</th>
-                      <th className="py-2 pr-3">Puntaje</th>
-                      <th className="py-2" />
+                      <th className="py-2.5 pr-3">Caso</th>
+                      <th className="py-2.5 pr-3">Nivel</th>
+                      <th className="py-2.5 pr-3">Resultado</th>
+                      <th className="py-2.5 pr-3">Tiempo</th>
+                      <th className="py-2.5 pr-3">Puntaje</th>
+                      <th className="py-2.5" />
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-[#EEF5F5]">
                     {selected.sesiones.map((session) => {
                       const badge = session.outcome ? OUTCOME_BADGE[session.outcome] : null;
                       const closed = session.status === "closed";
@@ -388,39 +389,38 @@ export default function MulticasoClient({
                         <tr
                           key={session.id}
                           data-testid={`multicaso-sesion-${session.id}`}
-                          className="border-t border-[#EEF2F4]"
                         >
-                          <td className="py-2.5 pr-3 font-medium text-[#0E2630]">
+                          <td className="py-3 pr-3 font-semibold text-[#071A21]">
                             {session.case_title}
                           </td>
-                          <td className="py-2.5 pr-3 text-[#3B525E]">
+                          <td className="py-3 pr-3 text-[#38535E]">
                             {DIFFICULTY_LABELS[session.difficulty] ?? session.difficulty}
                           </td>
-                          <td className="py-2.5 pr-3">
+                          <td className="py-3 pr-3">
                             {badge ? (
                               <span
-                                className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.badgeClass}`}
+                                className={`rounded-full px-3 py-0.5 text-xs font-semibold ${badge.badgeClass.replace(/border-[^\s]+/g, "")}`}
                               >
                                 {badge.label}
                               </span>
                             ) : (
-                              <span className="text-xs text-[#556C77]">En curso</span>
+                              <span className="text-xs text-[#48636E]">En curso</span>
                             )}
                           </td>
-                          <td className="py-2.5 pr-3 text-[#3B525E]">
+                          <td className="py-3 pr-3 tabular-nums text-[#38535E]">
                             {formatDurationMMSS(session.duration_seconds)}
                           </td>
-                          <td className="py-2.5 pr-3 text-[#3B525E]">
+                          <td className="py-3 pr-3 tabular-nums text-[#38535E]">
                             {formatNumber(session.score)}
                           </td>
-                          <td className="py-2.5 text-right">
+                          <td className="py-3 text-right">
                             <Link
                               href={
                                 closed
                                   ? `/consulta/${session.id}/informe`
                                   : `/consulta/${session.id}`
                               }
-                              className="text-xs font-semibold text-[#104B5A] hover:underline"
+                              className="text-xs font-semibold text-[#0BB59B] hover:text-[#087E6D]"
                             >
                               {closed ? "Ver informe" : "Continuar"}
                             </Link>
@@ -435,24 +435,28 @@ export default function MulticasoClient({
           </section>
 
           {isOpen ? (
-            <section className="rounded-2xl border border-[#E2E8EC] bg-white p-6">
-              <h2 className="text-base font-semibold text-[#0E2630]">
+            <section className="rounded-3xl bg-white/95 p-7 shadow-[0_16px_42px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm sm:p-8">
+              <h2 className="font-display text-lg font-bold text-[#071A21]">
                 Agregar un caso a la ronda
               </h2>
-              <p className="mt-1 text-xs text-[#556C77]">
+              <p className="mt-1 text-xs text-[#48636E]">
                 Cada caso abre una sesión independiente. Al cerrarla, vuelve a
                 Multicaso para ver las estadísticas actualizadas.
               </p>
-              <ul className="mt-4 grid gap-3 md:grid-cols-2">
+              <ul className="mt-5 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {cases.map((item) => (
                   <li
                     key={item.id}
                     data-testid={`multicaso-caso-${item.id}`}
-                    className="flex flex-col gap-3 rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-4"
+                    className="flex flex-col justify-between gap-4 rounded-2xl bg-[#F4FAF9] p-5 transition-colors hover:bg-[#EAF6F4]"
                   >
                     <div>
-                      <p className="text-sm font-semibold text-[#0E2630]">{item.titulo}</p>
-                      <p className="mt-0.5 text-xs text-[#556C77]">{item.motivo_consulta}</p>
+                      <p className="font-display text-base font-bold text-[#071A21]">
+                        {item.titulo}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#48636E]">
+                        {item.motivo_consulta}
+                      </p>
                     </div>
                     <div className="flex items-center gap-2">
                       <label className="sr-only" htmlFor={`nivel-${item.id}`}>
@@ -467,7 +471,7 @@ export default function MulticasoClient({
                             [item.id]: event.target.value as CaseDifficulty,
                           }))
                         }
-                        className="rounded-lg border border-[#DCE5E9] bg-white px-2 py-1.5 text-xs text-[#0E2630]"
+                        className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#071A21] shadow-sm outline-none focus:ring-2 focus:ring-[#0BB59B]"
                       >
                         <option value="facil">Fácil</option>
                         <option value="normal">Normal</option>
@@ -477,7 +481,7 @@ export default function MulticasoClient({
                         type="button"
                         onClick={() => void handleStartCase(item.id)}
                         disabled={busy !== null}
-                        className="ml-auto inline-flex items-center gap-2 rounded-xl bg-[#104B5A] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0B3945] disabled:opacity-60"
+                        className="ml-auto inline-flex items-center gap-2 rounded-full bg-[#071A21] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0BB59B] disabled:opacity-60"
                       >
                         <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
                         <span>
@@ -494,25 +498,33 @@ export default function MulticasoClient({
       )}
 
       {!loading && rounds.length > 0 ? (
-        <section className="rounded-2xl border border-[#E2E8EC] bg-white p-6">
-          <h2 className="text-base font-semibold text-[#0E2630]">Rondas registradas</h2>
-          <ul className="mt-3 divide-y divide-[#EEF2F4]">
+        <section className="rounded-3xl bg-white/95 p-7 shadow-[0_16px_42px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm sm:p-8">
+          <h2 className="font-display text-lg font-bold text-[#071A21]">
+            Rondas registradas
+          </h2>
+          <ul className="mt-4 divide-y divide-[#EEF5F5]">
             {rounds.map((round) => (
-              <li key={round.id} className="flex flex-wrap items-center gap-3 py-2.5 text-sm">
+              <li
+                key={round.id}
+                className="flex flex-wrap items-center gap-3 py-3 text-sm"
+              >
                 <button
                   type="button"
                   onClick={() => selectRound(round)}
-                  className={`font-semibold hover:underline ${
-                    round.id === selected?.id ? "text-[#0E2630]" : "text-[#104B5A]"
+                  className={`font-semibold transition-colors ${
+                    round.id === selected?.id
+                      ? "text-[#0BB59B]"
+                      : "text-[#071A21] hover:text-[#0BB59B]"
                   }`}
                 >
                   Ronda {shortId(round.id)}
                 </button>
-                <span className="text-xs text-[#556C77]">
+                <span className="text-xs text-[#48636E]">
                   {formatDateTimeGT(round.created_at)} ·{" "}
                   {round.status === "open" ? "Abierta" : "Cerrada"} ·{" "}
-                  {round.estadisticas.casos_resueltos} de {round.estadisticas.sesiones_total}{" "}
-                  resueltos · Precisión {formatNumber(round.estadisticas.precision_pct, " %")}
+                  {round.estadisticas.casos_resueltos} de{" "}
+                  {round.estadisticas.sesiones_total} resueltos · Precisión{" "}
+                  {formatNumber(round.estadisticas.precision_pct, " %")}
                 </span>
               </li>
             ))}

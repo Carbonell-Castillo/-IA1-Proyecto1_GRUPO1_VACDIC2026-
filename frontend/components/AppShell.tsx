@@ -2,34 +2,38 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Activity,
-  ChevronDown,
+  ArrowUpRight,
   Database,
-  History,
-  Home,
-  Layers,
-  LayoutGrid,
+  Lock,
   RefreshCw,
-  Shield,
-  ShieldAlert,
-  Stethoscope,
-  UserCheck,
   X,
 } from "lucide-react";
-import type { BackendResult, HealthResponse } from "@/lib/backend";
+import { AdminLogoutButton } from "@/components/AdminLogoutButton";
+import {
+  type BackendResult,
+  type HealthResponse,
+} from "@/lib/backend";
 
 interface AppShellProps {
   children: ReactNode;
   activeSessionId?: string | null;
   initialHealth?: BackendResult<HealthResponse>;
+  fullWidthMain?: boolean;
 }
 
 export function AppShell({
   children,
   activeSessionId = null,
   initialHealth,
+  fullWidthMain = false,
 }: AppShellProps) {
   const pathname = usePathname();
   const isAdminRoute = pathname.startsWith("/admin");
@@ -39,13 +43,11 @@ export function AppShell({
       href: "/",
       matchPrefix: "/",
       label: "Inicio",
-      icon: Home,
     },
     {
       href: "/casos",
       matchPrefix: "/casos",
       label: "Casos",
-      icon: LayoutGrid,
     },
     {
       href: activeSessionId
@@ -53,19 +55,49 @@ export function AppShell({
         : "/consulta",
       matchPrefix: "/consulta",
       label: "Consulta",
-      icon: Stethoscope,
     },
     {
       href: "/historial",
       matchPrefix: "/historial",
       label: "Historial",
-      icon: History,
     },
     {
       href: "/multicaso",
       matchPrefix: "/multicaso",
       label: "Multicaso",
-      icon: Layers,
+    },
+  ] as const;
+
+  const adminNavItems = [
+    {
+      href: "/admin",
+      label: "Panel",
+      isActive: pathname === "/admin",
+    },
+    {
+      href: "/admin/casos",
+      label: "Casos",
+      isActive:
+        pathname === "/admin/casos" ||
+        (pathname.startsWith("/admin/casos/") &&
+          !pathname.startsWith("/admin/casos/importar")),
+    },
+    {
+      href: "/admin/casos/importar",
+      label: "Importar",
+      isActive: pathname.startsWith("/admin/casos/importar"),
+    },
+    {
+      href: "/admin/medicamentos",
+      label: "Medicamentos",
+      isActive:
+        pathname === "/admin/medicamentos" ||
+        pathname.startsWith("/admin/medicamentos/"),
+    },
+    {
+      href: "/admin/knowledge-base",
+      label: "Base de conocimiento",
+      isActive: pathname.startsWith("/admin/knowledge-base"),
     },
   ] as const;
 
@@ -79,9 +111,11 @@ export function AppShell({
   useEffect(() => {
     if (!popoverOpen) return;
     function handleOutsideClick(event: MouseEvent) {
+      const target = event.target as Node;
       if (
+        popoverOpen &&
         popoverRef.current &&
-        !popoverRef.current.contains(event.target as Node)
+        !popoverRef.current.contains(target)
       ) {
         setPopoverOpen(false);
       }
@@ -114,130 +148,124 @@ export function AppShell({
 
   const isHealthy = Boolean(
     healthState?.ok &&
-      healthState.data?.status === "ok" &&
-      healthState.data?.database === "ok" &&
-      healthState.data?.prolog === "ok_logic_detective"
+    healthState.data?.status === "ok" &&
+    healthState.data?.database === "ok" &&
+    healthState.data?.prolog === "ok_logic_detective"
   );
 
   const statusTone = !healthState
     ? {
-        dot: "bg-slate-400",
-        pill: "border-[#E2E8EC] bg-[#F3F6F7] text-[#3B525E]",
-        label: "Estado del motor",
-      }
+      dot: "bg-slate-400 ring-slate-300/50",
+      label: "Estado del motor",
+    }
     : isHealthy
       ? {
-          dot: "bg-emerald-500",
-          pill: "border-emerald-200/80 bg-emerald-50/70 text-[#0E2630]",
-          label: "Sistema listo",
-        }
+        dot: "bg-emerald-500 ring-emerald-400/30",
+        label: "Sistema listo",
+      }
       : {
-          dot: "bg-[#BE123C]",
-          pill: "border-[#BE123C]/25 bg-[#FFF1F2] text-[#9F1239]",
-          label: "Motor con alerta",
-        };
+        dot: "bg-[#BE123C] ring-[#BE123C]/25",
+        label: "Motor con alerta",
+      };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#EEF3F5] text-[#0E2630]">
-      <div className="border-b border-[#D8E2E7] bg-[#E8EFF2] px-4 py-1.5 text-xs text-[#1E3A46]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 sm:px-2 lg:px-4">
-          <p className="flex items-center gap-1.5 font-medium">
-            <ShieldAlert
-              className="h-3.5 w-3.5 shrink-0 text-[#104B5A]"
-              strokeWidth={1.75}
+    <div className="flex min-h-screen flex-col bg-[#F4F8F9] text-[#071A21]">
+      <header className="sticky top-0 z-40 border-b border-[#E6EEF0] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-10">
+          <Link
+            href={isAdminRoute ? "/admin" : "/"}
+            className="flex items-center gap-3 shrink-0"
+          >
+            <img
+              src="/images/logo.png"
+              alt="Logic Detective"
+              className="h-10 w-10 shrink-0 object-contain sm:h-11 sm:w-11"
             />
-            <span>
-              Sistema experto académico. No sustituye criterio médico real.
+            <span className="font-display text-lg font-bold tracking-[-0.02em] text-[#071A21] sm:text-xl">
+              Logic Detective
             </span>
-          </p>
-          <p className="hidden text-[11px] text-[#45606D] sm:block">
-            Inferencia clínica y farmacéutica ejecutada en SWI-Prolog 9
-          </p>
-        </div>
-      </div>
-
-      <header className="sticky top-0 z-30 border-b border-[#E2E8EC] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0E2630] text-white">
-              <Stethoscope className="h-5 w-5" strokeWidth={1.75} />
-            </span>
-            <div>
-              <p className="text-sm font-semibold tracking-tight text-[#0E2630] sm:text-base">
-                Logic Detective
-              </p>
-              <p className="text-xs text-[#556C77]">Diagnóstico y Farmacia</p>
-            </div>
+            {isAdminRoute && (
+              <span className="rounded-full bg-[#E8FAF7] px-2.5 py-0.5 text-[11px] font-semibold text-[#0B6B5F]">
+                Admin
+              </span>
+            )}
           </Link>
 
           <nav
-            aria-label="Navegación principal"
-            className="order-3 flex w-full flex-wrap items-center gap-1.5 rounded-2xl border border-[#E2E8EC] bg-[#F3F6F7] p-1 lg:order-2 lg:w-auto lg:rounded-full"
+            aria-label={
+              isAdminRoute ? "Navegación administrativa" : "Navegación principal"
+            }
+            className="order-3 flex w-full flex-wrap items-center gap-6 border-t border-[#EDF3F5] pt-2.5 lg:order-2 lg:w-auto lg:gap-8 lg:border-t-0 lg:pt-0"
           >
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive =
-                item.matchPrefix === "/"
-                  ? pathname === "/"
-                  : pathname === item.matchPrefix ||
-                    pathname.startsWith(`${item.matchPrefix}/`);
+            {isAdminRoute
+              ? adminNavItems.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={`relative py-1 text-sm transition-colors ${
+                      item.isActive
+                        ? "font-semibold text-[#0BB59B] after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:rounded-full after:bg-[#0BB59B]"
+                        : "font-medium text-[#071A21] hover:text-[#0BB59B]"
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                ))
+              : navItems.map((item) => {
+                  const isActive =
+                    item.matchPrefix === "/"
+                      ? pathname === "/"
+                      : pathname === item.matchPrefix ||
+                        pathname.startsWith(`${item.matchPrefix}/`);
 
-              return (
-                <Link
-                  key={item.matchPrefix}
-                  href={item.href}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
-                    isActive
-                      ? "bg-[#0E2630] text-white"
-                      : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
-                  }`}
-                >
-                  <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>{item.label}</span>
-                </Link>
-              );
-            })}
+                  return (
+                    <Link
+                      key={item.matchPrefix}
+                      href={item.href}
+                      className={`relative py-1 text-sm transition-colors ${
+                        isActive
+                          ? "font-semibold text-[#0BB59B] after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:rounded-full after:bg-[#0BB59B]"
+                          : "font-medium text-[#071A21] hover:text-[#0BB59B]"
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
           </nav>
 
-          <div className="order-2 flex flex-wrap items-center gap-2 lg:order-3">
-            <span
-              className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium sm:inline-flex ${
-                isAdminRoute
-                  ? "border-[#104B5A]/25 bg-[#EDF5F7] text-[#104B5A]"
-                  : "border-[#E2E8EC] bg-[#F3F6F7] text-[#2A424D]"
-              }`}
-            >
-              {isAdminRoute ? (
-                <Shield
-                  className="h-3.5 w-3.5 text-[#104B5A]"
-                  strokeWidth={1.75}
-                />
-              ) : (
-                <UserCheck
-                  className="h-3.5 w-3.5 text-[#104B5A]"
-                  strokeWidth={1.75}
-                />
-              )}
-              <span>
-                {isAdminRoute ? "Modo: Administración" : "Médico Investigador"}
-              </span>
-            </span>
+          <div className="order-2 flex items-center gap-2.5 lg:order-3">
+            {isAdminRoute ? (
+              <>
+                <Link
+                  href="/casos"
+                  className="inline-flex items-center gap-1 rounded-full bg-[#F1F7F8] px-3.5 py-1.5 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#E4F4F1] hover:text-[#0B6B5F]"
+                >
+                  <span>Vista médica</span>
+                  <ArrowUpRight className="h-3.5 w-3.5 text-[#0BB59B]" strokeWidth={2} />
+                </Link>
+                <AdminLogoutButton />
+              </>
+            ) : (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#F1F7F8] px-3.5 py-1.5 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#E4F4F1] hover:text-[#0B6B5F]"
+              >
+                <Lock className="h-3.5 w-3.5 text-[#0BB59B]" strokeWidth={1.85} />
+                <span>Iniciar sesión como admin</span>
+              </Link>
+            )}
 
-            <Link
-              href="/admin"
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                isAdminRoute
-                  ? "border-[#0E2630] bg-[#0E2630] text-white"
-                  : "border-[#E2E8EC] bg-white text-[#2A424D] hover:border-[#104B5A]/40 hover:bg-[#EDF5F7] hover:text-[#0E2630]"
-              }`}
-            >
-              <Shield className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Administración</span>
-            </Link>
+            <span
+              className="h-4 w-px bg-[#E2ECEF]"
+              aria-hidden="true"
+            />
 
             <div className="relative" ref={popoverRef}>
               <button
                 type="button"
+                aria-label={statusTone.label}
+                title={statusTone.label}
                 aria-expanded={popoverOpen}
                 aria-haspopup="dialog"
                 onClick={() => {
@@ -247,16 +275,11 @@ export function AppShell({
                     void refreshHealth();
                   }
                 }}
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors hover:brightness-95 ${statusTone.pill}`}
+                className="flex h-8 w-8 items-center justify-center rounded-full transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0BB59B]"
               >
                 <span
-                  className={`h-2 w-2 rounded-full ${statusTone.dot}`}
+                  className={`h-3 w-3 rounded-full ring-4 ${statusTone.dot}`}
                   aria-hidden="true"
-                />
-                <span>{statusTone.label}</span>
-                <ChevronDown
-                  className="h-3.5 w-3.5 opacity-70"
-                  strokeWidth={1.75}
                 />
               </button>
 
@@ -264,15 +287,14 @@ export function AppShell({
                 <div
                   role="dialog"
                   aria-label="Estado técnico del motor clínico"
-                  className="absolute right-0 mt-2 w-80 rounded-2xl border border-[#E2E8EC] bg-white p-4 shadow-lg"
+                  className="absolute right-0 z-50 mt-2.5 w-80 rounded-3xl bg-white p-5 shadow-[0_24px_60px_-14px_rgba(7,26,33,0.22)] ring-1 ring-[#DCE8EB]"
                 >
-                  <div className="flex items-center justify-between gap-2 border-b border-[#EDF2F4] pb-2.5">
-                    <div className="flex items-center gap-2">
-                      <Activity
-                        className="h-4 w-4 text-[#104B5A]"
-                        strokeWidth={1.75}
-                      />
-                      <span className="text-xs font-semibold text-[#0E2630]">
+                  <div className="flex items-center justify-between gap-2 pb-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#E8FAF7] text-[#0BB59B]">
+                        <Activity className="h-4 w-4" strokeWidth={1.85} />
+                      </span>
+                      <span className="font-display text-sm font-bold text-[#071A21]">
                         Diagnóstico de servicios
                       </span>
                     </div>
@@ -280,45 +302,45 @@ export function AppShell({
                       type="button"
                       onClick={() => setPopoverOpen(false)}
                       aria-label="Cerrar panel de estado"
-                      className="rounded-lg p-1 text-[#556C77] hover:bg-[#F3F6F7] hover:text-[#0E2630]"
+                      className="rounded-full p-1.5 text-[#556C77] transition-colors hover:bg-[#F3F8F9] hover:text-[#071A21]"
                     >
                       <X className="h-3.5 w-3.5" strokeWidth={1.75} />
                     </button>
                   </div>
 
                   {healthState?.ok && healthState.data ? (
-                    <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
-                      <div className="rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-2.5">
+                    <dl className="mt-1 grid grid-cols-2 gap-2.5 text-xs">
+                      <div className="rounded-2xl border border-[#DCE8EB] bg-[#FAFCFC] p-3">
                         <dt className="text-[11px] text-[#556C77]">API</dt>
-                        <dd className="mt-0.5 font-mono font-semibold tabular-nums text-[#0E2630]">
+                        <dd className="mt-0.5 font-mono font-semibold tabular-nums text-[#071A21]">
                           {healthState.data.status}
                         </dd>
                       </div>
-                      <div className="rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-2.5">
+                      <div className="rounded-2xl border border-[#DCE8EB] bg-[#FAFCFC] p-3">
                         <dt className="text-[11px] text-[#556C77]">
                           PostgreSQL
                         </dt>
-                        <dd className="mt-0.5 font-mono font-semibold tabular-nums text-[#0E2630]">
+                        <dd className="mt-0.5 font-mono font-semibold tabular-nums text-[#071A21]">
                           {healthState.data.database}
                         </dd>
                       </div>
-                      <div className="rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-2.5">
+                      <div className="rounded-2xl border border-[#DCE8EB] bg-[#FAFCFC] p-3">
                         <dt className="text-[11px] text-[#556C77]">Alembic</dt>
-                        <dd className="mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums text-[#0E2630]">
+                        <dd className="mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums text-[#071A21]">
                           {healthState.data.alembic_revision ?? "sin_tabla"}
                         </dd>
                       </div>
-                      <div className="rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-2.5">
+                      <div className="rounded-2xl border border-[#DCE8EB] bg-[#FAFCFC] p-3">
                         <dt className="text-[11px] text-[#556C77]">
                           SWI-Prolog
                         </dt>
-                        <dd className="mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums text-[#0E2630]">
+                        <dd className="mt-0.5 truncate font-mono text-[11px] font-semibold tabular-nums text-[#071A21]">
                           {healthState.data.prolog}
                         </dd>
                       </div>
                     </dl>
                   ) : (
-                    <div className="mt-3 rounded-xl border border-[#BE123C]/25 bg-[#FFF1F2] p-3 text-xs text-[#9F1239]">
+                    <div className="mt-1 rounded-2xl border border-[#BE123C]/20 bg-[#FFF1F2] p-3.5 text-xs text-[#9F1239]">
                       <p className="flex items-center gap-1.5 font-semibold">
                         <Database className="h-3.5 w-3.5" strokeWidth={1.75} />
                         <span>Sin conexión completa con el backend</span>
@@ -330,7 +352,7 @@ export function AppShell({
                     </div>
                   )}
 
-                  <div className="mt-3 flex items-center justify-between gap-2 pt-1">
+                  <div className="mt-4 flex items-center justify-between gap-2 pt-1">
                     <span className="text-[11px] text-[#556C77]">
                       Verificación en vivo
                     </span>
@@ -338,12 +360,11 @@ export function AppShell({
                       type="button"
                       onClick={() => void refreshHealth()}
                       disabled={loadingHealth}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-3 py-1.5 text-xs font-medium text-[#0E2630] hover:bg-[#F3F6F7] disabled:opacity-50"
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#DCE8EB] bg-white px-3.5 py-1.5 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#F3F8F9] disabled:opacity-50"
                     >
                       <RefreshCw
-                        className={`h-3.5 w-3.5 ${
-                          loadingHealth ? "animate-spin" : ""
-                        }`}
+                        className={`h-3.5 w-3.5 ${loadingHealth ? "animate-spin" : ""
+                          }`}
                         strokeWidth={1.75}
                       />
                       <span>
@@ -358,13 +379,20 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+      <main className={fullWidthMain ? "w-full flex-1" : "w-full flex-1"}>
         {children}
       </main>
 
-      <footer className="border-t border-[#E2E8EC] bg-white/80 py-3">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-[#556C77] sm:px-6 lg:px-8">
-          <span>Logic Detective · Diagnóstico y Farmacia</span>
+      <footer className="border-t border-[#E6EEF0] bg-white/80 py-3.5">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 text-xs text-[#48636E] sm:px-6 lg:px-10">
+          <span className="flex items-center gap-2 font-medium text-[#071A21]">
+            <img
+              src="/images/logo_negro.png"
+              alt="Logic Detective"
+              className="h-4 w-4 object-contain"
+            />
+            <span className="font-display font-semibold">Logic Detective</span>
+          </span>
           <span>
             Sistema experto académico. No sustituye criterio médico real.
           </span>

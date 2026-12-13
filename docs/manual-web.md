@@ -4,15 +4,15 @@ Este manual describe los recorridos que se ejecutaron en la aplicación web real
 
 ## Entorno y evidencia
 
-El recorrido y las capturas de esta versión se obtuvieron localmente, con frontend Next.js, API FastAPI, PostgreSQL y SWI-Prolog en contenedores aislados. El árbol de trabajo parte de `origin/main` SHA `8d4d9b1bd8588c3fc56e7ade286150b1f1705c0e` e incluye los cambios locales de B33 y la corrección Q09, aún sin commit. Se usaron credenciales de prueba y bases desechables; las escrituras se hicieron en ellas. Ninguna captura contiene credenciales.
+El recorrido y las `26` capturas actuales de esta versión se obtuvieron en entorno local aislado con Docker Compose (frontend Next.js en compilación de producción, API FastAPI, PostgreSQL 17 y SWI-Prolog 9) sobre la rama `docs/34-arquitectura-conocimiento` (`HEAD` `32896e1` más los ajustes finales de informe PDF, pruebas E2E y documentación previa al cierre del PR). Se utilizaron credenciales de prueba y volúmenes desechables; las escrituras se hicieron en ellos y ninguna captura expone credenciales.
 
-El registro de operación de GCP documenta el SHA desplegado `6361726`, distinto del SHA local probado. En esta validación no se ejecutó el recorrido contra la VM. Para iniciar, operar o comprobar el despliegue, consulta [Operación de la VM](deploy/operacion-vm.md) y el [recorrido de QA del caso de fiebre](qa/recorrido-caso-fiebre.md).
+La validación local post-rediseño pasó la suite de Prolog (`prolog-test`), el backend (`pytest`: `171 passed`), el build de producción del frontend (`next build`) y las `42/42` pruebas Playwright E2E. Para consultar o comprobar el despliegue público en GCP y el filtro QA previo en la VM, revisa [Operación de la VM](deploy/operacion-vm.md) y la [revisión QA final](qa/revision-qa-final.md).
 
 ## 1. Abrir la aplicación y elegir un caso
 
-1. Abre la URL configurada para tu entorno. La portada muestra el propósito académico y el estado del sistema.
-2. Pulsa **Explorar casos** o **Casos** para abrir el catálogo. Cada tarjeta muestra el nombre, dificultad sugerida y estado de la sesión.
-3. En el caso elegido, pulsa **Configurar e Iniciar**. En el modal **Configurar e Iniciar Sesión**, selecciona **Fácil**, **Normal** o **Difícil** y pulsa **Iniciar Sesión**. Si el caso ya tiene una sesión abierta, usa la acción de reanudar que aparece en su tarjeta.
+1. Abre la URL configurada para tu entorno. La portada presenta el propósito académico, los enlaces principales en la barra superior (**Inicio**, **Casos**, **Consulta**, **Historial**, **Multicaso**), el acceso **Iniciar sesión como admin** y el indicador de estado del sistema en el extremo derecho.
+2. Pulsa **Explorar casos** (o **Casos** en la barra superior) para abrir el catálogo. Cada tarjeta muestra el nombre del expediente, la dificultad sugerida y el estado de la sesión.
+3. En el caso elegido, pulsa **Configurar e Iniciar**. En la ventana **Configurar e Iniciar Sesión**, selecciona **Fácil**, **Normal** o **Difícil** y pulsa **Iniciar Sesión**. Si el caso ya tiene una sesión abierta, usa la acción de reanudar que aparece en su tarjeta.
 4. La consulta abre con las evidencias ocultas y una ficha inicial del paciente ficticio.
 
 ![Portada de Logic Detective con navegación y acceso al catálogo](evidencias/manual-web/01-inicio.png)
@@ -23,9 +23,11 @@ El registro de operación de GCP documenta el SHA desplegado `6361726`, distinto
 
 ## 2. Investigar y revisar las inferencias
 
-En la consulta, abre las pestañas **Síntomas**, **Signos**, **Pruebas**, **Antecedentes** o **Declaraciones**. Pulsa **Consultar** únicamente en cada hallazgo que decidas revelar. La acción sugerida por **Pedir pista** también requiere que el usuario elija y consulte una evidencia; pedir la pista no la revela por sí sola.
+La vista de consulta organiza el trabajo en dos columnas: a la izquierda muestra **Ficha inicial del paciente** y el panel desplazable **Hipótesis y Explicación (SWI-Prolog)** (con tarjetas expandibles que indican nombre, probabilidad en porcentaje `%` y estado); a la derecha presenta **Investigación progresiva del expediente** y la **Bitácora de hallazgos revelados** desplazable.
 
-Después de cada consulta, revisa **Hipótesis y Explicación (SWI-Prolog)** y **Bitácora de hallazgos revelados**. Solo los hallazgos revelados en la sesión se utilizan en la inferencia. El encabezado de la consulta muestra el temporizador, el puntaje y el total de hallazgos revelados.
+Abre las pestañas **Síntomas**, **Signos**, **Pruebas**, **Antecedentes** o **Declaraciones** y pulsa **Consultar** únicamente en cada hallazgo que decidas revelar. La acción sugerida por **Pedir pista** también requiere que el usuario elija y consulte una evidencia; pedir la pista no la revela por sí sola.
+
+Después de cada consulta, expande cualquier hipótesis para ver sus criterios cumplidos, faltantes y reglas activadas. Solo los hallazgos revelados en la sesión se utilizan en la inferencia. El bloque superior de la consulta muestra **Tiempo de sesión**, **Hallazgos revelados** y **Puntaje**.
 
 Para revisar la cronología, abre **Línea temporal**. Los hallazgos revelados aparecen con su texto y orden clínico. Al revelar declaraciones o pruebas que se contradicen, abre **Contradicciones** y comprueba el tipo y el motivo. El recorrido de prueba reveló declaraciones incompatibles sobre un viaje y sobre fiebre, y la evidencia de temperatura; las dos contradicciones aparecieron en la interfaz.
 
@@ -45,7 +47,7 @@ Para cerrar, pulsa **Finalizar y emitir diagnóstico**, selecciona el diagnósti
 
 ## 3. Leer y recuperar el informe final
 
-Al cerrar, pulsa **Ver resolución completa**. El informe final presenta la resolución persistida, el diagnóstico y la explicación, además de la sección farmacéutica. **Descargar PDF** genera una copia del informe cuando está disponible.
+Al cerrar, pulsa **Ver resolución completa**. El informe final presenta el bloque ejecutivo dividido con el veredicto diagnóstico y la síntesis lógica/temporal, tres tarjetas de métricas, la conducta farmacéutica con dosis calculadas por peso y edad, el desglose de hipótesis, la bitácora congelada y el grafo de relaciones. **Descargar PDF** genera una copia editorial en PDF cuando está disponible.
 
 Para recuperar el mismo informe más tarde, abre **Historial** y, en la fila de la sesión cerrada, pulsa **Ver resolución**. La URL `/consulta/<id-de-sesión>/informe` corresponde a esa sesión. Recargarla vuelve a mostrar el informe persistido; no inicia una sesión ni abre el caso para edición.
 
@@ -57,18 +59,22 @@ Para recuperar el mismo informe más tarde, abre **Historial** y, en la fila de 
 
 ## 4. Administración de casos y medicamentos
 
-La administración pide iniciar sesión antes de mostrar el panel. Desde la portada, pulsa **Administración**, escribe el usuario y la contraseña de la cuenta de demostración y pulsa **Ingresar**. La sesión se conserva en una cookie protegida del servidor; no copies contraseñas ni tokens en capturas, documentos o mensajes. Para terminar, pulsa **Cerrar sesión**. El investigador sigue usando casos, consulta, historial e informes sin iniciar sesión.
+La administración pide iniciar sesión antes de mostrar el panel. Desde la portada, pulsa **Iniciar sesión como admin** (o **Portal Administrativo**) para abrir la pantalla dividida **Acceso administrativo**, escribe el usuario y la contraseña de la cuenta de demostración y pulsa **Ingresar**. La sesión se conserva en una cookie protegida del servidor; no copies contraseñas ni tokens en capturas, documentos o mensajes.
+
+Una vez autenticado, el portal muestra su barra de navegación propia (**Panel**, **Casos**, **Importar**, **Medicamentos**, **Base de conocimiento**, **Vista médica** y **Cerrar sesión**). Al pulsar **Cerrar sesión**, la sesión administrativa se revoca y la aplicación redirige a la portada (`/`). El investigador sigue usando casos, consulta, historial e informes sin iniciar sesión.
+
+![Acceso administrativo dividido sin mostrar credenciales](evidencias/manual-web/09-portal-administrativo.png)
+
+![Panel administrativo con accesos rápidos a casos, importación, farmacia y base de conocimiento](evidencias/manual-web/23-panel-administrativo.png)
 
 ### Crear y editar un medicamento y comprobar persistencia
 
 1. En **Medicamentos**, pulsa **Nuevo medicamento** para abrir el formulario. Completa identificación, principio activo, clase, presentación e indicaciones. Si la dosis sigue pendiente de revisión, registra esa condición y su fuente; no inventes una dosis clínica.
 2. Pulsa **Crear medicamento**. La confirmación indica que PostgreSQL guardó el registro y que SWI-Prolog recibió la sincronización.
-3. En **Medicamentos**, busca el identificador y pulsa **Editar**. Cambia la clase farmacológica y la nota de posología pendiente; pulsa **Guardar cambios**.
-4. Recarga el formulario para verificar que ambos valores persisten. En **Base de conocimiento**, busca el medicamento y comprueba su identificador, nombre y clase en los hechos activos de Prolog.
+3. En **Medicamentos** (organizado en cuadrícula de tres columnas), busca el identificador y pulsa **Editar**. Cambia la clase farmacológica y la nota de posología pendiente; pulsa **Guardar cambios**.
+4. Recarga el formulario para verificar que ambos valores persisten. En **Base de conocimiento**, expande la sección del medicamento y comprueba su identificador, nombre y clase en los hechos activos de Prolog.
 
 En la verificación de este manual se desactivó temporalmente `med_loratadina_10_tab`: el catálogo Prolog pasó de 21 a 20 medicamentos y el identificador dejó de aparecer en los hechos activos. Al restaurar el medicamento, el recuento volvió a 21 y el hecho reapareció. El cambio se revirtió en la misma ejecución de prueba.
-
-![Acceso al área administrativa sin mostrar la credencial](evidencias/manual-web/09-portal-administrativo.png)
 
 ![Catálogo administrativo de medicamentos](evidencias/manual-web/10-catalogo-administrativo.png)
 
@@ -82,7 +88,9 @@ En la verificación de este manual se desactivó temporalmente `med_loratadina_1
 
 ### Crear y editar un caso y comprobar persistencia
 
-En **Casos**, pulsa **Nuevo caso**. Completa el identificador, título, motivo, paciente y al menos una hipótesis y un síntoma; pulsa **Crear caso clínico**. En la edición, cambia el nombre de la hipótesis y la descripción del síntoma y pulsa **Guardar cambios**. Recarga la página para verificar los valores en PostgreSQL. En **Base de conocimiento**, comprueba que el título, la hipótesis y el síntoma actualizados se reflejan en los hechos activos de Prolog. Este recorrido usó un expediente ficticio y una base aislada.
+En **Casos** (mostrado en tarjetas de dos columnas), pulsa **Nuevo caso**. Completa el identificador, título, motivo, paciente y al menos una hipótesis y un síntoma; pulsa **Crear caso clínico**. En la edición, cambia el nombre de la hipótesis y la descripción del síntoma y pulsa **Guardar cambios**. Recarga la página para verificar los valores en PostgreSQL. En **Base de conocimiento**, expande la tarjeta del caso y comprueba que el título, la hipótesis y el síntoma actualizados se reflejan en los hechos activos de Prolog. Este recorrido usó un expediente ficticio y una base aislada.
+
+![Gestión administrativa de expedientes clínicos en tarjetas](evidencias/manual-web/24-admin-casos.png)
 
 ![Formulario administrativo del expediente y paciente ficticio](evidencias/manual-web/14-caso-administrativo-guardado.png)
 
@@ -94,11 +102,14 @@ En **Casos**, pulsa **Nuevo caso**. Completa el identificador, título, motivo, 
 
 ### Importar un caso JSON o CSV
 
-1. En **Casos**, pulsa **Importar JSON o CSV** después de iniciar sesión en Administración.
-2. Elige un archivo de ejemplo JSON o CSV válido y pulsa **Importar caso**. Espera la confirmación que incluye el identificador del caso.
-3. Repite con el otro formato. Pulsa **Ver catálogo de casos** y confirma que ambos identificadores aparecen en `/casos`.
+1. Inicia sesión como administrador y abre **Importar** en la barra de navegación (o pulsa **Importar JSON o CSV** dentro de **Casos**).
+2. Selecciona un archivo JSON o CSV válido. El panel inferior **Vista previa y diagnóstico de estructura** muestra el contenido antes de enviar; si el esquema falla, detalla cada campo o fila afectada sin guardar registros parciales.
+3. Pulsa **Importar caso** y espera la confirmación con el identificador del expediente sincronizado con SWI-Prolog.
+4. Repite con el otro formato. Pulsa **Ver catálogo de casos** y confirma que ambos identificadores aparecen en `/casos`.
 
 La validación se hizo en una base PostgreSQL desechable con los ejemplos versionados en `backend/data/importacion/`; ambos casos importados quedaron disponibles en el catálogo.
+
+![Pantalla de importación JSON o CSV con vista previa de estructura](evidencias/manual-web/25-admin-importar.png)
 
 ![Catálogo con los casos importados desde JSON y CSV](evidencias/manual-web/22-importacion-json-csv-catalogo.png)
 
@@ -120,4 +131,4 @@ Las consultas web de los casos digestivo y respiratorio también se abrieron en 
 
 ## Evidencia y limitaciones
 
-Las capturas se generaron desde una ejecución local real contra servicios aislados y datos de prueba; las imágenes muestran controles legibles y no incluyen credenciales. El historial e informe se comprobaron después de recargar. No se verificó la URL pública de GCP en esta ejecución. El SHA desplegado registrado en [operacion-vm.md](deploy/operacion-vm.md) es `6361726`; la validación local usa como base `8d4d9b1bd8588c3fc56e7ade286150b1f1705c0e` más los cambios locales sin commit de esta rama. Son referencias distintas.
+Las `26` capturas de este manual se generaron localmente sobre contenedores Docker aislados en modo producción a partir de la rama `docs/34-arquitectura-conocimiento` (rediseño `8933f45`–`32896e1` más ajustes finales de PDF, E2E y documentación). Todas muestran controles legibles sin exponer credenciales. La actualización visual y el manual corresponden al estado local actual pendiente de commit y despliegue hacia la VM, cuyo registro previo figura en [operacion-vm.md](deploy/operacion-vm.md).

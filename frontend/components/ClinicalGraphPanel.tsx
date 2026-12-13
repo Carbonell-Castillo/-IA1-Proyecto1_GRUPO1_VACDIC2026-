@@ -455,22 +455,22 @@ export function ClinicalGraphPanel({
   return (
     <section
       data-testid="clinical-graph-panel"
-      className="rounded-2xl border border-[#DCE5E9] bg-white p-5 shadow-xs"
+      className="rounded-3xl bg-white/95 p-6 shadow-[0_14px_38px_-16px_rgba(7,26,33,0.1)] backdrop-blur-sm"
     >
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EEF3F5] pb-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <Network className="h-4 w-4 text-[#104B5A]" strokeWidth={1.75} />
-            <h3 className="text-sm font-semibold text-[#0E2630]">{title}</h3>
+            <Network className="h-4 w-4 text-[#0BB59B]" strokeWidth={1.85} />
+            <h3 className="font-display text-base font-bold text-[#071A21]">{title}</h3>
             {graph && (
-              <span className="rounded-full border border-[#DCE5E9] bg-[#F7FAFB] px-2.5 py-0.5 font-mono text-[11px] text-[#3B525E]">
+              <span className="rounded-full bg-[#EFF7F6] px-3 py-0.5 font-mono text-[11px] font-medium text-[#0B6B5F]">
                 {graph.meta.status === "closed"
                   ? "Resolución completa"
                   : "Sesión progresiva"}
               </span>
             )}
           </div>
-          <p className="text-xs text-[#556C77]">
+          <p className="text-xs text-[#48636E]">
             Relaciones lógicas generadas por SWI-Prolog exclusivamente con base en la
             evidencia revelada y el estado terapéutico de esta sesión.
           </p>
@@ -481,7 +481,7 @@ export function ClinicalGraphPanel({
             type="button"
             onClick={handleFit}
             disabled={!graph || graph.nodes.length === 0}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#DCE5E9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#3B525E] hover:border-[#104B5A]/40 hover:text-[#0E2630] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-full bg-[#F2F8F8] px-3 py-1.5 text-xs font-medium text-[#38535E] transition-colors hover:bg-[#E2F2F0] hover:text-[#071A21] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Maximize2 className="h-3.5 w-3.5" strokeWidth={1.75} />
             <span>Ajustar</span>
@@ -491,7 +491,7 @@ export function ClinicalGraphPanel({
             aria-label="Acercar grafo"
             onClick={handleZoomIn}
             disabled={!graph || graph.nodes.length === 0}
-            className="inline-flex items-center rounded-lg border border-[#DCE5E9] bg-white p-1.5 text-[#3B525E] hover:border-[#104B5A]/40 hover:text-[#0E2630] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center rounded-full bg-[#F2F8F8] p-1.5 text-[#38535E] transition-colors hover:bg-[#E2F2F0] hover:text-[#071A21] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ZoomIn className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
@@ -500,7 +500,7 @@ export function ClinicalGraphPanel({
             aria-label="Alejar grafo"
             onClick={handleZoomOut}
             disabled={!graph || graph.nodes.length === 0}
-            className="inline-flex items-center rounded-lg border border-[#DCE5E9] bg-white p-1.5 text-[#3B525E] hover:border-[#104B5A]/40 hover:text-[#0E2630] disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center rounded-full bg-[#F2F8F8] p-1.5 text-[#38535E] transition-colors hover:bg-[#E2F2F0] hover:text-[#071A21] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <ZoomOut className="h-3.5 w-3.5" strokeWidth={1.75} />
           </button>
@@ -508,7 +508,7 @@ export function ClinicalGraphPanel({
             type="button"
             onClick={() => setReloadNonce((n) => n + 1)}
             disabled={loading}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#DCE5E9] bg-[#F7FAFB] px-2.5 py-1.5 text-xs font-medium text-[#0E2630] hover:border-[#104B5A]/40 disabled:cursor-not-allowed disabled:opacity-60"
+            className="inline-flex items-center gap-1 rounded-full bg-[#EFF7F6] px-3 py-1.5 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#DFF3F0] disabled:cursor-not-allowed disabled:opacity-60"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`}
@@ -520,41 +520,41 @@ export function ClinicalGraphPanel({
       </div>
 
       {graph && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-3 text-xs">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#334155]">
+            <span className="rounded-lg bg-[#F4F9F9] px-2.5 py-1 font-mono text-[11px] tabular-nums text-[#334155]">
               Síntomas: {symptomCount}
             </span>
-            <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#0E2630]">
+            <span className="rounded-lg bg-[#F4F9F9] px-2.5 py-1 font-mono text-[11px] tabular-nums text-[#071A21]">
               Enfermedades: {diseaseCount}
             </span>
-            <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#047857]">
+            <span className="rounded-lg bg-[#F0FBF9] px-2.5 py-1 font-mono text-[11px] tabular-nums text-[#047857]">
               Medicamentos: {medicationCount}
             </span>
-            <span className="rounded-md border border-[#DCE5E9] bg-[#F7FAFB] px-2 py-0.5 font-mono text-[11px] tabular-nums text-[#556C77]">
+            <span className="rounded-lg bg-[#F4F9F9] px-2.5 py-1 font-mono text-[11px] tabular-nums text-[#48636E]">
               Relaciones: {edgeCount}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#334155]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-full border border-[#0369A1] bg-[#0284C7]" />
+              <span className="h-3 w-3 rounded-full bg-[#0284C7]" />
               Síntoma
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-3 rounded-full border border-[#9A3412] bg-[#C2410C]" />
+              <span className="h-3 w-3 rounded-full bg-[#C2410C]" />
               Alarma clínica
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-3 w-4 rounded-[3px] border border-[#0E2630] bg-[#0F3D4C]" />
+              <span className="h-3 w-4 rounded-[3px] bg-[#0F3D4C]" />
               Enfermedad
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rotate-45 border border-[#065F46] bg-[#047857]" />
+              <span className="h-2.5 w-2.5 rotate-45 bg-[#047857]" />
               Medicamento seguro
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rotate-45 border border-[#9F1239] bg-[#BE123C]" />
+              <span className="h-2.5 w-2.5 rotate-45 bg-[#BE123C]" />
               Medicamento descartado
             </span>
           </div>
@@ -564,10 +564,10 @@ export function ClinicalGraphPanel({
       {loading && !graph && (
         <div
           data-testid="clinical-graph-loading"
-          className="mt-4 flex h-[340px] flex-col items-center justify-center rounded-xl border border-dashed border-[#DCE5E9] bg-[#F7FAFB] p-6 text-center"
+          className="mt-4 flex h-[340px] flex-col items-center justify-center rounded-2xl bg-[#F4FAF9] p-6 text-center"
         >
-          <RefreshCw className="h-5 w-5 animate-spin text-[#104B5A]" />
-          <p className="mt-2 text-xs font-medium text-[#3B525E]">
+          <RefreshCw className="h-5 w-5 animate-spin text-[#0BB59B]" />
+          <p className="mt-2 text-xs font-medium text-[#38535E]">
             Consultando nodos y reglas lógicas en SWI-Prolog...
           </p>
         </div>
@@ -577,7 +577,7 @@ export function ClinicalGraphPanel({
         <div
           role="alert"
           data-testid="clinical-graph-error"
-          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-xs text-rose-900"
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-rose-50 p-4 text-xs text-rose-900"
         >
           <div className="flex items-start gap-2">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
@@ -589,7 +589,7 @@ export function ClinicalGraphPanel({
           <button
             type="button"
             onClick={() => setReloadNonce((n) => n + 1)}
-            className="rounded-lg border border-rose-300 bg-white px-3 py-1.5 font-semibold text-rose-800 hover:bg-rose-100"
+            className="rounded-full bg-white px-3.5 py-1.5 font-semibold text-rose-800 shadow-sm hover:bg-rose-100"
           >
             Reintentar
           </button>
@@ -599,12 +599,12 @@ export function ClinicalGraphPanel({
       {!loading && !error && graph && graph.nodes.length === 0 && (
         <div
           data-testid="clinical-graph-empty"
-          className="mt-4 rounded-xl border border-dashed border-[#DCE5E9] bg-[#F7FAFB] p-8 text-center"
+          className="mt-4 rounded-2xl bg-[#F4FAF9] p-8 text-center"
         >
-          <p className="text-sm font-semibold text-[#0E2630]">
+          <p className="font-display text-sm font-bold text-[#071A21]">
             Sin relaciones clínicas visibles todavía
           </p>
-          <p className="mx-auto mt-1 max-w-xl text-xs leading-relaxed text-[#556C77]">
+          <p className="mx-auto mt-1 max-w-xl text-xs leading-relaxed text-[#48636E]">
             {graph.meta.empty_reason ||
               (mode === "workspace"
                 ? "Revela síntomas, signos o pruebas en el expediente para construir el grafo lógico sin adelantar pistas ocultas."
@@ -615,7 +615,7 @@ export function ClinicalGraphPanel({
 
       {graph && graph.nodes.length > 0 && (
         <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.7fr)_320px]">
-          <div className="relative overflow-hidden rounded-xl border border-[#DCE5E9] bg-[#FAFDFE]">
+          <div className="relative overflow-hidden rounded-2xl bg-[#F7FCFC]">
             <div
               ref={containerRef}
               data-testid="clinical-graph-canvas"
@@ -625,37 +625,37 @@ export function ClinicalGraphPanel({
 
           <aside
             data-testid="clinical-graph-inspector"
-            className="flex flex-col gap-3 rounded-xl border border-[#DCE5E9] bg-[#F7FAFB] p-4"
+            className="flex flex-col gap-3 rounded-2xl bg-[#F4FAF9] p-4"
           >
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#556C77]">
+              <p className="text-xs font-semibold text-[#0B6B5F]">
                 Detalle de inspección
               </p>
               {!selection ? (
-                <p className="mt-1.5 text-xs leading-relaxed text-[#3B525E]">
+                <p className="mt-1.5 text-xs leading-relaxed text-[#38535E]">
                   Selecciona cualquier nodo o enlace en el grafo o en las listas
                   inferiores para revisar su tipo, estado y regla de inferencia.
                 </p>
               ) : selection.kind === "node" ? (
-                <div className="mt-2 space-y-2 rounded-lg border border-[#DCE5E9] bg-white p-3 text-xs">
+                <div className="mt-2 space-y-2 rounded-xl bg-white p-3 text-xs shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="rounded-md bg-[#0E2630] px-2 py-0.5 text-[10px] font-semibold uppercase text-white">
+                    <span className="rounded-md bg-[#071A21] px-2 py-0.5 text-[10px] font-semibold text-white">
                       {NODE_TYPE_LABELS[selection.node.type]}
                     </span>
-                    <span className="font-mono text-[11px] text-[#556C77]">
+                    <span className="font-mono text-[11px] text-[#48636E]">
                       {selection.node.raw_id}
                     </span>
                   </div>
-                  <p className="text-sm font-semibold text-[#0E2630]">
+                  <p className="text-sm font-semibold text-[#071A21]">
                     {selection.node.label}
                   </p>
-                  <dl className="space-y-1 border-t border-[#EEF3F5] pt-2 text-[11px]">
+                  <dl className="space-y-1 pt-2 text-[11px]">
                     {Object.entries(selection.node.metadata).map(([key, val]) => (
                       <div key={key} className="flex justify-between gap-2">
-                        <dt className="text-[#556C77]">
+                        <dt className="text-[#48636E]">
                           {METADATA_LABELS[key] ?? key}
                         </dt>
-                        <dd className="text-right font-medium text-[#0E2630]">
+                        <dd className="text-right font-medium text-[#071A21]">
                           {formatMetadataValue(val)}
                         </dd>
                       </div>
@@ -663,27 +663,27 @@ export function ClinicalGraphPanel({
                   </dl>
                 </div>
               ) : (
-                <div className="mt-2 space-y-2 rounded-lg border border-[#DCE5E9] bg-white p-3 text-xs">
-                  <span className="inline-block rounded-md bg-[#104B5A] px-2 py-0.5 text-[10px] font-semibold uppercase text-white">
+                <div className="mt-2 space-y-2 rounded-xl bg-white p-3 text-xs shadow-sm">
+                  <span className="inline-block rounded-md bg-[#0BB59B] px-2 py-0.5 text-[10px] font-semibold text-white">
                     {selection.edge.relation_label}
                   </span>
-                  <p className="text-xs font-semibold text-[#0E2630]">
+                  <p className="text-xs font-semibold text-[#071A21]">
                     {nodeById.get(selection.edge.source)?.label ??
                       selection.edge.source}{" "}
                     -&gt;{" "}
                     {nodeById.get(selection.edge.target)?.label ??
                       selection.edge.target}
                   </p>
-                  <div className="space-y-1 border-t border-[#EEF3F5] pt-2 text-[11px] text-[#556C77]">
+                  <div className="space-y-1 pt-2 text-[11px] text-[#48636E]">
                     <p>
                       Tipo:{" "}
-                      <span className="font-mono text-[#0E2630]">
+                      <span className="font-mono text-[#071A21]">
                         {selection.edge.relation_type}
                       </span>
                     </p>
                     <p>
                       Regla Prolog:{" "}
-                      <span className="font-mono text-[#0E2630]">
+                      <span className="font-mono text-[#071A21]">
                         {selection.edge.rule_id}
                       </span>
                     </p>
@@ -692,8 +692,8 @@ export function ClinicalGraphPanel({
               )}
             </div>
 
-            <div className="space-y-2 border-t border-[#E2E8EC] pt-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#556C77]">
+            <div className="space-y-2 pt-2">
+              <p className="text-xs font-semibold text-[#0B6B5F]">
                 Nodos ({graph.nodes.length})
               </p>
               <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
@@ -706,14 +706,14 @@ export function ClinicalGraphPanel({
                       type="button"
                       data-testid="graph-node-item"
                       onClick={() => handleSelectNode(node)}
-                      className={`flex w-full items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-left text-[11px] transition-colors ${
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-[11px] transition-colors ${
                         isActive
-                          ? "border-[#104B5A] bg-white font-semibold text-[#0E2630]"
-                          : "border-transparent bg-white/70 text-[#3B525E] hover:border-[#DCE5E9] hover:bg-white"
+                          ? "bg-white font-semibold text-[#071A21] shadow-sm ring-1 ring-[#0BB59B]"
+                          : "bg-white/75 text-[#38535E] hover:bg-white"
                       }`}
                     >
                       <span className="truncate">{node.label}</span>
-                      <span className="shrink-0 font-mono text-[10px] text-[#556C77]">
+                      <span className="shrink-0 font-mono text-[10px] text-[#48636E]">
                         {node.type}
                       </span>
                     </button>
@@ -722,8 +722,8 @@ export function ClinicalGraphPanel({
               </div>
             </div>
 
-            <div className="space-y-2 border-t border-[#E2E8EC] pt-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#556C77]">
+            <div className="space-y-2 pt-2">
+              <p className="text-xs font-semibold text-[#0B6B5F]">
                 Enlaces ({graph.edges.length})
               </p>
               <div className="max-h-36 space-y-1 overflow-y-auto pr-1">
@@ -736,17 +736,17 @@ export function ClinicalGraphPanel({
                       type="button"
                       data-testid="graph-edge-item"
                       onClick={() => handleSelectEdge(edge)}
-                      className={`flex w-full flex-col gap-0.5 rounded-lg border px-2.5 py-1.5 text-left text-[11px] transition-colors ${
+                      className={`flex w-full flex-col gap-0.5 rounded-xl px-2.5 py-1.5 text-left text-[11px] transition-colors ${
                         isActive
-                          ? "border-[#104B5A] bg-white font-semibold text-[#0E2630]"
-                          : "border-transparent bg-white/70 text-[#3B525E] hover:border-[#DCE5E9] hover:bg-white"
+                          ? "bg-white font-semibold text-[#071A21] shadow-sm ring-1 ring-[#0BB59B]"
+                          : "bg-white/75 text-[#38535E] hover:bg-white"
                       }`}
                     >
                       <span className="truncate">
                         {nodeById.get(edge.source)?.label ?? edge.source} -&gt;{" "}
                         {nodeById.get(edge.target)?.label ?? edge.target}
                       </span>
-                      <span className="font-mono text-[10px] text-[#556C77]">
+                      <span className="font-mono text-[10px] text-[#48636E]">
                         {edge.relation_label} ({edge.rule_id})
                       </span>
                     </button>

@@ -2,9 +2,18 @@
 @tailwind components;
 @tailwind utilities;
 
+@layer base {
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display), var(--font-sans), ui-sans-serif,
+      system-ui, sans-serif;
+  }
+}
+
 body {
-  background-color: #f3f6f7;
-  color: #0e2630;
+  background-color: #f4f8f9;
+  color: #071a21;
 }
 
 .bg-clinical-grid {
@@ -21,4 +30,25 @@ body {
     linear-gradient(to right, rgba(14, 38, 48, 0.04) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(14, 38, 48, 0.04) 1px, transparent 1px);
   background-size: 28px 28px;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fadeSlideUp 0.48s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-up {
+    animation: none;
+  }
 }
