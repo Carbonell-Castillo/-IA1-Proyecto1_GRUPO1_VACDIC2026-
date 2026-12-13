@@ -97,3 +97,17 @@
   1. Recoger los 4 comprobantes de entrega individual en UEDI (`#36`).
   2. Ratificar el acuerdo de porcentajes del equipo (`#36`).
   3. Ejecutar la presentación oral (`#37`, máx. 5 min) y actualizar la fila `3b83ac0` en `docs/deploy/operacion-vm.md` si se desea reflejar manualmente ese último despliegue automático.
+
+---
+
+## Actualización posterior al rediseño visual y de informes PDF (rama `docs/34-arquitectura-conocimiento`)
+
+Tras el filtro inicial sobre `3b83ac0`, se integraron en esta rama el rediseño visual de la portada, vistas médicas y portal administrativo (`8933f45`–`32896e1`), el nuevo diseño editorial del reporte PDF (`backend/app/services/pdf_report.py`), ajustes de selectores/accesibilidad en pruebas E2E (`frontend/e2e/admin-auth.spec.ts`, `AdminAccessGate.tsx`, `ConsultationWorkspace.tsx`, `informe/page.tsx`, `admin/knowledge-base/page.tsx`, `(landing)/page.tsx`) y la actualización completa del manual de usuario ([manual-web.md](../manual-web.md)) con `26` capturas regeneradas en `docs/evidencias/manual-web/`.
+
+| Verificación local en entorno Docker aislado (post-rediseño) | Resultado observado |
+|---|---|
+| `docker compose config --quiet` | `COMPOSE_OK` (código `0`) |
+| `prolog-test` (`docker build --target prolog-test ./backend && docker run --rm ...`) | Salida `0` |
+| Backend `pytest -q` sobre PostgreSQL 17 + migraciones `alembic upgrade head` | `171 passed` (código `0`) |
+| Frontend producción (`docker build ./frontend` con `npm ci && npm run build`) | Salida `0` |
+| Suite E2E completa (`npx playwright test --reporter=list` en stack Compose aislado) | `42 passed` en `16` archivos `.spec.ts` (código `0`) |

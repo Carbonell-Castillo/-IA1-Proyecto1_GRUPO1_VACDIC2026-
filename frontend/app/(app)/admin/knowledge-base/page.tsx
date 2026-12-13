@@ -132,7 +132,7 @@ export default function KnowledgeBasePage() {
     (data?.casos.length === 0 && data.catalogo_farmacia.hechos.length === 0);
 
   return (
-    <section className="relative min-h-[calc(100vh-120px)] w-full overflow-hidden bg-[#F5FBFA] py-10 sm:py-12">
+    <div className="relative min-h-[calc(100vh-120px)] w-full overflow-hidden bg-[#F5FBFA] py-10 sm:py-12">
       <img
         src="/images/fondo_base.jpeg"
         alt=""
@@ -334,6 +334,6 @@ export default function KnowledgeBasePage() {
           </>
         )}
       </div>
-    </section>
+    </div>
   );
 }

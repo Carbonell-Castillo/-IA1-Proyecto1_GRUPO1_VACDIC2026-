@@ -314,7 +314,7 @@ export default async function SessionReportPage({
       </section>
 
       {/* Cuerpo scrollable del informe sobre fondo_grafos.jpeg */}
-      <section className="relative w-full overflow-hidden bg-[#F5FBFA] py-10 sm:py-12">
+      <div className="relative w-full overflow-hidden bg-[#F5FBFA] py-10 sm:py-12">
         <img
           src="/images/fondo_grafos.jpeg"
           alt=""
@@ -1085,7 +1085,7 @@ export default async function SessionReportPage({
         constituyen prescripción médica real.
       </p>
         </div>
-      </section>
+      </div>
     </div>
   );
 }

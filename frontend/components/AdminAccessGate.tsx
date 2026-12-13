@@ -158,7 +158,7 @@ export function AdminAccessGate({ onAuthenticated }: AdminAccessGateProps) {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={
-                    showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+                    showPassword ? "Ocultar clave" : "Mostrar clave"
                   }
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-[#7A929C] transition-colors hover:text-[#071A21]"
                 >

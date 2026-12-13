@@ -206,6 +206,8 @@ test("la sesión válida habilita el panel y las API administrativas; logout la 
   }
 
   await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto("/admin");
   await expect(
     page.getByRole("heading", { name: "Acceso administrativo" }),
   ).toBeVisible();

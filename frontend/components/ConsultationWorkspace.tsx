@@ -898,7 +898,7 @@ export function ConsultationWorkspace({
       </section>
 
       {/* Área de trabajo progresiva sobre fondo_grafos.jpeg */}
-      <section className="relative w-full overflow-hidden bg-[#F5FBFA] py-8 sm:py-10">
+      <div className="relative w-full overflow-hidden bg-[#F5FBFA] py-8 sm:py-10">
         <img
           src="/images/fondo_grafos.jpeg"
           alt=""
@@ -1880,7 +1880,7 @@ export function ConsultationWorkspace({
         </div>
       </div>
         </div>
-      </section>
+      </div>
 
       {showFinishModal && session.status === "open" && (
         <div

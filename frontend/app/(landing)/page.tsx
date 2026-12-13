@@ -405,7 +405,7 @@ export default async function LandingPage() {
                     href="/casos"
                     className="inline-flex items-center gap-1.5 text-[#0B6B5F] transition-colors hover:text-[#085A4E]"
                   >
-                    <span>Explorar casos</span>
+                    <span>Ir al selector de casos</span>
                     <ArrowRight className="h-3.5 w-3.5" strokeWidth={2} />
                   </Link>
                   <Link
