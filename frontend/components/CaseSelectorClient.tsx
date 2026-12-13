@@ -33,6 +33,8 @@ import { selectRandomItem } from "@/lib/random-case";
 export interface CaseCardProps {
   caseItem: CaseListItem;
   singleLayout?: boolean;
+  variant?: "default" | "landing";
+  featured?: boolean;
   onConfigureStart: (caseItem: CaseListItem) => void;
   onResumeSession: (caseItem: CaseListItem) => void;
   onViewReport: (caseItem: CaseListItem) => void;
@@ -111,39 +113,54 @@ function formatDifficultyBadge(raw: string): {
 export function CaseCard({
   caseItem,
   singleLayout = false,
+  variant = "default",
+  featured = false,
   onConfigureStart,
   onResumeSession,
   onViewReport,
 }: CaseCardProps) {
   const meta = STATUS_META[caseItem.estado];
   const diffBadge = formatDifficultyBadge(caseItem.dificultad_sugerida);
+  const isLanding = variant === "landing";
 
   return (
     <article
-      className={`flex flex-col justify-between rounded-2xl border border-[#E2E8EC] bg-white p-6 ${
-        singleLayout ? "lg:col-span-8" : ""
-      }`}
+      className={`group flex flex-col justify-between rounded-3xl p-7 transition-all duration-300 ${isLanding
+        ? featured
+          ? "bg-gradient-to-b from-[#D5FAF3] via-[#F2FCFA] to-white shadow-[0_16px_40px_-14px_rgba(11,181,155,0.2)] hover:-translate-y-1"
+          : "bg-white shadow-[0_12px_32px_-16px_rgba(7,26,33,0.1)] hover:-translate-y-1"
+        : "rounded-2xl border border-[#E2E8EC] bg-white"
+        } ${singleLayout ? "lg:col-span-8" : ""}`}
     >
       <div>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-lg border border-[#E2E8EC] bg-[#F3F6F7] px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-[#3B525E]">
+              <span
+                className={`rounded-lg px-2.5 py-0.5 text-xs font-medium tabular-nums text-[#3B525E] ${isLanding
+                  ? "bg-[#EFF5F6]"
+                  : "border border-[#E2E8EC] bg-[#F3F6F7] font-mono"
+                  }`}
+              >
                 {caseItem.id}
               </span>
               <span
-                className={`rounded-lg border px-2.5 py-0.5 text-xs font-medium ${diffBadge.className}`}
+                className={`rounded-lg px-2.5 py-0.5 text-xs font-medium ${isLanding ? diffBadge.className.replace(/border-[^\s]+/g, "") : `border ${diffBadge.className}`
+                  }`}
               >
                 {diffBadge.label}
               </span>
             </div>
-            <h2 className="text-lg font-semibold text-[#0E2630]">
+            <h2 className="text-lg font-bold text-[#0E2630]">
               {caseItem.titulo}
             </h2>
           </div>
 
           <span
-            className={`inline-flex shrink-0 items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${meta.badgeClass}`}
+            className={`inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${isLanding
+              ? meta.badgeClass.replace(/border-[^\s]+/g, "")
+              : `border ${meta.badgeClass}`
+              }`}
           >
             <span
               className={`h-2 w-2 rounded-full ${meta.dotClass}`}
@@ -153,19 +170,35 @@ export function CaseCard({
           </span>
         </div>
 
-        <div className="mt-4 rounded-xl border border-[#E2E8EC] bg-[#F3F6F7] p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#556C77]">
+        <div
+          className={`mt-4 rounded-2xl p-4 ${isLanding
+            ? "bg-[#F3F9F9]"
+            : "rounded-xl border border-[#E2E8EC] bg-[#F3F6F7]"
+            }`}
+        >
+          <p
+            className={
+              isLanding
+                ? "text-xs font-semibold text-[#48636E]"
+                : "text-[11px] font-semibold uppercase tracking-wider text-[#556C77]"
+            }
+          >
             Motivo de consulta inicial
           </p>
-          <p className="mt-1.5 text-sm leading-relaxed text-[#0E2630]">
+          <p className="mt-1.5 text-sm leading-relaxed text-[#071A21]">
             {caseItem.motivo_consulta}
           </p>
         </div>
       </div>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#EDF2F4] pt-4">
-        <span className="text-xs text-[#556C77]">
-          Sesión aislada · Evidencias reveladas bajo demanda
+      <div
+        className={`mt-5 flex flex-wrap items-center justify-between gap-3 pt-4 ${isLanding ? "" : "border-t border-[#EDF2F4]"
+          }`}
+      >
+        <span className="text-xs text-[#48636E]">
+          {isLanding
+            ? "Sesión aislada con evidencias bajo demanda"
+            : "Sesión aislada · Evidencias reveladas bajo demanda"}
         </span>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -173,7 +206,10 @@ export function CaseCard({
             <button
               type="button"
               onClick={() => onConfigureStart(caseItem)}
-              className="inline-flex items-center gap-2.5 rounded-xl bg-[#104B5A] py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945]"
+              className={`inline-flex items-center gap-2.5 py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-all ${isLanding
+                ? "rounded-full bg-[#0E2630] group-hover:bg-[#0BB59B]"
+                : "rounded-xl bg-[#104B5A] hover:bg-[#0B3945]"
+                }`}
             >
               <span>Configurar e Iniciar</span>
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15">
@@ -186,7 +222,10 @@ export function CaseCard({
             <button
               type="button"
               onClick={() => onResumeSession(caseItem)}
-              className="inline-flex items-center gap-2.5 rounded-xl bg-[#104B5A] py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945]"
+              className={`inline-flex items-center gap-2.5 py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-all ${isLanding
+                ? "rounded-full bg-[#0E2630] group-hover:bg-[#0BB59B]"
+                : "rounded-xl bg-[#104B5A] hover:bg-[#0B3945]"
+                }`}
             >
               <Play className="h-3.5 w-3.5" strokeWidth={1.75} />
               <span>Reanudar Sesión</span>
@@ -201,7 +240,10 @@ export function CaseCard({
               <button
                 type="button"
                 onClick={() => onViewReport(caseItem)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-3.5 py-2 text-xs font-semibold text-[#0E2630] hover:bg-[#F3F6F7]"
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0E2630] transition-colors hover:bg-[#F3F6F7] ${isLanding
+                  ? "rounded-full bg-[#F3F8F8]"
+                  : "rounded-xl border border-[#E2E8EC] bg-white"
+                  }`}
               >
                 <FileText className="h-3.5 w-3.5" strokeWidth={1.75} />
                 <span>Ver Informe</span>
@@ -209,7 +251,10 @@ export function CaseCard({
               <button
                 type="button"
                 onClick={() => onConfigureStart(caseItem)}
-                className="inline-flex items-center gap-2.5 rounded-xl bg-[#104B5A] py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#0B3945]"
+                className={`inline-flex items-center gap-2.5 py-2 pl-4 pr-2.5 text-xs font-semibold text-white transition-all ${isLanding
+                  ? "rounded-full bg-[#0E2630] group-hover:bg-[#0BB59B]"
+                  : "rounded-xl bg-[#104B5A] hover:bg-[#0B3945]"
+                  }`}
               >
                 <span>Nuevo</span>
                 <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/15">
@@ -334,14 +379,12 @@ export function CaseSelectorClient({
   const counterText = loadingCases
     ? "Actualizando expedientes..."
     : hasActiveFilters
-      ? `${filteredTotal} de ${globalTotal} ${
-          globalTotal === 1 ? "expediente" : "expedientes"
-        }`
-      : `${filteredTotal} ${
-          filteredTotal === 1
-            ? "expediente disponible"
-            : "expedientes disponibles"
-        }`;
+      ? `${filteredTotal} de ${globalTotal} ${globalTotal === 1 ? "expediente" : "expedientes"
+      }`
+      : `${filteredTotal} ${filteredTotal === 1
+        ? "expediente disponible"
+        : "expedientes disponibles"
+      }`;
 
   return (
     <div className="space-y-6">
@@ -484,11 +527,10 @@ export function CaseSelectorClient({
                         setDificultad(opt.value);
                         void fetchFilteredCases(opt.value, estado);
                       }}
-                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${
-                        active
-                          ? "border-[#0E2630] bg-[#0E2630] text-white"
-                          : "border-[#E2E8EC] bg-[#F3F6F7] text-[#3B525E] hover:bg-[#E7EEF1] hover:text-[#0E2630]"
-                      }`}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${active
+                        ? "border-[#0E2630] bg-[#0E2630] text-white"
+                        : "border-[#E2E8EC] bg-[#F3F6F7] text-[#3B525E] hover:bg-[#E7EEF1] hover:text-[#0E2630]"
+                        }`}
                     >
                       {opt.label}
                     </button>
@@ -519,11 +561,10 @@ export function CaseSelectorClient({
                         setEstado(opt.value);
                         void fetchFilteredCases(dificultad, opt.value);
                       }}
-                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${
-                        active
-                          ? "border-[#0E2630] bg-[#0E2630] text-white"
-                          : "border-[#E2E8EC] bg-[#F3F6F7] text-[#3B525E] hover:bg-[#E7EEF1] hover:text-[#0E2630]"
-                      }`}
+                      className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-wait disabled:opacity-60 ${active
+                        ? "border-[#0E2630] bg-[#0E2630] text-white"
+                        : "border-[#E2E8EC] bg-[#F3F6F7] text-[#3B525E] hover:bg-[#E7EEF1] hover:text-[#0E2630]"
+                        }`}
                     >
                       {opt.label}
                     </button>

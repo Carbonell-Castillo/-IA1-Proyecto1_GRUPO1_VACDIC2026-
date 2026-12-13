@@ -1,37 +1,44 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   Activity,
-  ChevronDown,
+  ArrowRight,
   Database,
-  History,
-  Home,
-  Layers,
-  LayoutGrid,
+  Loader2,
+  Lock,
   RefreshCw,
-  Shield,
-  ShieldAlert,
-  Stethoscope,
-  UserCheck,
   X,
 } from "lucide-react";
-import type { BackendResult, HealthResponse } from "@/lib/backend";
+import {
+  createAdminSessionFromClient,
+  type BackendResult,
+  type HealthResponse,
+} from "@/lib/backend";
 
 interface AppShellProps {
   children: ReactNode;
   activeSessionId?: string | null;
   initialHealth?: BackendResult<HealthResponse>;
+  fullWidthMain?: boolean;
 }
 
 export function AppShell({
   children,
   activeSessionId = null,
   initialHealth,
+  fullWidthMain = false,
 }: AppShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const isAdminRoute = pathname.startsWith("/admin");
 
   const navItems = [
@@ -39,13 +46,11 @@ export function AppShell({
       href: "/",
       matchPrefix: "/",
       label: "Inicio",
-      icon: Home,
     },
     {
       href: "/casos",
       matchPrefix: "/casos",
       label: "Casos",
-      icon: LayoutGrid,
     },
     {
       href: activeSessionId
@@ -53,19 +58,16 @@ export function AppShell({
         : "/consulta",
       matchPrefix: "/consulta",
       label: "Consulta",
-      icon: Stethoscope,
     },
     {
       href: "/historial",
       matchPrefix: "/historial",
       label: "Historial",
-      icon: History,
     },
     {
       href: "/multicaso",
       matchPrefix: "/multicaso",
       label: "Multicaso",
-      icon: Layers,
     },
   ] as const;
 
@@ -76,19 +78,53 @@ export function AppShell({
   const [popoverOpen, setPopoverOpen] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
 
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [adminUser, setAdminUser] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [adminError, setAdminError] = useState<string | null>(null);
+  const [adminLoading, setAdminLoading] = useState(false);
+  const adminPopoverRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
-    if (!popoverOpen) return;
+    if (!popoverOpen && !adminOpen) return;
     function handleOutsideClick(event: MouseEvent) {
+      const target = event.target as Node;
       if (
+        popoverOpen &&
         popoverRef.current &&
-        !popoverRef.current.contains(event.target as Node)
+        !popoverRef.current.contains(target)
       ) {
         setPopoverOpen(false);
+      }
+      if (
+        adminOpen &&
+        adminPopoverRef.current &&
+        !adminPopoverRef.current.contains(target)
+      ) {
+        setAdminOpen(false);
       }
     }
     document.addEventListener("mousedown", handleOutsideClick);
     return () => document.removeEventListener("mousedown", handleOutsideClick);
-  }, [popoverOpen]);
+  }, [popoverOpen, adminOpen]);
+
+  async function handleAdminSignIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAdminLoading(true);
+    setAdminError(null);
+    const result = await createAdminSessionFromClient(adminUser, adminPassword);
+    setAdminLoading(false);
+    if (!result.ok) {
+      setAdminError(
+        result.error ?? "No se pudo validar el acceso administrativo."
+      );
+      return;
+    }
+    setAdminPassword("");
+    setAdminOpen(false);
+    router.push("/admin");
+    router.refresh();
+  }
 
   async function refreshHealth() {
     setLoadingHealth(true);
@@ -114,68 +150,46 @@ export function AppShell({
 
   const isHealthy = Boolean(
     healthState?.ok &&
-      healthState.data?.status === "ok" &&
-      healthState.data?.database === "ok" &&
-      healthState.data?.prolog === "ok_logic_detective"
+    healthState.data?.status === "ok" &&
+    healthState.data?.database === "ok" &&
+    healthState.data?.prolog === "ok_logic_detective"
   );
 
   const statusTone = !healthState
     ? {
-        dot: "bg-slate-400",
-        pill: "border-[#E2E8EC] bg-[#F3F6F7] text-[#3B525E]",
-        label: "Estado del motor",
-      }
+      dot: "bg-slate-400 ring-slate-300/50",
+      label: "Estado del motor",
+    }
     : isHealthy
       ? {
-          dot: "bg-emerald-500",
-          pill: "border-emerald-200/80 bg-emerald-50/70 text-[#0E2630]",
-          label: "Sistema listo",
-        }
+        dot: "bg-emerald-500 ring-emerald-400/30",
+        label: "Sistema listo",
+      }
       : {
-          dot: "bg-[#BE123C]",
-          pill: "border-[#BE123C]/25 bg-[#FFF1F2] text-[#9F1239]",
-          label: "Motor con alerta",
-        };
+        dot: "bg-[#BE123C] ring-[#BE123C]/25",
+        label: "Motor con alerta",
+      };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#EEF3F5] text-[#0E2630]">
-      <div className="border-b border-[#D8E2E7] bg-[#E8EFF2] px-4 py-1.5 text-xs text-[#1E3A46]">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 sm:px-2 lg:px-4">
-          <p className="flex items-center gap-1.5 font-medium">
-            <ShieldAlert
-              className="h-3.5 w-3.5 shrink-0 text-[#104B5A]"
-              strokeWidth={1.75}
+    <div className="flex min-h-screen flex-col bg-[#F4F8F9] text-[#071A21]">
+      <header className="sticky top-0 z-40 border-b border-[#E6EEF0] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-10">
+          <Link href="/" className="flex items-center gap-2.5">
+            <img
+              src="/images/logo.png"
+              alt="Logic Detective"
+              className="h-8 w-8 shrink-0 object-contain"
             />
-            <span>
-              Sistema experto académico. No sustituye criterio médico real.
+            <span className="font-display text-lg font-bold tracking-[-0.02em] text-[#071A21]">
+              Logic Detective
             </span>
-          </p>
-          <p className="hidden text-[11px] text-[#45606D] sm:block">
-            Inferencia clínica y farmacéutica ejecutada en SWI-Prolog 9
-          </p>
-        </div>
-      </div>
-
-      <header className="sticky top-0 z-30 border-b border-[#E2E8EC] bg-white/95 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6 lg:px-8">
-          <Link href="/" className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#0E2630] text-white">
-              <Stethoscope className="h-5 w-5" strokeWidth={1.75} />
-            </span>
-            <div>
-              <p className="text-sm font-semibold tracking-tight text-[#0E2630] sm:text-base">
-                Logic Detective
-              </p>
-              <p className="text-xs text-[#556C77]">Diagnóstico y Farmacia</p>
-            </div>
           </Link>
 
           <nav
             aria-label="Navegación principal"
-            className="order-3 flex w-full flex-wrap items-center gap-1.5 rounded-2xl border border-[#E2E8EC] bg-[#F3F6F7] p-1 lg:order-2 lg:w-auto lg:rounded-full"
+            className="order-3 flex w-full flex-wrap items-center gap-6 border-t border-[#EDF3F5] pt-2.5 lg:order-2 lg:w-auto lg:gap-8 lg:border-t-0 lg:pt-0"
           >
             {navItems.map((item) => {
-              const Icon = item.icon;
               const isActive =
                 item.matchPrefix === "/"
                   ? pathname === "/"
@@ -186,77 +200,158 @@ export function AppShell({
                 <Link
                   key={item.matchPrefix}
                   href={item.href}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors ${
+                  className={`relative py-1 text-sm transition-colors ${
                     isActive
-                      ? "bg-[#0E2630] text-white"
-                      : "text-[#3B525E] hover:bg-white hover:text-[#0E2630]"
+                      ? "font-semibold text-[#0BB59B] after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:rounded-full after:bg-[#0BB59B]"
+                      : "font-medium text-[#071A21] hover:text-[#0BB59B]"
                   }`}
                 >
-                  <Icon className="h-3.5 w-3.5" strokeWidth={1.75} />
-                  <span>{item.label}</span>
+                  {item.label}
                 </Link>
               );
             })}
           </nav>
 
-          <div className="order-2 flex flex-wrap items-center gap-2 lg:order-3">
-            <span
-              className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium sm:inline-flex ${
-                isAdminRoute
-                  ? "border-[#104B5A]/25 bg-[#EDF5F7] text-[#104B5A]"
-                  : "border-[#E2E8EC] bg-[#F3F6F7] text-[#2A424D]"
-              }`}
-            >
-              {isAdminRoute ? (
-                <Shield
-                  className="h-3.5 w-3.5 text-[#104B5A]"
-                  strokeWidth={1.75}
-                />
-              ) : (
-                <UserCheck
-                  className="h-3.5 w-3.5 text-[#104B5A]"
-                  strokeWidth={1.75}
-                />
-              )}
-              <span>
-                {isAdminRoute ? "Modo: Administración" : "Médico Investigador"}
-              </span>
-            </span>
+          <div className="order-2 flex items-center gap-3 lg:order-3">
+            {isAdminRoute ? (
+              <Link
+                href="/admin"
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#0BB59B]/10 px-3.5 py-1.5 text-xs font-semibold text-[#0B6B5F] transition-colors hover:bg-[#0BB59B]/20"
+              >
+                <Lock className="h-3.5 w-3.5" strokeWidth={1.85} />
+                <span>Panel admin</span>
+              </Link>
+            ) : (
+              <div className="relative" ref={adminPopoverRef}>
+                <button
+                  type="button"
+                  aria-expanded={adminOpen}
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setPopoverOpen(false);
+                    setAdminOpen((prev) => !prev);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#F1F7F8] px-3.5 py-1.5 text-xs font-semibold text-[#071A21] transition-colors hover:bg-[#E4F4F1] hover:text-[#0B6B5F]"
+                >
+                  <Lock className="h-3.5 w-3.5 text-[#0BB59B]" strokeWidth={1.85} />
+                  <span>Acceso admin</span>
+                </button>
 
-            <Link
-              href="/admin"
-              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
-                isAdminRoute
-                  ? "border-[#0E2630] bg-[#0E2630] text-white"
-                  : "border-[#E2E8EC] bg-white text-[#2A424D] hover:border-[#104B5A]/40 hover:bg-[#EDF5F7] hover:text-[#0E2630]"
-              }`}
-            >
-              <Shield className="h-3.5 w-3.5" strokeWidth={1.75} />
-              <span>Administración</span>
-            </Link>
+                {adminOpen && (
+                  <div
+                    role="dialog"
+                    aria-label="Iniciar sesión como administrador"
+                    className="absolute right-0 z-50 mt-2.5 w-80 rounded-2xl bg-white p-5 shadow-[0_20px_50px_-14px_rgba(7,26,33,0.2)] ring-1 ring-[#E2ECF0]"
+                  >
+                    <div className="flex items-center justify-between gap-2 pb-3">
+                      <span className="font-display text-sm font-semibold text-[#071A21]">
+                        Acceso administrativo
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setAdminOpen(false)}
+                        aria-label="Cerrar acceso administrativo"
+                        className="rounded-lg p-1 text-[#556C77] hover:bg-[#F3F6F7] hover:text-[#071A21]"
+                      >
+                        <X className="h-4 w-4" strokeWidth={1.75} />
+                      </button>
+                    </div>
+
+                    <form className="space-y-3" onSubmit={handleAdminSignIn}>
+                      <div>
+                        <label
+                          htmlFor="nav-admin-email"
+                          className="block text-xs font-medium text-[#38535E]"
+                        >
+                          Correo
+                        </label>
+                        <input
+                          id="nav-admin-email"
+                          type="email"
+                          required
+                          autoComplete="username"
+                          value={adminUser}
+                          onChange={(e) => setAdminUser(e.target.value)}
+                          placeholder="admin@ejemplo.com"
+                          className="mt-1 w-full rounded-xl border border-[#D4E2E7] bg-[#F9FCFC] px-3 py-2 text-xs text-[#071A21] outline-none focus:border-[#0BB59B] focus:bg-white"
+                        />
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="nav-admin-password"
+                          className="block text-xs font-medium text-[#38535E]"
+                        >
+                          Contraseña
+                        </label>
+                        <input
+                          id="nav-admin-password"
+                          type="password"
+                          required
+                          autoComplete="current-password"
+                          value={adminPassword}
+                          onChange={(e) => setAdminPassword(e.target.value)}
+                          className="mt-1 w-full rounded-xl border border-[#D4E2E7] bg-[#F9FCFC] px-3 py-2 text-xs text-[#071A21] outline-none focus:border-[#0BB59B] focus:bg-white"
+                        />
+                      </div>
+
+                      {adminError && (
+                        <p role="alert" className="text-xs text-[#BE123C]">
+                          {adminError}
+                        </p>
+                      )}
+
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <Link
+                          href="/admin"
+                          onClick={() => setAdminOpen(false)}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[#48636E] hover:text-[#0BB59B]"
+                        >
+                          <span>Ir al portal</span>
+                          <ArrowRight className="h-3 w-3" strokeWidth={2} />
+                        </Link>
+                        <button
+                          type="submit"
+                          disabled={adminLoading}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-[#071A21] px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#0BB59B] disabled:opacity-60"
+                        >
+                          {adminLoading && (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          )}
+                          <span>Entrar</span>
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <span
+              className="h-4 w-px bg-[#E2ECEF]"
+              aria-hidden="true"
+            />
 
             <div className="relative" ref={popoverRef}>
               <button
                 type="button"
+                aria-label={statusTone.label}
+                title={statusTone.label}
                 aria-expanded={popoverOpen}
                 aria-haspopup="dialog"
                 onClick={() => {
+                  setAdminOpen(false);
                   const next = !popoverOpen;
                   setPopoverOpen(next);
                   if (next && !healthState) {
                     void refreshHealth();
                   }
                 }}
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors hover:brightness-95 ${statusTone.pill}`}
+                className="flex h-8 w-8 items-center justify-center rounded-full transition-transform hover:scale-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0BB59B]"
               >
                 <span
-                  className={`h-2 w-2 rounded-full ${statusTone.dot}`}
+                  className={`h-3 w-3 rounded-full ring-4 ${statusTone.dot}`}
                   aria-hidden="true"
-                />
-                <span>{statusTone.label}</span>
-                <ChevronDown
-                  className="h-3.5 w-3.5 opacity-70"
-                  strokeWidth={1.75}
                 />
               </button>
 
@@ -264,7 +359,7 @@ export function AppShell({
                 <div
                   role="dialog"
                   aria-label="Estado técnico del motor clínico"
-                  className="absolute right-0 mt-2 w-80 rounded-2xl border border-[#E2E8EC] bg-white p-4 shadow-lg"
+                  className="absolute right-0 z-50 mt-2.5 w-80 rounded-2xl bg-white p-4 shadow-[0_20px_50px_-14px_rgba(7,26,33,0.2)] ring-1 ring-[#E2ECF0]"
                 >
                   <div className="flex items-center justify-between gap-2 border-b border-[#EDF2F4] pb-2.5">
                     <div className="flex items-center gap-2">
@@ -341,9 +436,8 @@ export function AppShell({
                       className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8EC] bg-white px-3 py-1.5 text-xs font-medium text-[#0E2630] hover:bg-[#F3F6F7] disabled:opacity-50"
                     >
                       <RefreshCw
-                        className={`h-3.5 w-3.5 ${
-                          loadingHealth ? "animate-spin" : ""
-                        }`}
+                        className={`h-3.5 w-3.5 ${loadingHealth ? "animate-spin" : ""
+                          }`}
                         strokeWidth={1.75}
                       />
                       <span>
@@ -358,13 +452,26 @@ export function AppShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8">
+      <main
+        className={
+          fullWidthMain
+            ? "w-full flex-1"
+            : "mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6 lg:px-8"
+        }
+      >
         {children}
       </main>
 
-      <footer className="border-t border-[#E2E8EC] bg-white/80 py-3">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 text-xs text-[#556C77] sm:px-6 lg:px-8">
-          <span>Logic Detective · Diagnóstico y Farmacia</span>
+      <footer className="border-t border-[#E6EEF0] bg-white/80 py-3.5">
+        <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2 px-4 text-xs text-[#48636E] sm:px-6 lg:px-10">
+          <span className="flex items-center gap-2 font-medium text-[#071A21]">
+            <img
+              src="/images/logo_negro.png"
+              alt="Logic Detective"
+              className="h-4 w-4 object-contain"
+            />
+            <span className="font-display font-semibold">Logic Detective</span>
+          </span>
           <span>
             Sistema experto académico. No sustituye criterio médico real.
           </span>
